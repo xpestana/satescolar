@@ -22,6 +22,7 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
 | Operación | Rol | Ruta | Permiso | Descripción |
 |---|---|---|---|---|
 | Listar familias | school | `/registros/familias` | `families.view` | Padrón de familias del colegio. |
+| Agregar familia | school | `/registros/familias` (botón) | `families.view` | `AddFamilyModal`: correo de la cuenta + check **Enviar correo de bienvenida** (ver Reglas de negocio). |
 | Bloquear notas de un estudiante | school | `/registros/familias` (acción) | `families.view` | Candado en Acciones → `FamilyGradeAccessDialog`: lista los estudiantes de la familia y bloquea solo al elegido — ver [09-notas](09-notas-y-boletas.md). |
 | Mis representantes | representative | `/representative/representantes` | — | Representantes de la familia. |
 | Datos de la familia | representative | `/representative/datos-familia` | — | Información de la familia. |
@@ -34,7 +35,9 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
 - `/representative/estudiante/:studentId/notas`
 
 ## Endpoints / Edge Functions
-- `create-family` — alta de familia + representante + credenciales.
+- `create-family` — alta de familia + representante + credenciales. Acepta `send_welcome_email`
+  (bool): si viene, lo guarda en el colegio; si no, usa el valor guardado. Sin correo responde
+  `email_skipped: true` y la contraseña.
 - `update-family-email` — cambio de email de acceso.
 - `update-family-password` — cambio de contraseña de acceso.
 
@@ -45,6 +48,8 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
   vivienda (`housing_*`, `rooms_count`, `property_ownership`), ingresos (`monthly_income`,
   `income_contributor`), transporte, `dependents_count`, geo (`state_id`,
   `municipality_id`, `parish_id`, `city_id`), `is_suspended`, `user_id`.
+- `schools.send_family_welcome_email` (bool, default `true`) — si el alta de familia envía el
+  correo de bienvenida; lo cambia el check del modal *Agregar Familia*.
   - **Nombre a mostrar de la familia:** `[father_last_name] [mother_last_name]`. Como ambos son
     nullable (a menudo vacíos), se usan **respaldos** para no mostrar "Sin apellidos":
     - Helper compartido **`src/lib/familyDisplayName.ts`** (`personSurname`,
@@ -72,7 +77,13 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
   principal. Las credenciales de acceso se ligan por `user_id`.
 
 ## Reglas de negocio
-> ⏳ Por documentar.
+- **Correo de bienvenida al agregar familia (opcional por colegio):** el modal *Agregar Familia*
+  trae el check **Enviar correo de bienvenida**, marcado por defecto. Un colegio nuevo suele no
+  tener los correos reales y registra correos ficticios; enviarles rebota en Mailgun y daña la
+  reputación del remitente. Si el colegio lo desmarca, `create-family` no envía el correo, muestra
+  la contraseña temporal en el aviso y **guarda la elección** en `schools.send_family_welcome_email`:
+  el check aparece desmarcado en las próximas altas hasta que el colegio lo vuelva a marcar. No
+  está en Configuración, solo en el modal. El correo se puede reenviar luego desde la lista.
 
 ## Archivos clave (código)
 - `src/pages/school/FamiliesList.tsx`

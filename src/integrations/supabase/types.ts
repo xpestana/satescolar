@@ -5868,6 +5868,7 @@ export type Database = {
           parish_id: string | null
           phone: string
           rif: string
+          send_family_welcome_email: boolean
           state_id: string | null
           statistical_code: string
           updated_at: string
@@ -5889,6 +5890,7 @@ export type Database = {
           parish_id?: string | null
           phone: string
           rif: string
+          send_family_welcome_email?: boolean
           state_id?: string | null
           statistical_code: string
           updated_at?: string
@@ -5910,6 +5912,7 @@ export type Database = {
           parish_id?: string | null
           phone?: string
           rif?: string
+          send_family_welcome_email?: boolean
           state_id?: string | null
           statistical_code?: string
           updated_at?: string

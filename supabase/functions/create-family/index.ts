@@ -51,6 +51,10 @@ export default async function handler(req: Request): Promise<Response> {
     const email = typeof body?.email === "string" ? normalizeEmail(body.email) : "";
     if (!email) return json({ error: "El correo electrónico es requerido" }, 400);
 
+    // Welcome email switch: the modal sends the school's choice and it is saved on the school,
+    // so it stays as chosen until the school changes it. Without it, the saved value applies.
+    const shouldSendWelcome = await resolveWelcomeEmailSetting(supabaseAdmin, schoolId, body?.send_welcome_email);
+
     const existingUser = await findUserByEmail(supabaseAdmin, email);
 
     let userId: string;
@@ -196,6 +200,18 @@ export default async function handler(req: Request): Promise<Response> {
       });
     }
 
+    if (!shouldSendWelcome) {
+      return json({
+        success: true,
+        family,
+        existing_user: false,
+        password,
+        email_sent: false,
+        email_skipped: true,
+        message: `Familia creada sin enviar correo (envío desactivado por el colegio). Contraseña temporal: ${password}`,
+      });
+    }
+
     const welcome = await sendWelcomeEmail(supabaseAdmin, { schoolId, email, password, role: "representante" });
     return json({
       success: true,
@@ -213,6 +229,34 @@ export default async function handler(req: Request): Promise<Response> {
     console.error("Unexpected error:", error);
     return json({ error: "Error interno del servidor" }, 500);
   }
+}
+
+/**
+ * Effective welcome-email switch for the school. A boolean from the request is the school's
+ * new choice and is saved on `schools.send_family_welcome_email`; otherwise the saved value
+ * is used (default on). A failed save only logs: the family is still created as requested.
+ */
+async function resolveWelcomeEmailSetting(
+  supabaseAdmin: ReturnType<typeof createClient>,
+  schoolId: string,
+  requested: unknown,
+): Promise<boolean> {
+  if (typeof requested === "boolean") {
+    const { error } = await supabaseAdmin
+      .from("schools")
+      .update({ send_family_welcome_email: requested })
+      .eq("id", schoolId);
+    if (error) console.error("Error saving send_family_welcome_email:", error);
+    return requested;
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("schools")
+    .select("send_family_welcome_email")
+    .eq("id", schoolId)
+    .maybeSingle();
+  if (error) console.error("Error reading send_family_welcome_email:", error);
+  return data?.send_family_welcome_email !== false;
 }
 
 if (import.meta.main) Deno.serve(handler);

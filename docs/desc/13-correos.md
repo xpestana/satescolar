@@ -73,6 +73,9 @@ reporte de nómina, comprobante de retención):
   (`welcome-family` / `welcome-teacher` / `welcome-staff`, asunto y cuerpo). Variables:
   `{{nombre_colegio}}`, `{{email_usuario}}`, `{{contrasena}}`, `{{url_plataforma}}`,
   `{{primary_color}}` y, en personal, `{{nombre_usuario}}` y `{{rol_usuario}}`.
+- **Alta de familia sin correo:** el colegio puede desactivar la bienvenida desde el modal
+  *Agregar Familia* (`schools.send_family_welcome_email`, persistente hasta que lo reactive) para
+  no enviar a correos ficticios que rebotan en Mailgun. Ver [03-familias](03-familias-y-representantes.md).
 - **El correo nunca deshace el alta:** se espera el envío y la función responde
   `{ email_sent, email_error }`; la pantalla muestra la contraseña si no salió. Si el alta falla a
   medias (usuario creado pero no la familia/docente/rol), la función deshace lo que creó.
