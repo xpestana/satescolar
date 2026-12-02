@@ -3,15 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { invokeEdgeFunction } from "@/lib/invokeEdgeFunction";
 import { buildFamilyOptions, type FamilyOption } from "@/lib/families/familyOptions";
-
-/** Keeps `.in(...)` URLs short for schools with many families. */
-const ID_CHUNK = 200;
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-  return chunks;
-}
+import { fetchRepresentativeUserIds } from "@/lib/families/representativeAccounts";
 
 interface FamilyRow {
   id: string;
@@ -58,19 +50,7 @@ export function useSchoolFamilyOptions(schoolId: string | null | undefined, enab
       if (families.length === 0) return [];
 
       // Same rule as the Familias list: only accounts that are representatives.
-      const userIds = [...new Set(families.map((f) => f.user_id).filter(Boolean))];
-      const roleChunks = await Promise.all(
-        chunk(userIds, ID_CHUNK).map(async (ids) => {
-          const { data, error } = await supabase
-            .from("user_roles")
-            .select("user_id")
-            .eq("role", "representative")
-            .in("user_id", ids);
-          if (error) throw error;
-          return data ?? [];
-        }),
-      );
-      const representativeUsers = new Set(roleChunks.flat().map((r) => r.user_id));
+      const representativeUsers = await fetchRepresentativeUserIds(families.map((f) => f.user_id));
       const schoolFamilies = families.filter((f) => representativeUsers.has(f.user_id));
       if (schoolFamilies.length === 0) return [];
 

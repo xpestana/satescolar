@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -44,31 +44,20 @@ import { ChangePasswordModal } from "@/components/families/ChangePasswordModal";
 import FamilyGradeAccessDialog from "@/components/families/FamilyGradeAccessDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { invokeEdgeFunction } from "@/lib/invokeEdgeFunction";
+import { useSchoolFamiliesEmails, useSchoolFamiliesList } from "@/hooks/useSchoolFamiliesList";
+import {
+  familyListName,
+  filterFamilyRows,
+  hasActiveFamilyFilters,
+  type FamilyListFilters,
+  type FamilyListRow,
+  type FamilyStatusFilter,
+} from "@/lib/families/familyListRows";
 
-interface FamilyWithEmail {
-  id: string;
-  user_id: string;
-  father_last_name: string | null;
-  mother_last_name: string | null;
-  contact_phone: string | null;
-  address: string | null;
-  is_suspended: boolean;
-  email?: string;
-  hasMembers?: boolean;
-  representativeNames?: string[];
-  studentNames?: string[];
-  students?: { id: string; name: string }[];
-  repsCount: number;
-  studentsCount: number;
-}
-
-interface SearchFilters {
-  name: string;
-  email: string;
-  status: "all" | "active" | "suspended";
-}
+type FamilyWithEmail = FamilyListRow & { email: string };
 
 const ITEMS_PER_PAGE = 10;
+const EMPTY_FILTERS: FamilyListFilters = { name: "", email: "", status: "all" };
 
 export default function FamiliesList() {
   const { schoolId, isLoading: schoolLoading } = useSchoolId();
@@ -85,184 +74,51 @@ export default function FamiliesList() {
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [passwordFamily, setPasswordFamily] = useState<FamilyWithEmail | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [filters, setFilters] = useState<SearchFilters>({ name: "", email: "", status: "all" });
+  const [filters, setFilters] = useState<FamilyListFilters>(EMPTY_FILTERS);
   const [resendDialogOpen, setResendDialogOpen] = useState(false);
   const [resendFamily, setResendFamily] = useState<FamilyWithEmail | null>(null);
   const [gradeAccessFamily, setGradeAccessFamily] = useState<FamilyWithEmail | null>(null);
   const { isActive: isModuleActive } = useSchoolModules();
   const hasGrades = isModuleActive("grades");
 
-  // Global counters - independent of search/pagination
-  const { data: globalCounts } = useQuery({
-    queryKey: ["families-global-counts", schoolId],
-    queryFn: async () => {
-      if (!schoolId) return { families: 0, representatives: 0, students: 0 };
+  // Every family of the school: the search covers all of them, not only the visible page.
+  const { data: allFamilies, isLoading } = useSchoolFamiliesList(schoolId);
+  const { data: emails = {}, isLoading: emailsLoading } = useSchoolFamiliesEmails(schoolId, allFamilies);
 
-      // Get all family IDs for this school
-      const { data: familySchools } = await supabase
-        .from("family_schools")
-        .select("family_id")
-        .eq("school_id", schoolId);
+  const globalCounts = useMemo(() => {
+    if (!allFamilies) return undefined;
+    return {
+      families: allFamilies.length,
+      representatives: allFamilies.reduce((sum, f) => sum + f.repsCount, 0),
+      students: allFamilies.reduce((sum, f) => sum + f.studentsCount, 0),
+    };
+  }, [allFamilies]);
 
-      const allFamilyIds = (familySchools || []).map((fs) => fs.family_id);
-      if (allFamilyIds.length === 0) return { families: 0, representatives: 0, students: 0 };
+  const filteredFamilies = useMemo(
+    () => filterFamilyRows(allFamilies ?? [], filters, emails),
+    [allFamilies, filters, emails],
+  );
 
-      // Get families and filter to only those with representative role
-      const { data: familiesData } = await supabase
-        .from("families")
-        .select("id, user_id")
-        .in("id", allFamilyIds);
+  const totalPages = Math.max(1, Math.ceil(filteredFamilies.length / ITEMS_PER_PAGE));
+  const page = Math.min(currentPage, totalPages);
+  const pageFamilies: FamilyWithEmail[] = useMemo(
+    () =>
+      filteredFamilies
+        .slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE)
+        .map((f) => ({ ...f, email: emails[f.user_id] || (emailsLoading ? "Cargando..." : "Sin correo") })),
+    [filteredFamilies, page, emails, emailsLoading],
+  );
 
-      if (!familiesData || familiesData.length === 0) return { families: 0, representatives: 0, students: 0 };
+  const hasActiveFilters = hasActiveFamilyFilters(filters);
 
-      const famUserIds = familiesData.map((f) => f.user_id);
-      const { data: rolesData } = await supabase
-        .from("user_roles")
-        .select("user_id")
-        .eq("role", "representative")
-        .in("user_id", famUserIds);
-
-      const repUserIds = new Set((rolesData || []).map((r) => r.user_id));
-      const familyIds = familiesData.filter((f) => repUserIds.has(f.user_id)).map((f) => f.id);
-      if (familyIds.length === 0) return { families: 0, representatives: 0, students: 0 };
-
-      // Count reps and students only for representative families in this school
-      const [{ count: repsCount }, { count: studentsCount }] = await Promise.all([
-        supabase.from("representatives").select("id", { count: "exact", head: true }).in("family_id", familyIds),
-        supabase.from("students").select("id", { count: "exact", head: true }).in("family_id", familyIds),
-      ]);
-
-      return {
-        families: familyIds.length,
-        representatives: repsCount || 0,
-        students: studentsCount || 0,
-      };
-    },
-    enabled: !!schoolId,
-  });
-
-  // Fetch families
-  const { data: familiesData, isLoading } = useQuery({
-    queryKey: ["families", schoolId, currentPage],
-    queryFn: async () => {
-      if (!schoolId) return { families: [], count: 0 };
-
-      const from = (currentPage - 1) * ITEMS_PER_PAGE;
-      const to = from + ITEMS_PER_PAGE - 1;
-
-      // Step 1: Get all family IDs for this school that belong to representative users
-      const { data: allFamilySchools } = await supabase
-        .from("family_schools")
-        .select("family_id")
-        .eq("school_id", schoolId);
-
-      const allFamIds = (allFamilySchools || []).map((fs) => fs.family_id);
-      if (allFamIds.length === 0) return { families: [], count: 0 };
-
-      const { data: allFamiliesRaw } = await supabase
-        .from("families")
-        .select("id, user_id")
-        .in("id", allFamIds);
-
-      if (!allFamiliesRaw || allFamiliesRaw.length === 0) return { families: [], count: 0 };
-
-      const allUserIds = allFamiliesRaw.map((f) => f.user_id);
-      const { data: rolesCheck } = await supabase
-        .from("user_roles")
-        .select("user_id")
-        .eq("role", "representative")
-        .in("user_id", allUserIds);
-
-      const repUserIdsSet = new Set((rolesCheck || []).map((r) => r.user_id));
-      const validFamilyIds = allFamiliesRaw
-        .filter((f) => repUserIdsSet.has(f.user_id))
-        .map((f) => f.id);
-
-      if (validFamilyIds.length === 0) return { families: [], count: 0 };
-
-      // Step 2: Paginate only over valid family IDs
-      const { data, error } = await supabase
-        .from("families")
-        .select("id, user_id, father_last_name, mother_last_name, contact_phone, address, is_suspended")
-        .in("id", validFamilyIds)
-        .range(from, to)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      if (!data || data.length === 0) return { families: [], count: 0 };
-
-      const userIds = data.map((f) => f.user_id);
-      const familyIds = data.map((f) => f.id);
-
-      const [emailsRes, repsRes, studentsRes] = await Promise.all([
-        supabase.functions.invoke("get-user-emails", { body: { userIds } }),
-        supabase.from("representatives").select("family_id, form_data").in("family_id", familyIds),
-        supabase.from("students").select("id, family_id, form_data").in("family_id", familyIds),
-      ]);
-
-      const emails = emailsRes.data?.emails || {};
-      const totalCount = validFamilyIds.length;
-
-      const repsByFamily = new Map<string, any[]>();
-      for (const r of repsRes.data || []) {
-        const list = repsByFamily.get(r.family_id) || [];
-        list.push(r);
-        repsByFamily.set(r.family_id, list);
-      }
-      const studentsByFamily = new Map<string, any[]>();
-      for (const s of studentsRes.data || []) {
-        const list = studentsByFamily.get(s.family_id) || [];
-        list.push(s);
-        studentsByFamily.set(s.family_id, list);
-      }
-
-      const getNameFromFormData = (fd: any) => {
-        if (!fd) return "Sin nombre";
-        const parts = [fd.primer_nombre, fd.primer_apellido].filter(Boolean);
-        return parts.length > 0 ? parts.join(" ") : "Sin nombre";
-      };
-
-      const families: FamilyWithEmail[] = data
-        .map((family) => {
-          const reps = repsByFamily.get(family.id) || [];
-          const students = studentsByFamily.get(family.id) || [];
-          return {
-            ...family,
-            email: emails[family.user_id] || "Sin correo",
-            hasMembers: reps.length > 0 || students.length > 0,
-            representativeNames: reps.map((r: any) => getNameFromFormData(r.form_data)),
-            studentNames: students.map((s: any) => getNameFromFormData(s.form_data)),
-            students: students.map((s: any) => ({ id: s.id, name: getNameFromFormData(s.form_data) })),
-            repsCount: reps.length,
-            studentsCount: students.length,
-          };
-        });
-
-      return { families, count: totalCount };
-    },
-    enabled: !!schoolId,
-  });
-
-  // Client-side filtering
-  const filteredFamilies = useMemo(() => {
-    if (!familiesData?.families) return [];
-    return familiesData.families.filter((family) => {
-      const name = getFamilyName(family).toLowerCase();
-      const email = (family.email || "").toLowerCase();
-
-      if (filters.name && !name.includes(filters.name.toLowerCase())) return false;
-      if (filters.email && !email.includes(filters.email.toLowerCase())) return false;
-      if (filters.status === "active" && family.is_suspended) return false;
-      if (filters.status === "suspended" && !family.is_suspended) return false;
-
-      return true;
-    });
-  }, [familiesData?.families, filters]);
-
-  const hasActiveFilters = filters.name || filters.email || filters.status !== "all";
+  const updateFilters = (patch: Partial<FamilyListFilters>) => {
+    setFilters((f) => ({ ...f, ...patch }));
+    setCurrentPage(1);
+  };
 
   const clearFilters = () => {
-    setFilters({ name: "", email: "", status: "all" });
+    setFilters(EMPTY_FILTERS);
+    setCurrentPage(1);
   };
 
   // Suspend/activate family mutation
@@ -297,7 +153,6 @@ export default function FamiliesList() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["families"] });
-      queryClient.invalidateQueries({ queryKey: ["families-global-counts"] });
       toast({ title: "Familia eliminada", description: "La familia ha sido eliminada exitosamente" });
       setDeleteDialogOpen(false);
       setFamilyToDelete(null);
@@ -341,8 +196,6 @@ export default function FamiliesList() {
       });
     },
   });
-
-  const totalPages = Math.ceil((familiesData?.count || 0) / ITEMS_PER_PAGE);
 
   if (schoolLoading) {
     return (
@@ -424,9 +277,9 @@ export default function FamiliesList() {
               <div>
                 <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Nombre de familia</label>
                 <Input
-                  placeholder="Buscar por apellidos..."
+                  placeholder="Apellidos o nombre de un miembro..."
                   value={filters.name}
-                  onChange={(e) => setFilters((f) => ({ ...f, name: e.target.value }))}
+                  onChange={(e) => updateFilters({ name: e.target.value })}
                 />
               </div>
               <div>
@@ -434,12 +287,12 @@ export default function FamiliesList() {
                 <Input
                   placeholder="Buscar por email..."
                   value={filters.email}
-                  onChange={(e) => setFilters((f) => ({ ...f, email: e.target.value }))}
+                  onChange={(e) => updateFilters({ email: e.target.value })}
                 />
               </div>
               <div>
                 <label className="text-sm font-medium text-muted-foreground mb-1.5 block">Estado</label>
-                <Select value={filters.status} onValueChange={(v) => setFilters((f) => ({ ...f, status: v as SearchFilters["status"] }))}>
+                <Select value={filters.status} onValueChange={(v) => updateFilters({ status: v as FamilyStatusFilter })}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -486,7 +339,7 @@ export default function FamiliesList() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredFamilies.map((family) => (
+                {pageFamilies.map((family) => (
                   <TableRow key={family.id}>
                     <TableCell>
                       <TooltipProvider delayDuration={200}>
@@ -573,7 +426,7 @@ export default function FamiliesList() {
                       </TooltipProvider>
                     </TableCell>
                     <TableCell className="max-w-[200px] truncate">
-                      {getFamilyName(family)}
+                      {familyListName(family)}
                     </TableCell>
                     <TableCell>{family.email}</TableCell>
                     <TableCell>
@@ -622,17 +475,14 @@ export default function FamiliesList() {
 
             <div className="mt-4 flex items-center justify-between">
               <p className="text-sm text-muted-foreground">
-                {hasActiveFilters
-                  ? `${filteredFamilies.length} resultado(s) encontrado(s)`
-                  : `Mostrando ${((currentPage - 1) * ITEMS_PER_PAGE) + 1} a ${Math.min(currentPage * ITEMS_PER_PAGE, familiesData?.count || 0)} de ${familiesData?.count} familias`
-                }
+                {`Mostrando ${(page - 1) * ITEMS_PER_PAGE + 1} a ${Math.min(page * ITEMS_PER_PAGE, filteredFamilies.length)} de ${filteredFamilies.length} ${hasActiveFilters ? "resultado(s)" : "familias"}`}
               </p>
-              {!hasActiveFilters && totalPages > 1 && (
+              {totalPages > 1 && (
                 <Pagination
-                  currentPage={currentPage}
+                  currentPage={page}
                   totalPages={totalPages}
                   onPageChange={setCurrentPage}
-                  totalItems={familiesData?.count || 0}
+                  totalItems={filteredFamilies.length}
                   itemsPerPage={ITEMS_PER_PAGE}
                 />
               )}
@@ -667,7 +517,7 @@ export default function FamiliesList() {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Eliminar familia?</AlertDialogTitle>
             <AlertDialogDescription>
-              Estás a punto de eliminar la familia <strong>{familyToDelete ? getFamilyName(familyToDelete) : ""}</strong>. Esta acción no se puede deshacer.
+              Estás a punto de eliminar la familia <strong>{familyToDelete ? familyListName(familyToDelete) : ""}</strong>. Esta acción no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -687,7 +537,7 @@ export default function FamiliesList() {
           open={!!gradeAccessFamily}
           onOpenChange={(open) => !open && setGradeAccessFamily(null)}
           schoolId={schoolId}
-          familyName={getFamilyName(gradeAccessFamily)}
+          familyName={familyListName(gradeAccessFamily)}
           students={gradeAccessFamily.students || []}
         />
       )}
@@ -697,7 +547,7 @@ export default function FamiliesList() {
           open={passwordModalOpen}
           onClose={() => { setPasswordModalOpen(false); setPasswordFamily(null); }}
           familyId={passwordFamily.id}
-          familyName={getFamilyName(passwordFamily)}
+          familyName={familyListName(passwordFamily)}
         />
       )}
 
@@ -706,7 +556,7 @@ export default function FamiliesList() {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Reenviar correo de bienvenida?</AlertDialogTitle>
             <AlertDialogDescription>
-              Se generará una <strong>nueva contraseña</strong> para la familia <strong>{resendFamily ? getFamilyName(resendFamily) : ""}</strong> ({resendFamily?.email}) y se enviará un correo con las nuevas credenciales de acceso. La contraseña anterior dejará de funcionar.
+              Se generará una <strong>nueva contraseña</strong> para la familia <strong>{resendFamily ? familyListName(resendFamily) : ""}</strong> ({resendFamily?.email}) y se enviará un correo con las nuevas credenciales de acceso. La contraseña anterior dejará de funcionar.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -722,11 +572,4 @@ export default function FamiliesList() {
       </AlertDialog>
     </DashboardLayout>
   );
-}
-
-function getFamilyName(family: { father_last_name: string | null; mother_last_name: string | null }) {
-  if (family.father_last_name || family.mother_last_name) {
-    return `${family.father_last_name || ""} ${family.mother_last_name || ""}`.trim();
-  }
-  return "Sin datos";
 }

@@ -92,6 +92,14 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
   (promueve al más antiguo) y el cambio de familia (abajo).
 
 ## Reglas de negocio
+- **Lista y Búsqueda Avanzada de `/registros/familias`:** se cargan **todas** las familias del
+  colegio de una vez (`useSchoolFamiliesList`: familias, representantes y estudiantes con solo los
+  campos de nombre) y los correos de las cuentas aparte (`useSchoolFamiliesEmails`, vía
+  `get-user-emails`). El filtro y la paginación (10 por página) son en el navegador
+  (`src/lib/families/familyListRows.ts`, con pruebas), así que la búsqueda encuentra familias de
+  cualquier página. "Nombre de familia" busca en los apellidos de la familia **y** en los nombres
+  de sus representantes y estudiantes, sin distinguir mayúsculas ni acentos. Los contadores de
+  arriba salen de los mismos datos. Antes se cargaba una página y se filtraba solo esa página.
 - **Correo de bienvenida al agregar familia (opcional por colegio):** el modal *Agregar Familia*
   trae el check **Enviar correo de bienvenida**, marcado por defecto. Un colegio nuevo suele no
   tener los correos reales y registra correos ficticios; enviarles rebota en Mailgun y daña la
@@ -126,11 +134,10 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
   `DeleteRepresentativeDialog.tsx`)
 - `src/hooks/useSchoolFamilyOptions.ts`, `src/lib/families/familyOptions.ts` (+ test),
   `src/lib/families/moveFamilyMember.ts`
+- `src/hooks/useSchoolFamiliesList.ts`, `src/lib/families/familyListRows.ts` (+ test),
+  `src/lib/families/representativeAccounts.ts` (solo cuentas con rol `representative`)
 
 ## Problemas conocidos (revisión 2026-12-02)
-- **La búsqueda avanzada de `/registros/familias` solo filtra la página cargada** (10 familias):
-  el filtro es en cliente sobre `familiesData.families`. Buscar una familia que está en otra
-  página da "No se encontraron familias". Ver [PENDIENTES §3](../PENDIENTES.md).
 - Eliminar una familia (papelera, solo si no tiene miembros) borra `families` y
   `family_schools`, pero no el usuario de acceso ni su rol `representative`. La papelera solo
   mira si quedan representantes o estudiantes: por las FK, sus pagos de familia quedan sin
