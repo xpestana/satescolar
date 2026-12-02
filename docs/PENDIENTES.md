@@ -8,6 +8,91 @@ documenta el resultado en el `docs/desc/` que corresponda.
 
 ---
 
+## 0. Funciones `SECURITY DEFINER` que cualquiera puede ejecutar (seguridad, crítica)
+
+**Prioridad:** crítica · **Detectado:** 2026-12-02, revisando la seguridad de los arreglos de
+rendimiento ([RENDIMIENTO.md](RENDIMIENTO.md) §8). Verificado en producción con consultas de solo
+lectura; **no se explotó** ninguna (no se llamó a las funciones).
+
+### Contexto
+Las funciones `SECURITY DEFINER` son de `postgres`, que tiene `BYPASSRLS`: saltan el RLS y solo las
+protege lo que comprueben dentro. Postgres da `EXECUTE` a `PUBLIC` por defecto, todo `public` se
+expone en `/rest/v1/rpc/…` y la clave `anon` va en el frontend. Hoy **33** funciones definer las
+puede ejecutar `anon` (y `authenticated`). La app no llama a ninguna de las de S1–S3.
+
+### S1 — Cualquiera puede borrar o "pagar" deudas (`retire_student_plan_balances`)
+- `retire_student_plan_balances(_student_id, _school_id, _school_year_id, _plan_id)`: **borra** las
+  cuotas sin pagos de ese plan y deja las parciales como **pagadas** (`total_amount = paid_amount`,
+  `balance = 0`). No comprueba quién llama.
+- Ejecutable por `anon` y `authenticated`. Un representante conoce los cuatro ids de su hijo (los lee
+  en su portal), así que puede **borrar su propia deuda** con una llamada a la API.
+- Solo la usan funciones de trigger definer (`handle_student_payment_plan_change`,
+  `cleanup_student_balances_on_plan_removal`), que corren como `postgres`.
+- **Arreglo:** `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated`. No rompe nada.
+- Mismo caso, menor daño (reescriben o siembran saldos con los valores del plan):
+  `sync_unpaid_balances_for_plan_concept`, `create_missing_student_concept_balances_for_assignment`,
+  `create_missing_student_concept_balances_for_plan_concept`, `populate_default_primary_indicators`.
+  Solo los llaman funciones definer → mismo `REVOKE`.
+
+### S2 — Morosidad de cualquier colegio sin iniciar sesión (`_moroso_balance_lines`)
+- Sin guarda y ejecutable por `anon`: con el id de un colegio y de un año devuelve cada estudiante
+  con su deuda y conceptos, y además dispara la reconstrucción global de saldos (escritura).
+- La migración `20260514210000` la revocaba; un `DROP`/`CREATE` posterior restauró el permiso por
+  defecto.
+- Solo la llaman funciones definer (`get_delinquent_*`, `get_all_balances_for_family`) →
+  `REVOKE … FROM PUBLIC, anon, authenticated`.
+
+### S3 — Representantes y docentes ven la morosidad de todo su colegio (`get_delinquent_students`, `get_delinquent_families`)
+- La guarda es `EXISTS (user_roles WHERE user_id = auth.uid() AND school_id = _school_id)` **sin
+  filtrar el rol**. Representantes y docentes tienen fila en `user_roles` de su colegio, así que
+  pueden listar a todos los morosos con montos y conceptos. Es el mismo error que corrigió
+  `20261006130000` en las políticas, pero en RPC.
+- `get_delinquent_students` además es ejecutable por `anon` (hoy devuelve vacío: sin `auth.uid()` la
+  guarda corta antes de consultar nada).
+- **Arreglo:** guarda `is_admin() OR is_school_staff(_school_id)`; `REVOKE … FROM PUBLIC, anon`.
+- Revisar con el mismo criterio `resolve_student_display_names` y `resolve_user_display_names`
+  (también aceptan cualquier fila de `user_roles`, y `anon` puede ejecutarlas).
+
+### S4 — Funciones que responden sobre **otro** usuario (`_user_id` como argumento)
+- `has_role`, `has_permission`, `user_has_permission`, `is_school_owner`, `user_school_id`,
+  `user_shares_school`, `user_is_student`, `teacher_owns_assignment`,
+  `representative_child_in_assignment`, `student_in_assignment`,
+  `user_has_school_access_to_family`, `user_has_school_access_to_student`: ejecutables por `anon`.
+  Sabiendo un UUID, cualquiera puede preguntar, por ejemplo, de qué colegio es un usuario
+  (`user_school_id`) o si un representante tiene un hijo en cierta asignación.
+- Varias las usan **políticas** (aula virtual, familias, estudiantes, permisos de usuarios), así que
+  `authenticated` debe conservar `EXECUTE`. Quitar `anon` sí es posible: el anónimo ya recibe error
+  en esas tablas por `is_school_staff`.
+- **Arreglo a medio plazo:** versiones sin `_user_id` (que usen `auth.uid()`), en el esquema
+  `private`, y cambiar las políticas a esas.
+
+### Cómo abordarlo
+1. Una migración por bloque, en este orden: S1 → S2 → S3 → S4 (anon) → S4 (rediseño).
+2. Antes y después: matriz de acceso (`scripts/rls-access-matrix.mjs`, ver RENDIMIENTO.md §8.3) y la
+   consulta de control de §8.4.
+3. Probar en el stack local que siguen funcionando: asignar y quitar un plan a un estudiante, cambiar
+   el monto de una cuota del plan, crear un colegio (indicadores de primaria), Morosos (personal) y
+   el aviso de morosidad del representante.
+4. Regla para el futuro, en [CONVENTIONS](desc/CONVENTIONS.md): toda función `SECURITY DEFINER`
+   lleva `REVOKE … FROM PUBLIC, anon` (en cada migración que la recree) y su propia comprobación de
+   permisos.
+
+### Estado
+| Bloque | Estado | Archivos |
+|---|---|---|
+| S1 + S2 | Migración **preparada, sin aplicar** (2026-12-02). Quita EXECUTE a `PUBLIC`, `anon` y `authenticated` en 7 funciones; `service_role` lo conserva. | `supabase/migrations/20261202160000_revoke_internal_balance_functions.sql`, ensayo `scripts/sql/20261202160000-dry-run.sql`, verificación `scripts/sql/20261202160000-verify.sql` |
+| S3 | Pendiente | — |
+| S4 | Pendiente | — |
+| Regla (paso 4) | Hecha (2026-12-02) | [CONVENTIONS §6](desc/CONVENTIONS.md) |
+
+Para aplicar S1 + S2 en producción (con visto bueno explícito): matriz de acceso → ensayo (termina
+siempre en `RAISE EXCEPTION 'DRYRUN …'`, todo se revierte) → migración por la Management API y su
+versión en `supabase_migrations.schema_migrations` → revisar acentos (U+FFFD) → verificación (la
+consulta §8.4 pasa de 33 a 27) → matriz de nuevo y `compare` → probar Morosos y el aviso de
+morosidad del representante.
+
+---
+
 ## 1. Los permisos de los sub-usuarios del colegio solo ocultan el menú (seguridad)
 
 **Prioridad:** alta · **Detectado:** 2026-11-27, revisando el inicio de sesión (commit `1a3479b`).

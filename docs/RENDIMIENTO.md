@@ -1,0 +1,419 @@
+# Rendimiento y pruebas de esfuerzo
+
+Seguimiento de las pruebas de esfuerzo y de los arreglos de rendimiento de la base de datos y del
+servidor. Se trabaja **poco a poco**: cada hallazgo tiene un ID (`H1`, `H2`…), un estado y lo que se
+midió. Al cerrar uno, anota el resultado en la **Bitácora** y documenta el cambio en el `docs/desc/`
+del tema.
+
+> 🧭 Al implementar, sigue las [Convenciones de desarrollo](desc/CONVENTIONS.md).
+> Pendientes generales (no de rendimiento) en [PENDIENTES.md](PENDIENTES.md).
+
+**Inicio:** 2026-12-02 · **Estado general:** línea base de producción tomada (ver §7); próximo paso,
+arreglar H2 (RLS de `teachers`) y H8 (índices).
+
+---
+
+## 1. Cómo está armado el "servidor"
+
+SAT Escolar **no tiene backend propio**: el servidor es Supabase.
+
+| Pieza | Qué hace | Por qué importa para la carga |
+|---|---|---|
+| **PostgREST + RLS** | El navegador consulta las tablas directo (`supabase.from(...)` en más de 200 archivos). | Cada consulta evalúa las políticas RLS (617 `CREATE POLICY` en las migraciones) y sus helpers. |
+| **Helpers de RLS** | `is_school_staff`, `is_school_teacher`, `is_school_family`, `school_has_module`, `representative_can_view_grades`, `student_has_overdue_balance`… (`STABLE SECURITY DEFINER`). | Si la política no los envuelve en un subselect, se ejecutan **una vez por fila**. |
+| **RPC de Postgres** | Morosidad, búsqueda de familias, estadística de matrícula, nómina, copia de planes, `get_my_context`. | Algunas son `VOLATILE` y escriben (ver H1). |
+| **Edge Functions (Deno)** | ~30 funciones en `supabase/functions/` (altas, importación, correos, asistencia QR, tasa BCV, cobro de clientes). | Casi todas con `verify_jwt = false`: validan al usuario dentro (`auth.getUser`, `getCallerRole`). |
+| **pg_cron** | `delinquency-rebuild` 07:00 UTC, `delinquency-reminders` 12:00 UTC, `client-billing-reminders` 13:00 UTC, `payroll-monthly-report` día 1 06:00 UTC. | Trabajo de fondo que compite con el uso diurno. |
+| **Navegador** | Genera PDF/Word/Excel; varios reportes descargan el año completo y filtran/ordenan en cliente. | Mucha transferencia de filas por pantalla. |
+| **Frontend** | Cloudflare Pages (build con Bun). | Sin servidor intermedio ni caché propia. |
+
+Contexto del usuario: una sola llamada `get_my_context()` con caché en `localStorage`
+(ver [00-autenticacion-y-roles](desc/00-autenticacion-y-roles.md)).
+
+## 2. Lo que ya se optimizó (no repetir)
+
+| Cambio | Resultado | Dónde |
+|---|---|---|
+| `get_my_context` reemplaza 5–7 consultas encadenadas | ~3,9 s → ~0,9 s hasta pedir datos | [00](desc/00-autenticacion-y-roles.md) |
+| RLS de pagos con `(select auth.uid())` / `(select public.is_admin())` + PK e índices faltantes | 1.096 ms → 6,1 ms; 190.000 → 4.471 buffers | `20260909120000_optimize_payments_rls_and_indexes.sql`, [12](desc/12-pagos.md) |
+| Reporte de Pagos con consultas planas en paralelo (sin embebidos anidados) | Timeout `57014` → < 6 ms por consulta | [12](desc/12-pagos.md) |
+| Familias filtradas y paginadas en BD (`search_school_families`) + índices | Solo viaja la página visible | `20261202140000_search_school_families.sql`, [03](desc/03-familias-y-representantes.md) |
+| Resumen de asistencia del docente en BD (`get_teacher_attendance_summary`) + índice parcial | Ya no descarga todos los registros | `20261127120000_attendance_school_year_summary.sql`, [10](desc/10-asistencias.md) |
+| Estadística de matrícula agregada en BD (dos RPC, una vez por año) | Filtros instantáneos en cliente | `20261125120000_student_demographics.sql`, [16](desc/16-centro-de-consultas.md) |
+| Historiales de Mis Áreas y Aula Virtual con `head` + `count` | No descarga filas de contenido | [06](desc/06-areas-materias.md), [11](desc/11-aula-virtual.md) |
+
+**Método de medición ya probado:** `EXPLAIN (ANALYZE, BUFFERS)` ejecutado **como el rol
+`authenticated`** con el JWT de un usuario real del colegio (así se evalúa el RLS de verdad).
+
+## 3. Hallazgos por medir y arreglar
+
+Estados: ⏳ por medir · 🔍 medido, confirmado · 🛠 en arreglo · ✅ resuelto · ❌ descartado
+
+> 🔐 **Antes de cualquier arreglo, leer §8 (revisión de seguridad).** La revisión del 2026-12-02
+> encontró agujeros de seguridad **previos** más urgentes que el rendimiento (S1–S4, registrados
+> en [PENDIENTES.md](PENDIENTES.md) §0). Se corrigen primero.
+
+| ID | Hallazgo | Riesgo | Estado |
+|---|---|---|---|
+| H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | 🔍 |
+| H8 | Faltan índices en tablas eje (`subject_teacher_assignments`, `teachers`, `families`, `enrollments`) | Alto | 🔍 |
+| H3 | Dashboard de pagos sin paginar: totales cortados en 1.000 filas | Alto (error de datos) | 🔍 parcial |
+| H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | ⏳ |
+| H5 | Consultas dentro de bucles (N+1) | Medio | ⏳ |
+| H6 | Pantallas grandes con muchas consultas por carga | Medio | ⏳ |
+| H1 | La consulta de morosidad escribe en **todos** los colegios | Bajo hoy (poco uso) | 🔍 |
+| H7 | Edge Functions: costo de validación por llamada e importación masiva | Bajo/medio | ⏳ |
+
+Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4**; el resto después.
+
+### H1 — La morosidad reconstruye saldos de todos los colegios en cada lectura
+- `_moroso_balance_lines(_school_id, _school_year_id)` (última definición en
+  `20260514210000_fix_delinquency_type_mismatch.sql`, línea ~73) hace
+  `PERFORM public.rebuild_student_concept_balances_for_active_year()`.
+- Esa función (última definición en `20260714120000_apply_plan_concept_discount_to_balances.sql`)
+  es un `INSERT … SELECT … WHERE NOT EXISTS` sobre `student_payment_plans × payment_plan_concepts`
+  de **todos los colegios** con año activo, **sin filtro por `school_id`**.
+- Se dispara desde `get_delinquent_students` (`/pagos/morosos`), `get_delinquent_families`
+  (`DelinquentFamiliesView`), los recordatorios de morosidad y el cron de las 07:00.
+- Todas son `VOLATILE`: una pantalla de lectura hace escritura global. Con varios usuarios a la vez
+  → contención de locks, WAL y tiempos variables.
+- **Qué medir:** duración y buffers de `get_delinquent_students` con y sin el `PERFORM`; cuántas
+  filas inserta normalmente (debería ser 0 casi siempre); concurrencia de N llamadas simultáneas.
+- **Idea de arreglo:** acotar el rebuild al colegio/año pedido, o dejarlo solo en el cron y en los
+  triggers de alta de plan (`create_missing_student_concept_balances_for_assignment`), que ya
+  siembran los saldos.
+- **Medido 2026-12-02:** `rebuild_student_concept_balances_for_active_year()` se ejecutó 188 veces
+  (cron), **207 ms** de media. Las RPC de morosidad desde la app se llaman poco (entre 4 y 70 veces
+  desde mayo, ~90–105 ms). Con el volumen actual **no es un cuello de botella**; sigue siendo un
+  problema de diseño (escritura global en una lectura) que conviene corregir antes de crecer.
+
+### H2 — RLS por fila fuera del módulo de pagos
+- En las migraciones hay ~419 líneas con `auth.uid()` sin envolver en `(select …)`. Solo las
+  tablas de pagos se optimizaron (2026-09-09).
+- Candidatas: `final_grades`, `student_grades`, `evaluation_plan_items`, `subject_teacher_assignments`,
+  `enrollments`, `students`, `representatives`, `families`, `attendance_records`, `classroom_*`,
+  `payroll_*`, `form_fields`.
+- Las 147 políticas "School users …" de `20261006130000_restrict_school_policies_to_staff.sql`
+  llaman `is_school_staff(school_id)`: comprobar si el planificador lo evalúa por fila.
+- ⚠️ El pendiente #1 de [PENDIENTES.md](PENDIENTES.md) (permisos de sub-usuarios en RLS) va a
+  agregar `has_school_permission(...)` a estas mismas políticas: conviene optimizarlas antes o a la vez.
+- **Qué medir:** el estado **real** en producción (no el de las migraciones):
+  `select tablename, policyname, qual, with_check from pg_policies where schemaname = 'public'`
+  y buscar `auth.uid()` / `is_admin()` / helpers sin `SELECT`. Luego `EXPLAIN (ANALYZE, BUFFERS)`
+  como `authenticated` en las pantallas más usadas (Notas, Inscripciones, Familias, Asistencias).
+- **Idea de arreglo:** el mismo patrón de `20260909120000`: envolver en subselect escalar, sin cambiar
+  quién ve qué.
+
+**Medido 2026-12-02 — causa raíz confirmada: RLS dentro de RLS sobre `teachers`.**
+- Muchas políticas preguntan "¿es docente este usuario?" con
+  `EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = auth.uid() …)` (en `schools`,
+  `subject_teacher_assignments`, `student_grades` y otras), y `is_school_teacher()` hace lo mismo.
+- Esa subconsulta corre **con el RLS de `teachers`**, cuya política de lectura es
+  `is_school_teacher(school_id) OR is_school_staff(school_id) OR teaches_my_children(id) OR is_admin()`.
+  Postgres aplica las políticas **antes** que el filtro `user_id = auth.uid()`, así que evalúa esos
+  helpers en **las 39 filas** de `teachers`.
+- `teaches_my_children(id)` recorre `subject_teacher_assignments` y llama a
+  `representative_child_in_assignment()`, que recorre `enrollments`. De ahí los números de
+  `pg_stat_user_tables`: `enrollments` (558 filas) con **2,7 millones** de recorridos completos y
+  947 millones de filas leídas; `teachers` con 1,4 millones; `subject_teacher_assignments` con 503.000.
+- Planes medidos (`EXPLAIN ANALYZE` como `authenticated`):
+
+  | Consulta | Usuario | Tiempo | Bloques | De eso, en `teachers` |
+  |---|---|---|---|---|
+  | `schools` por `id` (1 fila) | dueño MLK | 25 ms | 6.631 | 6.625 (99,9 %) |
+  | `subject_teacher_assignments` del año (79 filas) | dueño MLK | 39 ms | 7.104 | 6.775 (95 %) |
+  | `count(*)` de `student_grades` de una asignación (91 filas) | docente | 180 ms | 44.659 | 2 × ~14.000 + 30.000 en asignaciones |
+
+  Toda la base mide 43 MB (~5.500 bloques): una sola consulta de una fila lee más que la base entera.
+- **Arreglo propuesto** (revisado en seguridad, ver §8.2):
+  1. Helper sin parámetros `private.current_teacher_ids()` → `SETOF uuid` con los `teachers.id`
+     cuyo `user_id = auth.uid()`. `SECURITY DEFINER STABLE`, `SET search_path = ''`, en un esquema
+     **no expuesto** por la API (`private`), `EXECUTE` solo para `authenticated`.
+  2. En las 19 políticas que hoy hacen `EXISTS (SELECT … FROM teachers t …)` (lista en §8.2):
+     - `teacher_id IN (SELECT private.current_teacher_ids())` donde comparan `t.id`;
+     - `public.is_school_teacher(school_id)` donde comparan `t.school_id` (ya es `SECURITY DEFINER`);
+     - `assignment_id IN (SELECT sta.id FROM … WHERE sta.teacher_id IN (SELECT private.current_teacher_ids()))`
+       vía un helper definer para las que unen `subject_teacher_assignments`.
+     Mismo nombre, comando, roles, `PERMISSIVE` y `WITH CHECK` que la política original.
+  3. Política "Families can view their children teachers" de `teachers`: anteponer una guarda
+     evaluada una sola vez, `(SELECT private.is_family_user()) AND teaches_my_children(id)`, para que
+     el personal y los docentes no paguen `teaches_my_children` por cada fila.
+  4. Envolver `auth.uid()` / `is_admin()` en `(select …)` en las políticas que se reescriban.
+  5. Medir de nuevo las tres consultas de la tabla: meta < 2 ms y < 50 bloques.
+  6. Repetir la matriz de acceso (§8.3): debe salir **idéntica**.
+
+### H3 — Dashboard de pagos sin paginar
+- `src/pages/school/PaymentDashboard.tsx` (líneas ~57–123) trae **sin `range()`**:
+  - todos los `payments` completados del año con `payment_method_entries` y `payment_items` embebidos;
+  - todos los `student_concept_balances` del año con `students(family_id)` embebido;
+  - todas las `concept_exonerations` y `family_credits` del colegio.
+- PostgREST corta en **1.000 filas** (`PGRST_DB_MAX_ROWS` / límite de Supabase). Un colegio con
+  ~700 alumnos y ~13 cuotas tiene ~9.000 saldos: los KPIs (*Deuda total*, *Total recaudado*,
+  *Morosos*) **podrían estar incompletos** sin ningún error visible.
+- **Qué medir:** conteo real por colegio y año activo de `student_concept_balances` y `payments`;
+  comparar el KPI de pantalla con un `SUM` directo en SQL.
+- **Idea de arreglo:** RPC agregada (`get_payment_dashboard_kpis(school_id, school_year_id)`) que
+  devuelva los totales calculados en BD; el cliente solo pide los 15 "Últimos Pagos".
+- Revisar el mismo patrón en Estado de cuenta, Ingresos y `PaymentRegistration`
+  (`refetchInterval: 60_000` en la línea ~183).
+- **Medido 2026-12-02** (saldos y pagos por colegio y año):
+
+  | Colegio | Año | Activo | `student_concept_balances` | pagos completados |
+  |---|---|---|---|---|
+  | Martin Luther King | 2025-2026 | no | **1.367** | 636 |
+  | Colegio Demo | 2025-2026 | sí | **1.063** | 449 |
+  | Resto | — | — | 0 | 0 |
+
+  - El dashboard del **colegio demo ya pasa de 1.000 saldos** en su año activo: si el límite de filas
+    del proyecto es el predeterminado (1.000, en Settings → API → *Max rows*; **por confirmar**), sus
+    KPIs *Deuda total*, *Total recaudado* y *Morosos* salen incompletos sin aviso.
+  - MLK 2025-2026 (1.367) también pasa del límite en las pantallas donde se elige ese año.
+  - MLK 2026-2027 tiene 95 inscritos y todavía 0 saldos: con ~14 cuotas por alumno pasará de 1.000
+    en cuanto se asignen los planes.
+
+### H4 — React Query vuelve a pedir en cada montaje
+- `src/App.tsx:91`: `new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })`
+  → `staleTime` 0: al navegar entre pantallas se repiten las mismas consultas (años escolares,
+  secciones, `form_fields`, geo, plantillas…).
+- Solo algunos hooks fijan `staleTime` (`useSchoolData`, `useRepresentativeFamily`,
+  `useSchoolFamilyOptions`, `SchoolDashboard`, estadística de matrícula).
+- 32 páginas consultan con `useEffect` + `supabase` fuera de React Query (sin caché ni dedupe).
+- **Qué medir:** número de peticiones a `/rest/v1/` por recorrido típico de cada rol (pestaña
+  Network o `read_network_requests`).
+- **Idea de arreglo:** `staleTime` por defecto razonable (p. ej. 30–60 s) y largo para catálogos
+  (geo, `form_fields`, años, secciones); migrar los `useEffect` más usados a hooks con React Query.
+
+### H5 — Consultas dentro de bucles (N+1)
+Archivos con `await supabase…` dentro de `for (… of …)`:
+`src/components/payments/EditPaymentModal.tsx` (2), `src/pages/school/StudentLedger.tsx`,
+`src/components/payments/PaymentHistoryModal.tsx`, `src/components/payments/FamilyPaymentHistoryModal.tsx`,
+`src/pages/school/SchoolUsersList.tsx`, `src/components/planilla/GeneralConfigTab.tsx`,
+`src/components/forms/FormGroupsManager.tsx`, `src/lib/geo` (2).
+- En los de pagos, además de latencia, varias escrituras sueltas sin transacción (riesgo de
+  quedar a medias si falla una).
+- **Idea de arreglo:** `in(...)` / `upsert` en lote, o una RPC transaccional para guardar/editar pagos.
+
+### H6 — Pantallas grandes con muchas consultas
+- Más grandes: `FinalGradesTab.tsx` (1.824 líneas), `PaymentFormModal.tsx` (1.190),
+  `FamilyPaymentFormModal.tsx` (1.177), `EnrollmentsList.tsx` (1.163), `EditPaymentModal.tsx` (1.059),
+  `EnrollmentDisplayConfig.tsx` (1.036), `GradesConsultation.tsx` (1.021), `admin/UsersList.tsx` (938),
+  `AdvancedSearchTab.tsx` (917).
+- **Qué medir:** peticiones y filas transferidas al abrir cada una con un colegio grande.
+
+### H7 — Edge Functions
+- `verify_jwt = false` en casi todas: cada llamada valida con `auth.getUser` + consulta de rol.
+- `import-school-data` (593 líneas) y `send-email` (BCC en tandas de 50) son las más pesadas.
+- `record-attendance`: muchas llamadas seguidas en la entrada al colegio (pico de la mañana).
+- **Qué medir:** latencia p50/p95 de `record-attendance` con N escaneos concurrentes; tiempo de una
+  importación de un colegio grande.
+
+### H8 — Índices faltantes en las tablas eje
+Encontrado en la línea base (§7). Índices que existen hoy en producción:
+
+| Tabla | Filas | Índices | Falta (según los filtros de la app y del RLS) |
+|---|---|---|---|
+| `subject_teacher_assignments` | 294 | solo `pkey` | `school_id, school_year_id`; `teacher_id`; `section_id`; `subject_id` |
+| `teachers` | 39 | solo `pkey` | `user_id`; `school_id` |
+| `families` | 469 | solo `pkey` | `user_id` (lo usan todas las políticas del representante) |
+| `enrollments` | 558 | `pkey`, `(student_id, school_year_id, school_id)`, `(school_year_id, school_id)` | `section_id`; `school_id` solo |
+
+Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el costo es que el RLS
+(H2) las recorre **una vez por cada fila** de otra tabla. Ir junto con H2.
+
+## 4. Reglas para las pruebas
+
+- **El `.env` solo apunta a producción** (`hqiqvegpyxsshxkdyigs`), con service role, contraseña de
+  la base y token de administración. No hay staging documentado. **Nada de carga contra producción**
+  sin acordarlo antes; ahí operan colegios reales.
+- En producción, solo lectura de bajo costo: `pg_stat_statements`, `pg_policies`, conteos,
+  `EXPLAIN` puntuales. Usar `node scripts/prod-readonly-query.mjs <archivo.sql>`: envuelve el SQL en
+  una transacción `READ ONLY` (cualquier escritura falla). El encabezado del script explica cómo
+  medir como un usuario concreto (`set local role authenticated` + `request.jwt.claims`).
+- **No llamar** desde ahí RPC que escriben aunque parezcan lecturas (`get_delinquent_*` hace un
+  `INSERT`, ver H1): la transacción de solo lectura las haría fallar.
+- La instancia es pequeña: **60 conexiones máximas**, `shared_buffers` 224 MB,
+  `statement_timeout` 8 s para `authenticated`. Tenerlo en cuenta al diseñar la carga.
+- **Carga y concurrencia → stack local:** `docker-compose.yml` (Postgres 15, PostgREST v12 con
+  `PGRST_DB_MAX_ROWS=1000`, GoTrue, Edge Runtime) + `scripts/seed-from-production.sh`.
+  Docker está instalado; faltan herramientas de carga (p. ej. k6) y `psql`.
+- **Migraciones a producción desde Windows:** `scripts/migrate.sh` no sirve (descarga la CLI de
+  Linux). Usar la API de administración y registrar la versión en
+  `supabase_migrations.schema_migrations`. Después, buscar acentos dañados
+  (`like '%'||chr(65533)||'%'` en columnas de texto/jsonb y en `pg_proc.prosrc`).
+- **Políticas nuevas o editadas:** siempre `(select auth.uid())` / `(select public.is_admin())`.
+- **Funciones en RLS:** solo `STABLE`; nunca llamar algo `VOLATILE` (como el rebuild de saldos).
+- Lógica nueva en `src/lib/**` con pruebas; consultas acotadas por `school_id`; código en inglés.
+
+## 5. Plan de trabajo
+
+1. **Línea base en producción (solo lectura):** top de consultas por tiempo total y por llamada en
+   `pg_stat_statements`; tamaño de las tablas principales por colegio; estado real de `pg_policies`.
+2. **Confirmar H3** (totales del dashboard) con conteos: si hay datos cortados, es un error de datos
+   y va primero.
+3. **Medir H1 y H2** con `EXPLAIN (ANALYZE, BUFFERS)` como `authenticated`.
+4. **Stack local con datos de producción** y escenarios de carga por rol:
+   - colegio: Morosos, Dashboard de pagos, Registro de pagos, Notas y Boletas, Inscripciones;
+   - docente: Mis Áreas → notas, asistencia;
+   - representante: dashboard, pagos, notas;
+   - escáner QR: ráfaga de `record-attendance`.
+5. Arreglar de a un hallazgo, medir antes/después y anotar en la Bitácora.
+
+## 6. Bitácora
+
+| Fecha | ID | Qué se hizo | Antes | Después | Commit / migración |
+|---|---|---|---|---|---|
+| 2026-12-02 | — | Revisión de contexto (docs, migraciones, cliente). Sin mediciones. | — | — | — |
+| 2026-12-02 | H1, H2, H3, H8 | Línea base de producción, solo lectura (§7). Causa raíz de H2 confirmada. | — | — | `scripts/prod-readonly-query.mjs` |
+| 2026-12-02 | §8 | Revisión de seguridad de los arreglos. Hallados S1–S4 (previos). Matriz de acceso base: 8 perfiles × 118 tablas. | — | — | `scripts/rls-access-matrix.mjs` |
+| 2026-12-02 | S1, S2 | Migración preparada, **sin aplicar**: quita EXECUTE público en 7 funciones internas de saldos. Ensayo y verificación en `scripts/sql/`. Regla de `SECURITY DEFINER` añadida a CONVENTIONS. | 33 definer ejecutables por anon | 27 (esperado) | `20261202160000_revoke_internal_balance_functions.sql` |
+
+## 7. Línea base de producción (2026-12-02)
+
+Tomada con consultas de solo lectura. `pg_stat_statements` acumula desde el **2026-05-28**, así que
+incluye periodos anteriores a optimizaciones ya hechas; sirve para ver el orden de magnitud.
+
+**Instancia:** PostgreSQL 17.6, base de **43 MB**, 60 conexiones máximas, `shared_buffers` 224 MB,
+`statement_timeout` 8 s para `authenticated`.
+
+**Volumen:** las tablas son pequeñas. Las mayores: `student_grades` 6.035 filas, `final_grades`
+4.691, `attendance_records` 2.778, `student_concept_balances` 2.430, `primary_grade_indicators` 2.016,
+`payment_items` 1.711, `payments` 1.085. **El problema no es el volumen, es el trabajo por fila del RLS.**
+
+**Total del rol `authenticated`:** 4.971 s en 433.452 llamadas (11,5 ms de media).
+
+**Consultas más costosas por tiempo total** (rol `authenticated`):
+
+| # | Consulta (PostgREST) | Llamadas | Media | Máx. | Bloques por llamada |
+|---|---|---|---|---|---|
+| 1 | `schools` por `id` (`id, name, logo_url`) | 6.566 | 52 ms | 734 ms | 5.225 |
+| 2 | `student_grades` por `assignment_id` con conteo exacto | 327 | **866 ms** | 1.733 ms | **43.375** |
+| 3 | `subject_teacher_assignments` con área embebida | 1.228 | 123 ms | 527 ms | 7.964 |
+| 4 | `student_schools` → `students` → `families` → `representatives` (embebidos) | 349 | 398 ms | 965 ms | 30.722 |
+| 5 | `school_years` del colegio | 1.923 | 72 ms | 801 ms | 4.659 |
+| 6 | `school_subjects` del colegio | 894 | 140 ms | 1.412 ms | 9.098 |
+| 7 | `pg_timezone_names` (interna de PostgREST al conectar) | 492 | 234 ms | 1.923 ms | — |
+| 8 | `subject_teacher_assignments.teacher_id` | 1.496 | 72 ms | 701 ms | 4.460 |
+| 9 | `get_my_context()` | 454 | 125 ms | 1.489 ms | 15.751 |
+| 10 | `final_grades` de una sección/año | 222 | 292 ms | 2.137 ms | 19.725 |
+
+Tablas de pocas filas (`schools`, `school_years`, `sections`, `school_modules`) tardan 50–140 ms y
+leen miles de bloques: casi todo es el RLS de `teachers` (H2).
+
+**Tablas más recorridas completas** (`pg_stat_user_tables`):
+
+| Tabla | Filas | Recorridos completos | Filas leídas así |
+|---|---|---|---|
+| `enrollments` | 558 | 2.686.524 | 947.041.381 |
+| `subject_teacher_assignments` | 294 | 502.955 | 112.593.505 |
+| `teachers` | 39 | 1.420.440 | 46.862.168 |
+| `family_schools` | 465 | 209.845 | 12.083.733 |
+| `user_roles` | 527 | 177.308 | 10.611.863 |
+
+**Cómo repetir la medición:** consultas de este apartado sobre `pg_stat_statements`,
+`pg_stat_user_tables`, `pg_policies` y `pg_stat_user_indexes`, más `EXPLAIN (ANALYZE, BUFFERS)` como
+el usuario (ver el encabezado de `scripts/prod-readonly-query.mjs`). Usuarios de prueba usados: dueño
+de MLK `9213d932-197c-4b8d-aac0-397a5bbe5d37` y un docente
+`6e4b0281-8545-45a2-a073-c8e702b739bb` (asignación `a9b3a5be-bb3f-4ada-b16a-da105ffcef8c`, 91 notas).
+Tras cada arreglo se puede reiniciar el contador con `pg_stat_statements_reset()` (es una escritura:
+pedir permiso antes).
+
+## 8. Revisión de seguridad de los arreglos (2026-12-02)
+
+Objetivo: que ningún arreglo de rendimiento cambie **quién puede ver o escribir qué**. Los arreglos
+de H2 tocan el RLS y usan funciones `SECURITY DEFINER`, que **saltan el RLS**. Por eso cada uno se
+revisa con las reglas de §8.2, se justifica su equivalencia y se comprueba con la matriz de acceso
+(§8.3).
+
+### 8.1 Hechos de la base que condicionan el diseño
+- Las funciones helper son propiedad de `postgres`, que tiene **`BYPASSRLS`**: una función
+  `SECURITY DEFINER` lee y escribe **cualquier fila de cualquier colegio**. Solo la protege lo que
+  ella misma compruebe.
+- Ninguna tabla de `public` tiene el RLS desactivado ni `FORCE ROW LEVEL SECURITY`.
+- Postgres crea las funciones con `EXECUTE` para `PUBLIC` (incluye `anon`). Un `DROP` + `CREATE`
+  borra los `REVOKE` anteriores: así se perdió el de `_moroso_balance_lines` (la migración
+  `20260514210000` lo revocaba y hoy `anon` puede ejecutarla).
+- Todo lo que está en `public` se expone como `/rest/v1/rpc/<función>`, y la clave `anon` va en el
+  bundle del frontend: **cualquiera** puede llamar lo que `anon` pueda ejecutar.
+- Hoy el anónimo **no ve ninguna fila** de ninguna tabla (91 tablas responden error por
+  `is_school_staff`, 27 devuelven 0 filas).
+
+### 8.2 Reglas para cada arreglo y revisión de cada uno
+
+**Reglas obligatorias para funciones `SECURITY DEFINER` nuevas o modificadas:**
+1. `SET search_path = ''` y nombres calificados (`public.tabla`, `auth.uid()`).
+2. Sin parámetros de identidad: el usuario sale de `auth.uid()`, **nunca** de un argumento
+   `_user_id` (con argumento, cualquiera puede preguntar por otro usuario).
+3. Si recibe `_school_id` u otro id, comprobar que quien llama tiene derecho con los helpers que
+   filtran el rol (`is_school_staff`, `is_school_teacher`…), nunca con "tiene fila en `user_roles`"
+   (representantes y docentes también tienen; ver [00](desc/00-autenticacion-y-roles.md)).
+4. `REVOKE EXECUTE … FROM PUBLIC, anon` y `GRANT EXECUTE … TO authenticated` **solo** si una
+   política o la app la llaman como usuario. Las que solo llaman triggers u otras funciones definer:
+   sin `GRANT` a nadie.
+5. Helpers que solo usan las políticas: en el esquema `private` (no expuesto por la API).
+6. Repetir el `REVOKE` en **cada** migración que haga `DROP`/`CREATE` de la función.
+
+**Reglas para reescribir políticas:**
+- Mismo nombre, comando, roles (`TO public` / `TO authenticated`), `PERMISSIVE`/`RESTRICTIVE` y
+  `WITH CHECK` (en `ALL` sin `WITH CHECK`, Postgres usa el `USING` también al escribir).
+- `DROP POLICY` + `CREATE POLICY` en la misma transacción. Si algo falla se revierte todo; y si una
+  tabla quedara sin políticas, el RLS niega todo (falla cerrado, no abierto).
+- No tocar las políticas `RESTRICTIVE` `module_gate_*` ([19-modulos](desc/19-modulos.md)).
+
+**Revisión por arreglo:**
+
+| Arreglo | ¿Cambia quién ve qué? | Por qué | Riesgo nuevo | Mitigación |
+|---|---|---|---|---|
+| H2 · `current_teacher_ids()` en las 19 políticas | **No** | Ver la equivalencia abajo. | Un definer más | Sin parámetros; devuelve solo los ids del propio usuario (que ya puede leer); en `private`; sin `anon`. |
+| H2 · guarda `is_family_user()` en "Families can view their children teachers" | **No** | `teaches_my_children` exige `families.user_id = auth.uid()`: sin familia ya era falso. | — | Misma condición, evaluada una vez. |
+| H2 · `(select auth.uid())` | **No** | Mismo valor; se calcula una vez por consulta. | — | — |
+| H8 · índices | **No** | Un índice no cambia resultados ni permisos. | Bloqueo breve de escrituras al crearlo | Tablas de < 600 filas: milisegundos. |
+| H3 · RPC de KPIs del dashboard | Puede, si se hace mal | Una RPC definer leería pagos de cualquier colegio. | Fuga entre colegios o hacia representantes | Preferir `SECURITY INVOKER` (respeta el RLS de pagos, ya optimizado). Si es definer: regla 3 con `is_school_staff`. |
+| H1 · acotar el rebuild al colegio | **No** en lecturas | Solo cambia qué cuotas faltantes inserta. | — | Además revocar `anon`/`authenticated` en `_moroso_balance_lines` (S1). |
+| H4 · `staleTime` mayor | **No** en la BD | El RLS sigue igual. | Al **cerrar sesión no se vacía la caché** de React Query (`signOut` en `useAuth.tsx` solo limpia el contexto): con más `staleTime`, quien entre después en la misma pestaña vería más tiempo datos del anterior. | `queryClient.clear()` al cerrar sesión y al cambiar de `user.id`. (La impersonación ya recarga la página.) |
+| H5 · RPC transaccional para guardar pagos | Puede, si se hace mal | Igual que H3. | — | `SECURITY INVOKER`, o regla 3 + permiso de pagos. |
+
+**Equivalencia de H2 (por qué no abre ni cierra nada):**
+- Hoy, dentro de una política, `EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = auth.uid() AND …)`
+  solo ve las filas de `teachers` que su propio RLS deja ver. La fila propia
+  (`t.user_id = auth.uid()`) **siempre** pasa: "Teachers can view their school teachers" usa
+  `is_school_teacher(t.school_id)`, que es verdadero precisamente porque existe esa fila.
+- Por lo tanto, las filas propias son las mismas con RLS (hoy) y sin RLS (`current_teacher_ids()`),
+  para cualquier usuario: docente, personal, representante, admin o anónimo.
+- En las que unen `subject_teacher_assignments`: las asignaciones con `teacher_id` del propio docente
+  siempre son visibles para él ("Teachers can view own assignments"), así que saltar ese RLS tampoco
+  cambia el resultado.
+- La suspensión (`teachers.is_suspended`) **no** se mira hoy y seguirá sin mirarse (comportamiento
+  idéntico; si se quiere cambiar, es otro arreglo).
+
+Políticas afectadas por H2 (19): `attendance_tokens`, `carnet_config`, `evaluation_plan_items` (ALL),
+`final_grades`, `gcrp_assignment_students`, `preschool_final_indicator_grades` (ALL),
+`preschool_final_reports` (ALL), `primary_final_indicator_grades` (ALL), `primary_final_reports` (ALL),
+`primary_indicator_areas`, `school_modules`, `school_subjects`, `school_years`, `schools`, `sections`,
+`student_diagnoses` (ALL), `student_grades` (ALL), `subject_teacher_assignments`,
+`teacher_signatures` (ALL). Las `ALL` tienen `WITH CHECK`: se reescribe igual.
+
+### 8.3 Cómo se comprueba que nada cambió
+1. **Matriz de acceso** (`scripts/rls-access-matrix.mjs`): para cada perfil, cuántas filas y qué
+   contenido (hash) ve en cada una de las 118 tablas con RLS, en transacciones de solo lectura.
+   - Perfiles en `backups/rls-matrix/personas.json` (fuera de git): admin, dueño de MLK, dueño de
+     Pastor Cortés, sub-usuario del demo, dos docentes del demo, un representante de MLK y anónimo.
+   - Base: `backups/rls-matrix/2026-12-02-baseline.json` (tarda ~6 min).
+   - Antes de aplicar una migración, nueva toma; justo después, otra. `compare` debe dar
+     *No differences*, salvo filas editadas por usuarios entre las dos tomas, que se revisan una a
+     una. Si un cambio **quita** a propósito un permiso de `anon` sobre funciones, el anónimo pasa de
+     "0 filas" a "error" en algunas tablas: es esperado y se anota.
+2. **Escrituras** (`INSERT`/`UPDATE`/`DELETE`): la matriz solo mide lecturas. Probar en el stack
+   local con datos de producción: como docente, guardar una nota de su asignación (debe funcionar) y
+   de una ajena (debe fallar); como representante y como sub-usuario sin permiso, intentar escribir
+   notas (debe fallar).
+3. **Funciones:** tras la migración, repetir la consulta de §8.4; la lista no puede crecer.
+
+### 8.4 Consulta de control: funciones definer que puede ejecutar `anon`
+```sql
+select p.proname, pg_get_function_identity_arguments(p.oid) args
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')
+order by 1;
+```
+El 2026-12-02 devuelve **33** funciones. Tras corregir S1–S4 deberían quedar solo las que una
+política evaluada para `anon` necesite (idealmente ninguna).

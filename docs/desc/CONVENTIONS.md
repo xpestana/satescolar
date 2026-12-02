@@ -91,6 +91,20 @@ supera ~300–400 líneas o mezcla temas, divídelo.
 - **Accesibilidad:** usa los componentes `shadcn/ui` (Radix) con labels y roles correctos.
 - **Errores:** maneja y muestra errores al usuario (toasts) sin tragarlos; loguea lo útil.
 - **Migraciones idempotentes y revisadas;** nunca edites tipos generados a mano.
+- **Funciones `SECURITY DEFINER` (saltan RLS: las crea `postgres`, que tiene BYPASSRLS).** Toda
+  función de `public` queda expuesta en `/rest/v1/rpc/<nombre>` y Postgres da EXECUTE a `PUBLIC`
+  por defecto; la anon key va en el bundle. Por eso, en cada migración que cree o recree una
+  (`DROP` + `CREATE` devuelve el permiso por defecto, `CREATE OR REPLACE` lo conserva):
+  - `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon;` y `GRANT EXECUTE` solo a quien la llama
+    (`authenticated` si es un RPC de la app; nadie si solo la usan otras funciones o triggers;
+    `service_role` si la llama una Edge Function).
+  - Si un usuario puede llamarla, comprueba dentro **quién llama y con qué rol** (`auth.uid()` con
+    `is_school_staff`, `is_admin`, la familia propia…). Tener una fila en `user_roles` no basta:
+    representantes y docentes también la tienen.
+  - Nada de parámetro `_user_id`: usa `auth.uid()`.
+  - `SET search_path = ''` y nombres calificados (`public.tabla`).
+  - Los helpers que solo usan las políticas RLS van en el esquema `private`, que no se expone.
+  Control de lo que hoy puede ejecutar `anon`: [RENDIMIENTO §8.4](../RENDIMIENTO.md).
 - **Commits:** Conventional Commits (`feat(...)`, `fix(...)`) como ya usa el repo.
 
 ---
