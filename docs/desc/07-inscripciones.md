@@ -61,6 +61,13 @@ Proceso de inscripción de estudiantes al colegio (matrícula por año escolar/s
   (sin validación de completitud); su planilla sale **idéntica** gracias a las políticas RLS
   de lectura sobre `enrollment_planilla_sections`, `planilla_general_config`,
   `planilla_signature_blocks` y `form_fields` (ver [08-planillas](08-planillas.md)).
+- **Representante principal:** el modal de inscripción valida los campos required del
+  representante **principal** de la familia (`is_primary = true`), y la lista y la planilla
+  muestran sus datos. Si la familia no tiene principal, esos campos no se validan ni se imprimen.
+  Agregar, eliminar o cambiar de familia a un representante mantiene un principal por familia
+  (ver [03](03-familias-y-representantes.md)).
+- **Estudiante cambiado de familia:** su inscripción no cambia (cuelga del estudiante). La lista y
+  la planilla pasan a mostrar la familia y el representante principal nuevos.
 - **Lista de inscripciones (school):** `checkStudentCompleteness` compara los campos
   configurados en `enrollment_planilla_sections` solo para **colorear filas**
   (verde/ámbar/rojo), no para impedir la descarga.

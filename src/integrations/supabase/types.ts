@@ -6800,6 +6800,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      move_representative_to_family: {
+        Args: { _representative_id: string; _target_family_id: string }
+        Returns: undefined
+      }
+      move_student_to_family: {
+        Args: { _student_id: string; _target_family_id: string }
+        Returns: undefined
+      }
       payroll_can: {
         Args: { _key: string; _school_id: string }
         Returns: boolean

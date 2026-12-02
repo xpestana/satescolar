@@ -13,6 +13,9 @@ import { useSchoolId } from "@/hooks/useSchoolId";
 import { useToast } from "@/hooks/use-toast";
 import { PhotoUpload } from "@/components/families/PhotoUpload";
 import { GroupedFormFields } from "@/components/forms/GroupedFormFields";
+import { FamilyTransferCard } from "@/components/families/FamilyTransferCard";
+import { moveFamilyMember } from "@/lib/families/moveFamilyMember";
+import { schoolFamilyOptionsKey } from "@/hooks/useSchoolFamilyOptions";
 import type { Json } from "@/integrations/supabase/types";
 
 interface FormField {
@@ -46,6 +49,8 @@ export default function AddStudent() {
   const [formData, setFormData] = useState<Record<string, any>>({});
   const [formDataInitialized, setFormDataInitialized] = useState(false);
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
+  // Family the student belongs to after saving; differs from the URL's family to move it.
+  const [targetFamilyId, setTargetFamilyId] = useState(familyId ?? "");
 
   // Fetch family data including geographic info
   const { data: family } = useQuery({
@@ -115,7 +120,8 @@ export default function AddStudent() {
     setFormData({});
     setFormDataInitialized(false);
     setPhotoBlob(null);
-  }, [studentId]);
+    setTargetFamilyId(familyId ?? "");
+  }, [studentId, familyId]);
 
   // Load existing data when editing
   useEffect(() => {
@@ -158,7 +164,6 @@ export default function AddStudent() {
       const documentId = documentType && documentNum ? `${documentType}-${documentNum}` : documentNum || null;
 
       const studentData = {
-        family_id: familyId,
         photo_url: photoUrl,
         form_data: formData,
         document_id: documentId,
@@ -170,10 +175,15 @@ export default function AddStudent() {
           .update(studentData)
           .eq("id", studentId);
         if (error) throw error;
+
+        if (targetFamilyId && targetFamilyId !== familyId) {
+          await moveFamilyMember("student", studentId!, targetFamilyId);
+          return { moved: true };
+        }
       } else {
         const { error } = await supabase
           .from("students")
-          .insert({ id: studentIdForUpload, ...studentData });
+          .insert({ id: studentIdForUpload, family_id: familyId!, ...studentData });
         if (error) throw error;
 
         // Create student-school association
@@ -182,14 +192,23 @@ export default function AddStudent() {
           .insert({ student_id: studentIdForUpload, school_id: schoolId });
         if (assocError) throw assocError;
       }
+      return { moved: false };
     },
-    onSuccess: () => {
+    onSuccess: ({ moved }) => {
       queryClient.invalidateQueries({ queryKey: ["students", familyId] });
+      queryClient.invalidateQueries({ queryKey: ["student", studentId] });
+      if (moved) {
+        queryClient.invalidateQueries({ queryKey: ["students", targetFamilyId] });
+        queryClient.invalidateQueries({ queryKey: ["families"] });
+        queryClient.invalidateQueries({ queryKey: schoolFamilyOptionsKey(schoolId) });
+      }
       toast({
-        title: isEditing ? "Estudiante actualizado" : "Estudiante agregado",
-        description: isEditing
-          ? "Los datos del estudiante se han actualizado correctamente"
-          : "El estudiante ha sido agregado a la familia",
+        title: moved ? "Estudiante cambiado de familia" : isEditing ? "Estudiante actualizado" : "Estudiante agregado",
+        description: moved
+          ? "Los datos se guardaron y el estudiante ahora pertenece a la familia seleccionada"
+          : isEditing
+            ? "Los datos del estudiante se han actualizado correctamente"
+            : "El estudiante ha sido agregado a la familia",
       });
       window.history.back();
     },
@@ -198,7 +217,7 @@ export default function AddStudent() {
       toast({
         variant: "destructive",
         title: "Error",
-        description: "No se pudo guardar el estudiante",
+        description: error instanceof Error && error.message ? error.message : "No se pudo guardar el estudiante",
       });
     },
   });
@@ -320,6 +339,17 @@ export default function AddStudent() {
               <p className="text-muted-foreground text-center">Cargando datos del estudiante...</p>
             </CardContent>
           </Card>
+        )}
+
+        {isEditing && familyId && (
+          <FamilyTransferCard
+            schoolId={schoolId}
+            memberKind="student"
+            currentFamilyId={familyId}
+            value={targetFamilyId}
+            onChange={setTargetFamilyId}
+            disabled={saveMutation.isPending}
+          />
         )}
 
         {/* Submit Card */}

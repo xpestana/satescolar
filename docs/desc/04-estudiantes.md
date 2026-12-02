@@ -25,12 +25,19 @@ sus estudiantes; el colegio los gestiona a través de familias, inscripciones y 
 | Mis estudiantes | representative | `/representative/estudiantes` | — | Estudiantes de la familia. |
 | Descargar carnet | representative | `/representative/estudiantes` | — | Carnet PDF desde menú Descargas. |
 | Descargar planilla de inscripción | representative | `/representative/estudiantes` | — | Planilla PDF (misma lógica que school). |
+| Agregar estudiante | school | `/registros/familias/:familyId/estudiante/nuevo` | `families.view` | `AddStudent`: foto + formulario dinámico; crea `students` y `student_schools`. |
+| Editar estudiante | school | `/registros/familias/:familyId/estudiante/:studentId/editar` | `families.view` | `AddStudent` en modo edición. Trae la tarjeta **Familia** para cambiarlo de familia. |
+| Cambiar de familia | school | Editar estudiante → tarjeta Familia | `families.view` | Selector `correo — apellidos`; al guardar llama a `move_student_to_family`. Ver [03](03-familias-y-representantes.md#reglas-de-negocio). |
+| Estado del estudiante | school | Ver familia (`ViewFamilyModal`) | `families.view` | Activo / Suspendido / Egresado / Culminado. |
 
 ## Rutas (frontend)
 - `/representative/estudiantes`
 
 ## Endpoints / Edge Functions
-> ⏳ Por documentar (probablemente gestionados vía `create-family` / importación).
+- Alta y edición: CRUD directo a `students` / `student_schools` vía RLS (no hay Edge Function);
+  importación masiva con `import-school-data` ([17](17-importacion-de-datos.md)).
+- RPC `move_student_to_family(_student_id, _target_family_id)` — cambio de familia dentro del
+  mismo colegio (personal del colegio). Migración `20261202120000_move_family_members`.
 
 ## Datos / Tablas (Supabase)
 - `students` — `family_id`, `document_id`, `photo_url`, `status` (enum `student_status`),
@@ -69,12 +76,18 @@ sobre la publicación por momento. Es independiente del `status` del estudiante
 (`active`/`suspended`/…), que sigue rigiendo la inscripción y la morosidad.
 
 ## Reglas de negocio
+- **Cambio de familia:** el estudiante se lleva lo que cuelga de su `id` (inscripciones, notas,
+  asistencias, plan de pago, saldos, pagos individuales, bloqueo de notas). Los pagos hechos como
+  familia y el saldo a favor se quedan en la familia anterior. Desde ese momento lo ve la cuenta
+  de la nueva familia y deja de verlo la anterior. Detalle en
+  [03-familias-y-representantes](03-familias-y-representantes.md).
 - La descarga de planilla desde representante usa la configuración del colegio
   (`enrollment_planilla_sections`, `planilla_general_config`) y no bloquea por campos
   opcionales vacíos (ver [07-inscripciones](07-inscripciones.md)).
 
 ## Archivos clave (código)
 - `src/pages/representative/StudentsList.tsx`
+- `src/pages/school/AddStudent.tsx` — alta y edición (school), con `FamilyTransferCard`.
 - `src/components/students/StudentGradeAccessToggle.tsx` + `src/hooks/useStudentGradeBlock.ts`
 
 ## Configuración relacionada

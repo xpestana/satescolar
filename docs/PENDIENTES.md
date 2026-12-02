@@ -96,6 +96,24 @@ marco vacío que se va rellenando.
 
 ---
 
+## 3. Familias: búsqueda por página y borrado que pierde pagos (datos / UX)
+
+**Prioridad:** media · **Detectado:** 2026-12-02, revisando registro de familias.
+**Temas:** [03-familias-y-representantes](desc/03-familias-y-representantes.md).
+
+- **Búsqueda avanzada de `/registros/familias`:** filtra en cliente solo las 10 familias de la
+  página cargada (`FamiliesList.tsx`, `filteredFamilies`). Una familia de otra página "no existe".
+  Propuesta: cargar las familias del colegio una vez (como `useSchoolFamilyOptions`) y paginar en
+  cliente, o filtrar en el servidor por apellidos; el correo vive en `auth.users`, así que para
+  buscar por correo hay que tener la lista de correos completa.
+- **Eliminar familia:** la papelera solo comprueba que no tenga representantes ni estudiantes.
+  Por las FK, sus pagos de familia quedan con `family_id` nulo (sin estudiante, desaparecen de los
+  estados de cuenta) y se borran su `family_credits` y sus `payment_reports`. Con el nuevo cambio
+  de familia es más fácil vaciar una familia y borrarla. Propuesta: no ofrecer la papelera si tiene
+  pagos, saldo a favor o reportes, o pedir antes a dónde trasladarlos.
+
+---
+
 ## Otros cabos sueltos (menores)
 
 - **Datos de prueba en el colegio demo** (creados para los videos tutoriales del 2026-11-26/27):

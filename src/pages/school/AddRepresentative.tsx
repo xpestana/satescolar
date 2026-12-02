@@ -13,6 +13,9 @@ import { useSchoolId } from "@/hooks/useSchoolId";
 import { useToast } from "@/hooks/use-toast";
 import { PhotoUpload } from "@/components/families/PhotoUpload";
 import { GroupedFormFields } from "@/components/forms/GroupedFormFields";
+import { FamilyTransferCard } from "@/components/families/FamilyTransferCard";
+import { moveFamilyMember } from "@/lib/families/moveFamilyMember";
+import { schoolFamilyOptionsKey } from "@/hooks/useSchoolFamilyOptions";
 import type { Json } from "@/integrations/supabase/types";
 
 interface FormField {
@@ -46,6 +49,8 @@ export default function AddRepresentative() {
   const [formData, setFormData] = useState<Record<string, any>>({});
   const [formDataInitialized, setFormDataInitialized] = useState(false);
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
+  // Family the representative belongs to after saving; differs from the URL's family to move it.
+  const [targetFamilyId, setTargetFamilyId] = useState(familyId ?? "");
 
   // Fetch family data including geographic info
   const { data: family } = useQuery({
@@ -115,7 +120,8 @@ export default function AddRepresentative() {
     setFormData({});
     setFormDataInitialized(false);
     setPhotoBlob(null);
-  }, [representativeId]);
+    setTargetFamilyId(familyId ?? "");
+  }, [representativeId, familyId]);
 
   // Load existing data when editing
   useEffect(() => {
@@ -158,7 +164,6 @@ export default function AddRepresentative() {
       const documentId = documentType && documentNum ? `${documentType}-${documentNum}` : documentNum || null;
 
       const repData = {
-        family_id: familyId,
         photo_url: photoUrl,
         form_data: formData,
         document_id: documentId,
@@ -172,6 +177,11 @@ export default function AddRepresentative() {
           .update(repData)
           .eq("id", representativeId);
         if (error) throw error;
+
+        if (targetFamilyId && targetFamilyId !== familyId) {
+          await moveFamilyMember("representative", representativeId!, targetFamilyId);
+          return { moved: true };
+        }
       } else {
         // The family's first representative (or the first one added while none is primary) becomes primary,
         // as in the representative portal. The family name, ledgers and enrollment rely on it.
@@ -183,17 +193,30 @@ export default function AddRepresentative() {
         if (countError) throw countError;
         const { error } = await supabase
           .from("representatives")
-          .insert({ id: repIdForUpload, ...repData, is_primary: (count ?? 0) === 0 });
+          .insert({ id: repIdForUpload, family_id: familyId!, ...repData, is_primary: (count ?? 0) === 0 });
         if (error) throw error;
       }
+      return { moved: false };
     },
-    onSuccess: () => {
+    onSuccess: ({ moved }) => {
       queryClient.invalidateQueries({ queryKey: ["representatives", familyId] });
+      queryClient.invalidateQueries({ queryKey: ["representative", representativeId] });
+      if (moved) {
+        queryClient.invalidateQueries({ queryKey: ["representatives", targetFamilyId] });
+        queryClient.invalidateQueries({ queryKey: ["families"] });
+        queryClient.invalidateQueries({ queryKey: schoolFamilyOptionsKey(schoolId) });
+      }
       toast({
-        title: isEditing ? "Representante actualizado" : "Representante agregado",
-        description: isEditing
-          ? "Los datos del representante se han actualizado correctamente"
-          : "El representante ha sido agregado a la familia",
+        title: moved
+          ? "Representante cambiado de familia"
+          : isEditing
+            ? "Representante actualizado"
+            : "Representante agregado",
+        description: moved
+          ? "Los datos se guardaron y el representante ahora pertenece a la familia seleccionada"
+          : isEditing
+            ? "Los datos del representante se han actualizado correctamente"
+            : "El representante ha sido agregado a la familia",
       });
       window.history.back();
     },
@@ -202,7 +225,7 @@ export default function AddRepresentative() {
       toast({
         variant: "destructive",
         title: "Error",
-        description: "No se pudo guardar el representante",
+        description: error instanceof Error && error.message ? error.message : "No se pudo guardar el representante",
       });
     },
   });
@@ -323,6 +346,17 @@ export default function AddRepresentative() {
               <p className="text-muted-foreground text-center">Cargando datos del representante...</p>
             </CardContent>
           </Card>
+        )}
+
+        {isEditing && familyId && (
+          <FamilyTransferCard
+            schoolId={schoolId}
+            memberKind="representative"
+            currentFamilyId={familyId}
+            value={targetFamilyId}
+            onChange={setTargetFamilyId}
+            disabled={saveMutation.isPending}
+          />
         )}
 
         {/* Submit Card */}

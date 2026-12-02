@@ -35,12 +35,34 @@ export function DeleteRepresentativeDialog({
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase
+      const { data: deleted, error } = await supabase
         .from("representatives")
         .delete()
-        .eq("id", representativeId);
+        .eq("id", representativeId)
+        .select("is_primary")
+        .maybeSingle();
 
       if (error) throw error;
+
+      // Enrollment, the planilla and the family name read the primary representative:
+      // when the primary is deleted, the oldest remaining one takes its place.
+      if (deleted?.is_primary) {
+        const { data: next, error: nextError } = await supabase
+          .from("representatives")
+          .select("id")
+          .eq("family_id", familyId)
+          .order("created_at")
+          .limit(1)
+          .maybeSingle();
+        if (nextError) throw nextError;
+        if (next) {
+          const { error: promoteError } = await supabase
+            .from("representatives")
+            .update({ is_primary: true })
+            .eq("id", next.id);
+          if (promoteError) throw promoteError;
+        }
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["representatives", familyId] });
