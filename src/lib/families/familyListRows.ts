@@ -1,12 +1,12 @@
 /**
- * Rows of the Familias list (`/registros/familias`) and its "Búsqueda Avanzada".
+ * Rows of the Familias list (`/registros/familias`) and of the family picker.
  *
- * The list loads every family of the school once and filters and paginates in the browser.
- * Before, it loaded one page of 10 and filtered only that page, so searching a family on
- * another page found nothing.
+ * The database filters, sorts and paginates (`search_school_families`, migration
+ * 20261202140000_search_school_families); this module only turns its rows into what the UI uses.
  */
 
-export interface FamilyListFamily {
+/** One row of `search_school_families`. */
+export interface FamilySearchRow {
   id: string;
   user_id: string;
   father_last_name: string | null;
@@ -15,16 +15,22 @@ export interface FamilyListFamily {
   address: string | null;
   is_suspended: boolean;
   created_at: string;
+  email: string | null;
+  surname: string | null;
+  representative_names: unknown;
+  students: unknown;
+  total_count: number;
 }
 
-export interface FamilyListPerson {
-  id?: string;
-  family_id: string;
-  primer_nombre: string | null;
-  primer_apellido: string | null;
-}
-
-export interface FamilyListRow extends FamilyListFamily {
+export interface FamilyListRow {
+  id: string;
+  user_id: string;
+  father_last_name: string | null;
+  mother_last_name: string | null;
+  contact_phone: string | null;
+  address: string | null;
+  is_suspended: boolean;
+  email: string;
   representativeNames: string[];
   studentNames: string[];
   students: { id: string; name: string }[];
@@ -41,83 +47,49 @@ export interface FamilyListFilters {
   status: FamilyStatusFilter;
 }
 
-const NO_NAME = "Sin nombre";
-
-export function personDisplayName(person: Pick<FamilyListPerson, "primer_nombre" | "primer_apellido">): string {
-  return [person.primer_nombre, person.primer_apellido].filter(Boolean).join(" ") || NO_NAME;
-}
+export const NO_EMAIL = "Sin correo";
 
 /** `[father_last_name] [mother_last_name]`, or "Sin datos" when both are empty. */
-export function familyListName(family: Pick<FamilyListFamily, "father_last_name" | "mother_last_name">): string {
+export function familyListName(family: Pick<FamilyListRow, "father_last_name" | "mother_last_name">): string {
   const name = [family.father_last_name, family.mother_last_name].filter(Boolean).join(" ").trim();
   return name || "Sin datos";
 }
 
-function groupByFamily(people: FamilyListPerson[]): Map<string, FamilyListPerson[]> {
-  const map = new Map<string, FamilyListPerson[]>();
-  for (const person of people) {
-    const list = map.get(person.family_id) ?? [];
-    list.push(person);
-    map.set(person.family_id, list);
-  }
-  return map;
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
-/** Joins families with their representatives and students, newest family first. */
-export function buildFamilyListRows(
-  families: FamilyListFamily[],
-  representatives: FamilyListPerson[],
-  students: FamilyListPerson[],
-): FamilyListRow[] {
-  const repsByFamily = groupByFamily(representatives);
-  const studentsByFamily = groupByFamily(students);
-
-  return families
-    .map((family) => {
-      const reps = repsByFamily.get(family.id) ?? [];
-      const kids = studentsByFamily.get(family.id) ?? [];
-      return {
-        ...family,
-        representativeNames: reps.map(personDisplayName),
-        studentNames: kids.map(personDisplayName),
-        students: kids.map((s) => ({ id: s.id ?? "", name: personDisplayName(s) })),
-        repsCount: reps.length,
-        studentsCount: kids.length,
-        hasMembers: reps.length > 0 || kids.length > 0,
-      };
-    })
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+function asStudents(value: unknown): { id: string; name: string }[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((v): v is { id: unknown; name: unknown } => !!v && typeof v === "object")
+    .map((v) => ({ id: String(v.id ?? ""), name: String(v.name ?? "Sin nombre") }));
 }
 
-/** Lowercase without accents, so "perez" finds "Pérez". */
-export function normalizeSearch(value: string): string {
-  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+export function toFamilyListRow(row: FamilySearchRow): FamilyListRow {
+  const representativeNames = asStringArray(row.representative_names);
+  const students = asStudents(row.students);
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    father_last_name: row.father_last_name,
+    mother_last_name: row.mother_last_name,
+    contact_phone: row.contact_phone,
+    address: row.address,
+    is_suspended: row.is_suspended,
+    email: row.email?.trim() || NO_EMAIL,
+    representativeNames,
+    studentNames: students.map((s) => s.name),
+    students,
+    repsCount: representativeNames.length,
+    studentsCount: students.length,
+    hasMembers: representativeNames.length > 0 || students.length > 0,
+  };
 }
 
-/**
- * Applies the advanced search. "Nombre de familia" matches the family surnames and also the
- * names of its representatives and students (many families have no surnames of their own).
- */
-export function filterFamilyRows(
-  rows: FamilyListRow[],
-  filters: FamilyListFilters,
-  emails: Record<string, string>,
-): FamilyListRow[] {
-  const name = normalizeSearch(filters.name);
-  const email = normalizeSearch(filters.email);
-
-  return rows.filter((row) => {
-    if (filters.status === "active" && row.is_suspended) return false;
-    if (filters.status === "suspended" && !row.is_suspended) return false;
-    if (email && !normalizeSearch(emails[row.user_id] ?? "").includes(email)) return false;
-    if (name) {
-      const haystack = normalizeSearch(
-        [familyListName(row), ...row.representativeNames, ...row.studentNames].join(" "),
-      );
-      if (!haystack.includes(name)) return false;
-    }
-    return true;
-  });
+/** Total rows matching the filters (every row of a page carries it; an empty page means 0). */
+export function familySearchTotal(rows: Pick<FamilySearchRow, "total_count">[]): number {
+  return rows.length > 0 ? Number(rows[0].total_count) || 0 : 0;
 }
 
 export function hasActiveFamilyFilters(filters: FamilyListFilters): boolean {

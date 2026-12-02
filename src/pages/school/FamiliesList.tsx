@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
@@ -44,17 +44,17 @@ import { ChangePasswordModal } from "@/components/families/ChangePasswordModal";
 import FamilyGradeAccessDialog from "@/components/families/FamilyGradeAccessDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { invokeEdgeFunction } from "@/lib/invokeEdgeFunction";
-import { useSchoolFamiliesEmails, useSchoolFamiliesList } from "@/hooks/useSchoolFamiliesList";
+import { useSchoolFamiliesPage, useSchoolFamilyCounts } from "@/hooks/useSchoolFamiliesList";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   familyListName,
-  filterFamilyRows,
   hasActiveFamilyFilters,
   type FamilyListFilters,
   type FamilyListRow,
   type FamilyStatusFilter,
 } from "@/lib/families/familyListRows";
 
-type FamilyWithEmail = FamilyListRow & { email: string };
+type FamilyWithEmail = FamilyListRow;
 
 const ITEMS_PER_PAGE = 10;
 const EMPTY_FILTERS: FamilyListFilters = { name: "", email: "", status: "all" };
@@ -81,33 +81,27 @@ export default function FamiliesList() {
   const { isActive: isModuleActive } = useSchoolModules();
   const hasGrades = isModuleActive("grades");
 
-  // Every family of the school: the search covers all of them, not only the visible page.
-  const { data: allFamilies, isLoading } = useSchoolFamiliesList(schoolId);
-  const { data: emails = {}, isLoading: emailsLoading } = useSchoolFamiliesEmails(schoolId, allFamilies);
-
-  const globalCounts = useMemo(() => {
-    if (!allFamilies) return undefined;
-    return {
-      families: allFamilies.length,
-      representatives: allFamilies.reduce((sum, f) => sum + f.repsCount, 0),
-      students: allFamilies.reduce((sum, f) => sum + f.studentsCount, 0),
-    };
-  }, [allFamilies]);
-
-  const filteredFamilies = useMemo(
-    () => filterFamilyRows(allFamilies ?? [], filters, emails),
-    [allFamilies, filters, emails],
+  // The database filters and paginates: only the visible page travels, whatever the school size.
+  const debouncedFilters = useDebouncedValue(filters, 300);
+  const { data: familiesPage, isLoading } = useSchoolFamiliesPage(
+    schoolId,
+    debouncedFilters,
+    currentPage,
+    ITEMS_PER_PAGE,
   );
+  const { data: globalCounts } = useSchoolFamilyCounts(schoolId);
 
-  const totalPages = Math.max(1, Math.ceil(filteredFamilies.length / ITEMS_PER_PAGE));
-  const page = Math.min(currentPage, totalPages);
-  const pageFamilies: FamilyWithEmail[] = useMemo(
-    () =>
-      filteredFamilies
-        .slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE)
-        .map((f) => ({ ...f, email: emails[f.user_id] || (emailsLoading ? "Cargando..." : "Sin correo") })),
-    [filteredFamilies, page, emails, emailsLoading],
-  );
+  const pageFamilies: FamilyWithEmail[] = familiesPage?.rows ?? [];
+  const total = familiesPage?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / ITEMS_PER_PAGE));
+  const page = currentPage;
+
+  // After deleting the last family of the last page, go back to a page that exists.
+  useEffect(() => {
+    if (familiesPage && familiesPage.rows.length === 0 && currentPage > 1) {
+      setCurrentPage((p) => Math.max(1, Math.min(p - 1, Math.ceil(familiesPage.total / ITEMS_PER_PAGE))));
+    }
+  }, [familiesPage, currentPage]);
 
   const hasActiveFilters = hasActiveFamilyFilters(filters);
 
@@ -311,7 +305,7 @@ export default function FamiliesList() {
           <div className="flex items-center justify-center py-8">
             <p className="text-muted-foreground">Cargando familias...</p>
           </div>
-        ) : filteredFamilies.length === 0 ? (
+        ) : pageFamilies.length === 0 ? (
           <div className="text-center py-8">
             <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
             <p className="text-muted-foreground">
@@ -475,14 +469,14 @@ export default function FamiliesList() {
 
             <div className="mt-4 flex items-center justify-between">
               <p className="text-sm text-muted-foreground">
-                {`Mostrando ${(page - 1) * ITEMS_PER_PAGE + 1} a ${Math.min(page * ITEMS_PER_PAGE, filteredFamilies.length)} de ${filteredFamilies.length} ${hasActiveFilters ? "resultado(s)" : "familias"}`}
+                {`Mostrando ${(page - 1) * ITEMS_PER_PAGE + 1} a ${Math.min(page * ITEMS_PER_PAGE, total)} de ${total} ${hasActiveFilters ? "resultado(s)" : "familias"}`}
               </p>
               {totalPages > 1 && (
                 <Pagination
                   currentPage={page}
                   totalPages={totalPages}
                   onPageChange={setCurrentPage}
-                  totalItems={filteredFamilies.length}
+                  totalItems={total}
                   itemsPerPage={ITEMS_PER_PAGE}
                 />
               )}

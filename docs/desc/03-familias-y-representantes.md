@@ -47,6 +47,11 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
 - RPC `move_representative_to_family(_representative_id, _target_family_id)` y
   `move_student_to_family(_student_id, _target_family_id)` (`SECURITY DEFINER`, migración
   `20261202120000_move_family_members`) — cambio de familia; ver Reglas de negocio.
+- RPC `search_school_families(_school_id, _name, _email, _query, _status, _limit, _offset,
+  _family_id)` y `school_family_counts(_school_id)` (`SECURITY DEFINER`, solo personal del
+  colegio; migración `20261202140000_search_school_families`, que también crea índices en
+  `family_schools.school_id`, `representatives.family_id` y `students.family_id`). Solo listan
+  familias cuya cuenta tiene rol `representative`.
 
 ## Datos / Tablas (Supabase)
 - `families` — datos socioeconómicos y de contacto de la familia: apellidos padre/madre
@@ -92,14 +97,15 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
   (promueve al más antiguo) y el cambio de familia (abajo).
 
 ## Reglas de negocio
-- **Lista y Búsqueda Avanzada de `/registros/familias`:** se cargan **todas** las familias del
-  colegio de una vez (`useSchoolFamiliesList`: familias, representantes y estudiantes con solo los
-  campos de nombre) y los correos de las cuentas aparte (`useSchoolFamiliesEmails`, vía
-  `get-user-emails`). El filtro y la paginación (10 por página) son en el navegador
-  (`src/lib/families/familyListRows.ts`, con pruebas), así que la búsqueda encuentra familias de
-  cualquier página. "Nombre de familia" busca en los apellidos de la familia **y** en los nombres
-  de sus representantes y estudiantes, sin distinguir mayúsculas ni acentos. Los contadores de
-  arriba salen de los mismos datos. Antes se cargaba una página y se filtraba solo esa página.
+- **Lista y Búsqueda Avanzada de `/registros/familias`:** filtra, ordena (más nuevas primero) y
+  pagina **la base de datos** con la RPC `search_school_families`; el navegador solo recibe la
+  página visible (10) y el total (`useSchoolFamiliesPage`). Los filtros se envían 300 ms después
+  de dejar de escribir. "Nombre de familia" busca en los apellidos de la familia **y** en los
+  nombres de sus representantes y estudiantes; "Correo" busca en el correo de la cuenta, que la
+  RPC lee de `auth.users` (ya no se llama a `get-user-emails` por cada familia). Ninguno distingue
+  mayúsculas ni acentos (`search_normalize`). Los contadores salen de `school_family_counts`.
+  Antes se cargaba una página y se filtraba solo esa página, así que no encontraba familias de
+  otras páginas.
 - **Correo de bienvenida al agregar familia (opcional por colegio):** el modal *Agregar Familia*
   trae el check **Enviar correo de bienvenida**, marcado por defecto. Un colegio nuevo suele no
   tener los correos reales y registra correos ficticios; enviarles rebota en Mailgun y daña la
@@ -109,10 +115,11 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
   está en Configuración, solo en el modal. El correo se puede reenviar luego desde la lista.
 - **Cambiar de familia a un estudiante o representante (corrección de errores):** si el colegio
   registró a alguien en la familia equivocada, en **Editar Estudiante** / **Editar Representante**
-  aparece la tarjeta **Familia** (`FamilyTransferCard`) con un selector con búsqueda. Cada opción
-  es `correo de la cuenta — apellidos` (apellidos con los mismos respaldos de
-  `familyDisplayName`; lo arma `src/lib/families/familyOptions.ts`, lo carga
-  `useSchoolFamilyOptions`). La familia actual sale marcada "(actual)". Al elegir otra se muestra
+  aparece la tarjeta **Familia** (`FamilyTransferCard`) con un selector (`FamilySearchSelect`)
+  que busca en la base de datos al escribir (correo, apellidos o nombres de miembros) y muestra
+  las primeras 20 coincidencias (`useFamilySearchOptions` → `search_school_families` con
+  `_query`). Cada opción es `correo de la cuenta — apellidos` (apellidos con los mismos respaldos
+  de `familyDisplayName`, resueltos en la RPC). La familia actual sale marcada "(actual)". Al elegir otra se muestra
   un aviso con el efecto, y al pulsar **Guardar** se guardan los datos y después se llama a la RPC
   de cambio (`src/lib/families/moveFamilyMember.ts`).
   - Solo familias del **mismo colegio** y solo personal del colegio (`is_school_staff`); la RPC lo
@@ -134,8 +141,8 @@ El colegio administra el padrón de familias; el representante ve y edita su pro
   `DeleteRepresentativeDialog.tsx`)
 - `src/hooks/useSchoolFamilyOptions.ts`, `src/lib/families/familyOptions.ts` (+ test),
   `src/lib/families/moveFamilyMember.ts`
-- `src/hooks/useSchoolFamiliesList.ts`, `src/lib/families/familyListRows.ts` (+ test),
-  `src/lib/families/representativeAccounts.ts` (solo cuentas con rol `representative`)
+- `src/hooks/useSchoolFamiliesList.ts` (página + contadores), `src/lib/families/familyListRows.ts`
+  (+ test), `src/components/families/FamilySearchSelect.tsx`, `src/hooks/useDebouncedValue.ts`
 
 ## Problemas conocidos (revisión 2026-12-02)
 - Eliminar una familia (papelera, solo si no tiene miembros) borra `families` y

@@ -6874,9 +6874,45 @@ export type Database = {
         }
         Returns: undefined
       }
+      school_family_counts: {
+        Args: { _school_id: string }
+        Returns: {
+          families: number
+          representatives: number
+          students: number
+        }[]
+      }
       school_has_module: {
         Args: { _module: string; _school_id: string }
         Returns: boolean
+      }
+      search_normalize: { Args: { _value: string }; Returns: string }
+      search_school_families: {
+        Args: {
+          _email?: string
+          _family_id?: string
+          _limit?: number
+          _name?: string
+          _offset?: number
+          _query?: string
+          _school_id: string
+          _status?: string
+        }
+        Returns: {
+          address: string
+          contact_phone: string
+          created_at: string
+          email: string
+          father_last_name: string
+          id: string
+          is_suspended: boolean
+          mother_last_name: string
+          representative_names: Json
+          students: Json
+          surname: string
+          total_count: number
+          user_id: string
+        }[]
       }
       set_payroll_withholdings_status: {
         Args: {

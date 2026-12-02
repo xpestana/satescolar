@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { SearchableSelect } from "@/components/forms/SearchableSelect";
-import { useSchoolFamilyOptions } from "@/hooks/useSchoolFamilyOptions";
+import { FamilySearchSelect } from "@/components/families/FamilySearchSelect";
+import { useFamilyOption } from "@/hooks/useSchoolFamilyOptions";
+import type { FamilyOption } from "@/lib/families/familyOptions";
 import type { FamilyMemberKind } from "@/lib/families/moveFamilyMember";
 
 interface FamilyTransferCardProps {
@@ -36,13 +38,12 @@ export function FamilyTransferCard({
   onChange,
   disabled,
 }: FamilyTransferCardProps) {
-  const { data: options = [], isLoading, isError } = useSchoolFamilyOptions(schoolId);
+  const { data: currentFamily, isLoading } = useFamilyOption(schoolId, currentFamilyId);
+  const [picked, setPicked] = useState<FamilyOption | null>(null);
   const copy = COPY[memberKind];
-  const selectOptions = options.map((o) => ({
-    value: o.familyId,
-    label: o.familyId === currentFamilyId ? `${o.label} (actual)` : o.label,
-  }));
-  const target = value !== currentFamilyId ? options.find((o) => o.familyId === value) : undefined;
+
+  const selected = value === currentFamilyId ? currentFamily : picked?.familyId === value ? picked : null;
+  const target = value !== currentFamilyId ? selected : null;
 
   return (
     <Card>
@@ -56,18 +57,17 @@ export function FamilyTransferCard({
       <CardContent className="space-y-3">
         <div className="space-y-2">
           <Label htmlFor="family-transfer">Familia (correo — apellidos)</Label>
-          <SearchableSelect
+          <FamilySearchSelect
             id="family-transfer"
-            value={value}
-            options={selectOptions}
-            onChange={onChange}
-            placeholder={isLoading ? "Cargando familias..." : "Seleccione una familia"}
-            searchPlaceholder="Buscar por correo o apellidos..."
+            schoolId={schoolId}
+            selected={selected}
+            currentFamilyId={currentFamilyId}
+            onSelect={(option) => {
+              setPicked(option);
+              onChange(option.familyId);
+            }}
             disabled={disabled || isLoading}
           />
-          {isError && (
-            <p className="text-sm text-destructive">No se pudieron cargar las familias del colegio.</p>
-          )}
         </div>
         {target && (
           <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
