@@ -362,10 +362,10 @@ export default function EditFamily() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="mother_last_name">Segundo Apellido de la madre</Label>
+                <Label htmlFor="mother_last_name">Primer Apellido de la madre</Label>
                 <Input
                   id="mother_last_name"
-                  placeholder="Segundo Apellido de la madre"
+                  placeholder="Primer Apellido de la madre"
                   value={formData.mother_last_name}
                   onChange={(e) => handleChange("mother_last_name", e.target.value)}
                 />

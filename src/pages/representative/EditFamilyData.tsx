@@ -153,7 +153,7 @@ export default function EditFamilyData() {
               <Input value={formData.father_last_name} onChange={(e) => handleChange("father_last_name", e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>Segundo Apellido de la Madre</Label>
+              <Label>Primer Apellido de la Madre</Label>
               <Input value={formData.mother_last_name} onChange={(e) => handleChange("mother_last_name", e.target.value)} />
             </div>
           </div>
