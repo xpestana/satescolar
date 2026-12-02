@@ -266,6 +266,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-02 | H1, H2, H3, H8 | Línea base de producción, solo lectura (§7). Causa raíz de H2 confirmada. | — | — | `scripts/prod-readonly-query.mjs` |
 | 2026-12-02 | §8 | Revisión de seguridad de los arreglos. Hallados S1–S4 (previos). Matriz de acceso base: 8 perfiles × 118 tablas. | — | — | `scripts/rls-access-matrix.mjs` |
 | 2026-12-02 | S1, S2 | Migración preparada, **sin aplicar**: quita EXECUTE público en 7 funciones internas de saldos. Ensayo y verificación en `scripts/sql/`. Regla de `SECURITY DEFINER` añadida a CONVENTIONS. | 33 definer ejecutables por anon | 27 (esperado) | `20261202160000_revoke_internal_balance_functions.sql` |
+| 2026-12-02 | S1, S2 | **Aplicada en producción.** Ensayo: Morosos (45), saldos del representante (3/3) responden; llamadas directas denegadas a `authenticated` y `anon`. Verificación: las 7 funciones sin EXECUTE para anon/authenticated, `service_role` sí; versión en `schema_migrations`; sin U+FFFD. Matriz de acceso antes/después: sin diferencias (8 perfiles × 118 tablas). | 33 | 27 | `20261202160000_revoke_internal_balance_functions.sql` |
 
 ## 7. Línea base de producción (2026-12-02)
 

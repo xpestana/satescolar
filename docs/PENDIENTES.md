@@ -80,7 +80,7 @@ puede ejecutar `anon` (y `authenticated`). La app no llama a ninguna de las de S
 ### Estado
 | Bloque | Estado | Archivos |
 |---|---|---|
-| S1 + S2 | Migración **preparada, sin aplicar** (2026-12-02). Quita EXECUTE a `PUBLIC`, `anon` y `authenticated` en 7 funciones; `service_role` lo conserva. | `supabase/migrations/20261202160000_revoke_internal_balance_functions.sql`, ensayo `scripts/sql/20261202160000-dry-run.sql`, verificación `scripts/sql/20261202160000-verify.sql` |
+| S1 + S2 | **Aplicada en producción** (2026-12-02). Ensayo OK; verificación OK (anon: 33 → 27 definer ejecutables); matriz de acceso antes/después sin diferencias (8 perfiles × 118 tablas). Quita EXECUTE a `PUBLIC`, `anon` y `authenticated` en 7 funciones; `service_role` lo conserva. | `supabase/migrations/20261202160000_revoke_internal_balance_functions.sql`, ensayo `scripts/sql/20261202160000-dry-run.sql`, verificación `scripts/sql/20261202160000-verify.sql` |
 | S3 | Pendiente | — |
 | S4 | Pendiente | — |
 | Regla (paso 4) | Hecha (2026-12-02) | [CONVENTIONS §6](desc/CONVENTIONS.md) |
