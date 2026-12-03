@@ -416,5 +416,81 @@ from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')
 order by 1;
 ```
-El 2026-12-02 devuelve **33** funciones. Tras corregir S1–S4 deberían quedar solo las que una
-política evaluada para `anon` necesite (idealmente ninguna).
+El 2026-12-02 devuelve **33** funciones; **27** tras aplicar S1 + S2 ese mismo día. Tras corregir
+S1–S4 deberían quedar solo las que una política evaluada para `anon` necesite (idealmente ninguna).
+
+## 9. Capacidad actual y escalabilidad (2026-12-03)
+
+### 9.1 Punto de partida (producción, solo lectura)
+| Dato | Valor |
+|---|---|
+| Cuentas (`auth.users`) | 534 · activas en 30 días: 25 · en el último día: 9 |
+| Colegios / estudiantes / familias / docentes | 6 / 558 / 472 / 39 |
+| Tamaño de la base | 43 MB (unos 7 MB por colegio y año) |
+| Instancia | `max_connections` 60, `shared_buffers` 224 MB, `effective_cache_size` 384 MB. Corresponde al cómputo **Micro** de Supabase (≈1 GB de RAM, 2 vCPU ARM compartidas). Es una inferencia: confirmarlo en Dashboard → Settings → Compute. |
+| Consultas de usuarios (`authenticated`) desde 2026-05-28 | 435.023 llamadas, **13 ms de media** (inflada por el RLS de H2) |
+| Conexiones del navegador a la base | Ninguna directa: no se usa Realtime y solo hay un sondeo (`PaymentRegistration`, cada 60 s). Todo pasa por PostgREST, que reutiliza un pool pequeño. |
+
+### 9.2 Cuánto aguanta hoy (estimación, no medida)
+Supuestos: un usuario activo abre una pantalla cada ~15 s y cada pantalla hace ~8 consultas, o sea
+≈0,5 consultas/s por usuario; en horas pico se conecta entre el 5 % y el 10 % de las cuentas.
+
+- **Usuarios registrados:** no son el límite. Una cuenta que no entra no cuesta nada, y Postgres
+  maneja millones de filas. Lo que sí cambia es la RAM: con ≈1 GB, los datos caben en memoria
+  hasta unos 300–400 MB, o sea **≈40–50 colegios** del tamaño actual (≈5.000 estudiantes). Más allá
+  sigue funcionando, pero lee más de disco y se vuelve más lento.
+- **Usuarios conectados a la vez:** el límite es la CPU. 2 vCPU entre 13 ms por consulta dan
+  ≈150 consultas/s teóricas; con margen, ≈75/s. Eso son **≈100–150 usuarios activos a la vez** en
+  pantallas normales, y unas pocas decenas si son docentes cargando notas (≈180 ms por consulta,
+  §7). En cuentas registradas: **≈1.000–3.000**.
+- **Tras arreglar H2 y H8** (consultas de 1–3 ms): ≈5 veces más, **≈500–750 activos a la vez** y
+  ≈5.000–15.000 cuentas en el mismo cómputo Micro. Subir de plan de cómputo multiplica casi en
+  proporción a los vCPU.
+- **Para un millón de cuentas** (10.000–50.000 sesiones en pico, unos pocos miles de consultas/s)
+  hace falta lo de §9.4: cómputo grande, réplicas de lectura, caché y colas.
+
+**Cómo confirmarlo:** prueba de carga (k6) contra staging o contra el stack local de Docker con
+datos multiplicados, nunca contra producción. Hasta entonces, estas cifras son órdenes de magnitud.
+
+### 9.3 ¿Backend propio en Node o Supabase? (opinión, 2026-12-03)
+- **Ninguno de los dos aguanta más por sí solo.** Un backend en Node reemplazaría solo a PostgREST.
+  Los dos son stateless y escalan añadiendo instancias. El techo es el mismo Postgres: un único
+  primario que recibe todas las escrituras.
+- **Lo que Node aporta a gran escala es control, no capacidad:**
+  - caché (Redis) para catálogos, configuración y notas publicadas;
+  - colas y trabajos en segundo plano para importaciones, correos masivos, nómina y recálculo de
+    saldos;
+  - límites por colegio o por usuario;
+  - un endpoint por pantalla que junte sus consultas;
+  - observabilidad propia;
+  - menos dependencia de Supabase.
+- **Lo que cuesta:**
+  - reescribir el acceso a datos de toda la app;
+  - operar un servicio más (despliegue, secretos, escalado, alertas);
+  - y, si usa una conexión privilegiada, filtrar `school_id` a mano en cada consulta. Hoy el RLS
+    protege los olvidos. Si se mantiene PostgREST abierto, la superficie de ataque crece.
+- **Conclusión:** no migrar ahora; preparar el terreno para que, si hace falta, el cambio sea barato.
+
+### 9.4 Hoja de ruta de escalabilidad
+1. **Ahora, hasta decenas de miles de cuentas:**
+   - Supabase como está, con S1–S4, H2 y H8 corregidos.
+   - Paginación en la base (H3).
+   - `staleTime` razonable (H4).
+   - Un **entorno de staging** para pruebas de carga.
+2. **Preparar la salida, sin costo:**
+   - Acceso a datos del frontend concentrado en hooks o servicios por módulo, nunca
+     `supabase.from(...)` repartido por los componentes.
+   - Lógica crítica (pagos, saldos, notas) en el servidor: RPC o Edge Functions.
+   - Así, cambiar PostgREST por Node sería cambiar lo que hay detrás de esa capa.
+3. **Cuándo introducir Node** (al lado de Supabase, no en su lugar). Cuando las métricas lo pidan:
+   - CPU de la base sostenido por encima del ~60 % en horas pico;
+   - conexiones saturadas;
+   - necesidad real de caché o colas;
+   - una app móvil que comparta lógica.
+
+   Empezar por los trabajos pesados: importaciones, correos masivos, recálculo de saldos.
+4. **Más allá de cientos de miles de usuarios activos:**
+   - réplicas de lectura;
+   - partición de las tablas grandes (`student_grades`, `final_grades`, `attendance_records`,
+     `student_concept_balances`) por colegio o año;
+   - y, si hace falta, un backend propio delante de todo.
