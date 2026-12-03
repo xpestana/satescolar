@@ -18,10 +18,11 @@ export const PROTECTED_FIELDS: Record<ProtectedFormType, string[]> = {
     // Edad y sexo alimentan la estadística de matrícula (columnas students.birth_date / sex).
     "fecha_nacimiento", "genero", "sexo",
   ],
+  // Segundo nombre y segundo apellido no se protegen: hay docentes que no los tienen.
   teacher: [
     "tipo_documento", "documento", "cedula",
-    "primer_nombre", "segundo_nombre", "nombres",
-    "primer_apellido", "segundo_apellido", "apellidos",
+    "primer_nombre", "nombres",
+    "primer_apellido", "apellidos",
     "fecha_nacimiento", "email", "correo_electronico",
   ],
 };

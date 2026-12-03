@@ -13,3 +13,11 @@ describe("student protected fields", () => {
     expect(isEffectivelyRequired("student", "usa_lentes", false)).toBe(false);
   });
 });
+
+describe("teacher protected fields", () => {
+  it("does not force a second name or second surname, which some teachers lack", () => {
+    expect(isEffectivelyRequired("teacher", "segundo_nombre", false)).toBe(false);
+    expect(isEffectivelyRequired("teacher", "segundo_apellido", false)).toBe(false);
+    expect(isEffectivelyRequired("teacher", "primer_apellido", false)).toBe(true);
+  });
+});
