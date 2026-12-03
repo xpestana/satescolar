@@ -267,6 +267,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-02 | §8 | Revisión de seguridad de los arreglos. Hallados S1–S4 (previos). Matriz de acceso base: 8 perfiles × 118 tablas. | — | — | `scripts/rls-access-matrix.mjs` |
 | 2026-12-02 | S1, S2 | Migración preparada, **sin aplicar**: quita EXECUTE público en 7 funciones internas de saldos. Ensayo y verificación en `scripts/sql/`. Regla de `SECURITY DEFINER` añadida a CONVENTIONS. | 33 definer ejecutables por anon | 27 (esperado) | `20261202160000_revoke_internal_balance_functions.sql` |
 | 2026-12-02 | S1, S2 | **Aplicada en producción.** Ensayo: Morosos (45), saldos del representante (3/3) responden; llamadas directas denegadas a `authenticated` y `anon`. Verificación: las 7 funciones sin EXECUTE para anon/authenticated, `service_role` sí; versión en `schema_migrations`; sin U+FFFD. Matriz de acceso antes/después: sin diferencias (8 perfiles × 118 tablas). | 33 | 27 | `20261202160000_revoke_internal_balance_functions.sql` |
+| 2026-12-03 | §9 | Prueba de carga en producción (solo lectura, colegio Demo, fuera de horario). Techo ≈4,5 pantallas/s (≈19 peticiones/s), ≈60–70 usuarios activos a la vez; 0 errores; la base volvió a la normalidad sola. | — | ≈19 req/s | `scripts/load/load-test.mjs` |
 
 ## 7. Línea base de producción (2026-12-02)
 
@@ -431,7 +432,7 @@ S1–S4 deberían quedar solo las que una política evaluada para `anon` necesit
 | Consultas de usuarios (`authenticated`) desde 2026-05-28 | 435.023 llamadas, **13 ms de media** (inflada por el RLS de H2) |
 | Conexiones del navegador a la base | Ninguna directa: no se usa Realtime y solo hay un sondeo (`PaymentRegistration`, cada 60 s). Todo pasa por PostgREST, que reutiliza un pool pequeño. |
 
-### 9.2 Cuánto aguanta hoy (estimación, no medida)
+### 9.2 Cuánto aguanta hoy (estimación previa a la medición)
 Supuestos: un usuario activo abre una pantalla cada ~15 s y cada pantalla hace ~8 consultas, o sea
 ≈0,5 consultas/s por usuario; en horas pico se conecta entre el 5 % y el 10 % de las cuentas.
 
@@ -449,8 +450,53 @@ Supuestos: un usuario activo abre una pantalla cada ~15 s y cada pantalla hace ~
 - **Para un millón de cuentas** (10.000–50.000 sesiones en pico, unos pocos miles de consultas/s)
   hace falta lo de §9.4: cómputo grande, réplicas de lectura, caché y colas.
 
-**Cómo confirmarlo:** prueba de carga (k6) contra staging o contra el stack local de Docker con
-datos multiplicados, nunca contra producción. Hasta entonces, estas cifras son órdenes de magnitud.
+**Medido el 2026-12-03 (§9.2.1):** el techo real es más bajo que esta estimación, ≈60–70 usuarios
+activos a la vez.
+
+### 9.2.1 Prueba de carga en producción (2026-12-03)
+Hecha con autorización del dueño, fuera de horario (nadie trabajando), con
+`scripts/load/load-test.mjs`.
+
+**Cómo se hizo:**
+- Solo lecturas por la ruta real: PostgREST con RLS y sesiones de tres usuarios del colegio Demo
+  (personal, docente, representante).
+- Las sesiones se generaron con magic link y service role, el mismo método que `impersonate-user`,
+  y se cerraron al final.
+- Se dejaron fuera `get_delinquent_students` y `get_all_balances_for_family`, que escriben (H1).
+- Cada usuario virtual abre pantallas sin pausa.
+- La CPU viene del endpoint de métricas de Supabase y el tiempo de base de `pg_stat_statements`
+  (deltas, solo lectura).
+- Desde esta máquina hay ≈500 ms de red por petición, así que los tiempos del cliente incluyen
+  esa red.
+
+| Usuarios virtuales | Pantallas/s | Peticiones/s | p50 | p95 | Errores | CPU de la base | Base, ms por consulta |
+|---|---|---|---|---|---|---|---|
+| reposo | — | — | — | — | — | 1 % | — |
+| 2 | 2,3 | 9,7 | 0,5 s | 1,0 s | 0 % | 47 % | 78 |
+| 5 | 4,1 | 17,3 | 0,7 s | 1,5 s | 0 % | 64 % | 160 |
+| 10 | 4,6 | 19,4 | 1,1 s | 2,7 s | 0 % | 72 % | 240 |
+| 20 | 4,3 | 18,0 | 2,1 s | 6,4 s | 0 % | 72 % | 259 |
+| 40 | 4,4 | 18,5 | 3,5 s | 12,5 s | 0 % | 76 % | 253 |
+
+**Lectura:**
+- **Techo: ≈4,5 pantallas/s (≈19 peticiones/s).** Pasado ese punto ya no responde más rápido; solo
+  crece la cola. Con 40 usuarios virtuales, el p95 llega a 12,5 s.
+- **Por qué es tan bajo:**
+  - Cada consulta cuesta 80–250 ms de base por el RLS (H2). Incluso `schools`, `school_years` y
+    `get_my_context`, que se piden en todas las pantallas, tardan lo mismo que las pesadas.
+  - PostgREST abrió ≈11 conexiones (de 1 en reposo). Con ≈10 consultas a la vez sobre 2 CPU, cada
+    una se vuelve más lenta.
+- **Lo bueno:** ningún error ni tiempo agotado, incluso en saturación. Al terminar, la base volvió
+  sola a su estado normal: sin consultas activas, CPU baja y RAM igual que antes.
+- **En usuarios reales:** una persona abre una pantalla cada ~15 s (≈0,07 pantallas/s). El techo
+  equivale a **≈60–70 usuarios activos a la vez** con tiempos aceptables. En cuentas registradas,
+  con un 5–10 % conectado en pico, son **≈600–1.400 cuentas**. Hoy usan ≈9 por día.
+- **Qué cambia el techo:**
+  - H2 y H8 bajan el costo por consulta: es la palanca principal.
+  - H4 (`staleTime`) reduce cuántas consultas hace cada pantalla.
+  - Subir de cómputo multiplica casi en proporción a los vCPU.
+  - Repetir esta prueba tras cada arreglo, con los mismos parámetros, para comparar.
+- **Resultados en bruto:** `backups/load/2026-12-03-before-fixes.json` (fuera de git).
 
 ### 9.3 ¿Backend propio en Node o Supabase? (opinión, 2026-12-03)
 - **Ninguno de los dos aguanta más por sí solo.** Un backend en Node reemplazaría solo a PostgREST.
