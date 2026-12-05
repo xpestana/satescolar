@@ -200,6 +200,18 @@ export default async function handler(req: Request): Promise<Response> {
         userId = newUser.user.id;
         emailToUserId.set(key, userId);
         newAccounts.push({ email, password: safePassword, role: role === "teacher" ? "docente" : "representante" });
+      } else {
+        // get_my_context only resolves a session with exactly one user_roles row: adding a second
+        // role to an existing account (the school's own account, a representative who is also a
+        // teacher, another school's user) leaves that person unable to log in.
+        const { data: roles } = await supabaseAdmin
+          .from("user_roles")
+          .select("role, school_id")
+          .eq("user_id", userId);
+        const conflicting = (roles ?? []).filter((r) => !(r.role === role && r.school_id === schoolId));
+        if (conflicting.length > 0) {
+          throw new Error(`el correo ${email} ya pertenece a otra cuenta; use un correo diferente`);
+        }
       }
 
       // Ensure the role for this school (idempotent).

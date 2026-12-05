@@ -78,6 +78,25 @@ export default async function handler(req: Request): Promise<Response> {
         return json({ error: "Ya existe un docente con este correo en esta institución" }, 400);
       }
 
+      // get_my_context only resolves a session with exactly one user_roles row, so a second role
+      // (school staff, representative, or teacher of another school) would leave this person unable
+      // to log in. Same rule as create-family. It also stops one school from attaching a role to
+      // another school's account.
+      const { data: otherRoles } = await supabaseAdmin
+        .from("user_roles")
+        .select("role, school_id")
+        .eq("user_id", userId);
+
+      const conflicting = (otherRoles || []).filter((r) => !(r.role === "teacher" && r.school_id === schoolId));
+      if (conflicting.length > 0) {
+        const isTeacherElsewhere = conflicting.every((r) => r.role === "teacher");
+        return json({
+          error: isTeacherElsewhere
+            ? "Este correo ya pertenece a un docente de otra institución. Use un correo diferente."
+            : "Este correo ya pertenece a otra cuenta (colegio, representante o administrador). Use un correo diferente para el docente.",
+        }, 400);
+      }
+
       const { data: existingRole } = await supabaseAdmin
         .from("user_roles")
         .select("id")

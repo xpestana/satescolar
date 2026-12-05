@@ -475,12 +475,10 @@ export default function UsersList() {
     toast.info(`Iniciando sesión como ${userName}...`);
 
     try {
-      const { data, error } = await supabase.functions.invoke("impersonate-user", {
-        body: { user_id: userId },
-      });
-
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
+      const data = await invokeEdgeFunction<{
+        role?: string;
+        session?: { access_token: string; refresh_token: string };
+      }>("impersonate-user", { user_id: userId }, "Error al iniciar sesión como usuario");
 
       if (data?.session) {
         const { data: sessionData, error: sessionError } = await supabase.auth.setSession({

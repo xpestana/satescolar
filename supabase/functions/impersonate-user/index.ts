@@ -65,28 +65,29 @@ export default async function handler(req: Request): Promise<Response> {
       );
     }
 
-    // Verify target user exists and is NOT an admin (admins cannot impersonate other admins here)
-    const { data: targetRoleData } = await supabaseAdmin
+    // Verify target user has a role and is NOT an admin (admins cannot impersonate other admins
+    // here). A user may have several rows (staff who is also a representative), so read them all:
+    // maybeSingle() errors on more than one row and used to report "no role".
+    const { data: targetRoles, error: targetRolesError } = await supabaseAdmin
       .from("user_roles")
       .select("role")
-      .eq("user_id", user_id)
-      .maybeSingle();
+      .eq("user_id", user_id);
 
-    if (!targetRoleData) {
+    if (targetRolesError || !targetRoles || targetRoles.length === 0) {
       return new Response(
         JSON.stringify({ error: "El usuario no tiene un rol asignado" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    if (targetRoleData.role === "admin") {
+    if (targetRoles.some((r) => r.role === "admin")) {
       return new Response(
         JSON.stringify({ error: "No se puede suplantar a otro administrador" }),
         { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    const targetRole = targetRoleData.role;
+    const targetRole = targetRoles[0].role;
 
     // Get target user's email
     const { data: targetUser, error: targetUserError } = await supabaseAdmin.auth.admin.getUserById(user_id);

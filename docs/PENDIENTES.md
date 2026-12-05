@@ -194,6 +194,30 @@ marco vacío que se va rellenando.
 
 ---
 
+## 4. Un usuario con dos roles no puede entrar (autenticación)
+
+**Detectado:** 2026-12-05. La dueña de U.E.P Madariaga quedó en "Bienvenido" sin entrar: el colegio
+la registró como docente con el correo de la cuenta del colegio y `create-teacher` le añadió un
+segundo rol. `get_my_context` solo resuelve el rol si hay **exactamente una** fila en `user_roles`
+(regla de seguridad, migración `20261127160000`); con dos devuelve `role: null`. Pasó lo mismo con
+una representante registrada como docente. La suplantación también fallaba, porque
+`impersonate-user` leía el rol con `.maybeSingle()`.
+
+**Corregido (2026-12-05):**
+- `create-teacher` e `import-school-data` rechazan un correo que ya tiene otro rol y piden otro
+  correo, como ya hacía `create-family`. Esto también impide que un colegio añada un rol a la cuenta
+  de otro colegio.
+- `impersonate-user` lee todos los roles.
+- `create-admin-user` y `manage-school-subuser` ya rechazaban correos existentes.
+
+**Pendiente:**
+- `create-family` todavía asocia una familia existente a un segundo colegio y le añade el rol
+  `representative` de ese colegio. Con eso quedan dos filas y el representante no puede entrar.
+  Hoy no hay ningún caso en producción.
+- Arreglo propuesto: que `get_my_context` acepte varias filas cuando todas son `representative`.
+- Si se quiere permitir docente + representante con un solo correo, hace falta un selector de rol.
+  Es una funcionalidad nueva y requiere revisión de seguridad.
+
 ## Otros cabos sueltos (menores)
 
 - **Datos de prueba en el colegio demo** (creados para los videos tutoriales del 2026-11-26/27):
