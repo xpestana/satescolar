@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { AnnualCertificate, VoucherData } from "./buildWithholdingVoucherData";
-import { generateAnnualCertificatePdf, generateWithholdingVoucherPdf, islrNetToPay, voucherAmount } from "./generateWithholdingPdf";
+import {
+  generateAnnualCertificatePdf,
+  generateWithholdingVoucherPdf,
+  islrNetToPay,
+  placeSignatureStamp,
+  voucherAmount,
+} from "./generateWithholdingPdf";
 
 const TINY_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -113,6 +119,20 @@ describe("withholding PDFs", () => {
     expect(islrNetToPay(voucher.operation)).toBe(58264.78);
     expect(generateWithholdingVoucherPdf(voucher).output()).toContain("TOTAL A PAGAR DESPU");
     expect(generateWithholdingVoucherPdf(voucher).output()).toContain("58.264,78");
+  });
+
+  it("keeps the signature and stamp clear of the table", () => {
+    const square = { width: 400, height: 400 };
+    // Room enough: it sits just above the line (bottom 3 mm below it), full size.
+    expect(placeSignatureStamp(square, 120, { top: 80, bottom: 132 })).toEqual({ w: 30, h: 30, top: 93 });
+    // Table ends close to the line: it moves down instead of covering the table.
+    const moved = placeSignatureStamp(square, 118, { top: 100, bottom: 132 });
+    expect(moved?.top).toBe(100);
+    expect(moved!.top + moved!.h).toBeLessThanOrEqual(132);
+    // Too little room: it shrinks to fit between the table and the bottom limit.
+    const shrunk = placeSignatureStamp(square, 118, { top: 115, bottom: 132 });
+    expect(shrunk).toEqual({ w: 17, h: 17, top: 115 });
+    expect(placeSignatureStamp({ width: 0, height: 10 }, 118, { top: 100, bottom: 132 })).toBeNull();
   });
 
   it("marks a voided voucher", () => {

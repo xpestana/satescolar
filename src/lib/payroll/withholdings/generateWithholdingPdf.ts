@@ -73,20 +73,37 @@ export interface VoucherPdfOptions {
 }
 
 /**
- * Draws the signature and stamp image centered on a signature line, overlapping it a little like a
- * real one. A broken image is skipped: the voucher still prints, to be signed by hand.
+ * Where the signature and stamp may go and where it would like to sit, in mm. It sits just above
+ * the line, overlapping it a little like a real one; it moves down (and shrinks if it must) so it
+ * never covers what's above `top`, such as the voucher's table, nor goes past `bottom`.
  */
-function drawSignatureStamp(doc: jsPDF, image: string | null | undefined, centerX: number, lineY: number) {
+export function placeSignatureStamp(
+  image: { width: number; height: number },
+  lineY: number,
+  area: { top: number; bottom: number }
+): { w: number; h: number; top: number } | null {
+  if (!(image.width > 0 && image.height > 0)) return null;
+  const maxW = 60;
+  const fit = (maxH: number) => Math.min(maxW / image.width, maxH / image.height);
+  let h = image.height * fit(30);
+  let top = Math.max(area.top, lineY + 3 - h);
+  if (top + h > area.bottom) h = image.height * fit(Math.max(area.bottom - top, 0));
+  top = Math.max(area.top, Math.min(top, area.bottom - h));
+  return h > 0 ? { w: (image.width * h) / image.height, h, top } : null;
+}
+
+/** Draws the signature and stamp. A broken image is skipped: the voucher still prints, to be signed by hand. */
+function drawSignatureStamp(
+  doc: jsPDF,
+  image: string | null | undefined,
+  centerX: number,
+  lineY: number,
+  area: { top: number; bottom: number }
+) {
   if (!image) return;
   try {
-    const { width, height } = doc.getImageProperties(image);
-    if (!width || !height) return;
-    const maxW = 60;
-    const maxH = 30;
-    const scale = Math.min(maxW / width, maxH / height);
-    const w = width * scale;
-    const h = height * scale;
-    doc.addImage(image, "PNG", centerX - w / 2, lineY + 3 - h, w, h);
+    const place = placeSignatureStamp(doc.getImageProperties(image), lineY, area);
+    if (place) doc.addImage(image, "PNG", centerX - place.w / 2, place.top, place.w, place.h);
   } catch {
     // Unreadable image: leave the line blank.
   }
@@ -188,10 +205,12 @@ function generateVatVoucherPdf(data: VoucherData, options: VoucherPdfOptions): j
   });
 
   // Signatures and the legal note close the half page, whatever the table's height.
-  const signY = Math.min(Math.max(lastTableY(doc, 100) + 20, 116), HALF_LETTER - 18);
+  const tableEnd = lastTableY(doc, 100);
+  const signY = Math.min(Math.max(tableEnd + 20, 118), HALF_LETTER - 15);
   const leftSign = (left + 10 + 95) / 2;
   const rightSign = (120 + right - 10) / 2;
-  drawSignatureStamp(doc, options.signatureStamp, rightSign, signY);
+  // The stamp stays clear of the table and of the legal note at the bottom.
+  drawSignatureStamp(doc, options.signatureStamp, rightSign, signY, { top: tableEnd + 2, bottom: HALF_LETTER - 8 });
   doc.line(left + 10, signY, 95, signY);
   doc.line(120, signY, right - 10, signY);
   doc.setFont("helvetica", "bold");
@@ -315,7 +334,8 @@ function generateIslrVoucherPdf(data: VoucherData, options: VoucherPdfOptions): 
 
   // The signature closes the half page, whatever the table's height.
   const signY = Math.min(Math.max(tableEnd + 30, 112), HALF_LETTER - 14);
-  drawSignatureStamp(doc, options.signatureStamp, center, signY);
+  // Clear of the table and of the "total a pagar" line below it.
+  drawSignatureStamp(doc, options.signatureStamp, center, signY, { top: tableEnd + 8, bottom: HALF_LETTER - 2 });
   doc.line(center - 50, signY, center + 50, signY);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7);
