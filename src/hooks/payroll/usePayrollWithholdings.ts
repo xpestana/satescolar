@@ -24,7 +24,7 @@ export function usePayrollWithholdings(schoolId: string | null | undefined, filt
     queryFn: async (): Promise<WithholdingRow[]> => {
       const { data, error } = await supabase
         .from("payroll_withholdings")
-        .select(`*, ${DOCUMENT_FIELDS}`)
+        .select(`*, ${DOCUMENT_FIELDS}, payroll_beneficiaries(email)`)
         .eq("school_id", schoolId as string)
         .eq("tax_type", filters.taxType)
         .eq("fiscal_period_start", filters.periodStart as string)

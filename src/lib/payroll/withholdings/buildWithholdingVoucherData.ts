@@ -50,6 +50,8 @@ export interface WithholdingRow {
   remitted_at: string | null;
   remittance_ref: string | null;
   payroll_purchase_documents: WithholdingDocument | null;
+  /** The beneficiary as it is now: its email decides whether the voucher can be mailed. */
+  payroll_beneficiaries?: { email: string | null } | null;
 }
 
 /** One row of the voucher's table, in bolívares. */

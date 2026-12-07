@@ -65,7 +65,7 @@ describe("BeneficiaryFormModal", () => {
     expect(screen.getByText("Tipo de persona *")).toBeInTheDocument();
     expect(screen.getByText("RIF *")).toBeInTheDocument();
     expect(screen.getByText("Domicilio fiscal *")).toBeInTheDocument();
-    expect(screen.getByText("Correo *")).toBeInTheDocument();
+    expect(screen.getByText("Correo")).toBeInTheDocument();
     expect(screen.getByText("Retención de IVA *")).toBeInTheDocument();
   });
 
@@ -74,7 +74,7 @@ describe("BeneficiaryFormModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Registrar" }));
     expect(await screen.findByText("El RIF es obligatorio")).toBeInTheDocument();
     expect(screen.getByText("El domicilio fiscal es obligatorio")).toBeInTheDocument();
-    expect(screen.getByText("El correo es obligatorio")).toBeInTheDocument();
+    expect(screen.queryByText("El correo es obligatorio")).not.toBeInTheDocument();
     expect(createBeneficiary).not.toHaveBeenCalled();
   });
 

@@ -23,7 +23,7 @@ describe("getBeneficiaryFieldRules", () => {
     const rules = getBeneficiaryFieldRules({ category: "supplier", regime: "invoice", personType: "legal_domiciled", ...off });
     expect(rules.taxId).toBe("required");
     expect(rules.fiscalAddress).toBe("required");
-    expect(rules.email).toBe("required");
+    expect(rules.email).toBe("optional");
     expect(rules.regimeLocked).toBe(true);
   });
 
@@ -76,7 +76,19 @@ describe("missingBeneficiaryData", () => {
       "RIF",
       "Tipo de persona",
       "Domicilio fiscal",
-      "Correo",
     ]);
+  });
+
+  it("doesn't ask a supplier for an email", () => {
+    const supplier: BeneficiaryRecord = {
+      ...legacyStaff,
+      category: "supplier",
+      payment_regime: "invoice",
+      person_type: "legal_domiciled",
+      tax_id: "J-12345678-9",
+      fiscal_address: "Caracas",
+      email: null,
+    };
+    expect(missingBeneficiaryData(supplier, { ...on, hasAriRate: false })).toEqual([]);
   });
 });

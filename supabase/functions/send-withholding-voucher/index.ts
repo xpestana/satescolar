@@ -123,7 +123,14 @@ export default async function handler(req: Request): Promise<Response> {
       return json({ error: "Esta retención no tiene un comprobante vigente" }, 400);
     }
 
-    const to = withholding.beneficiary_snapshot?.email?.trim();
+    // The email is read from the beneficiary as it is now, not from the voucher's snapshot: a
+    // beneficiary whose email was removed must not keep receiving vouchers.
+    const { data: beneficiary } = await admin
+      .from("payroll_beneficiaries")
+      .select("email")
+      .eq("id", withholding.beneficiary_id)
+      .maybeSingle();
+    const to = beneficiary?.email?.trim();
     if (!to) return json({ error: "El proveedor no tiene correo registrado" }, 400);
 
     const taxLabel = withholding.tax_type === "vat" ? "IVA" : "ISLR";

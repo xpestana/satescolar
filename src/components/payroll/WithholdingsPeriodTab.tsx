@@ -164,21 +164,24 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
                           <Button size="icon" variant="ghost" className="h-8 w-8" title="Descargar comprobante" onClick={() => downloadVoucher(r)}>
                             <Download className="h-3.5 w-3.5" />
                           </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            title={r.delivered_at ? `Enviado el ${formatDateOnly(r.delivered_at.slice(0, 10))}` : "Enviar por correo"}
-                            disabled={r.status === "voided" || sendVoucher.isPending}
-                            onClick={() =>
-                              sendVoucher.mutate(r.id, {
-                                onSuccess: () => toast({ title: "Comprobante enviado" }),
-                                onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
-                              })
-                            }
-                          >
-                            <Mail className={r.delivered_at ? "h-3.5 w-3.5 text-primary" : "h-3.5 w-3.5"} />
-                          </Button>
+                          {/* Without an email the voucher is only downloaded, never mailed. */}
+                          {r.payroll_beneficiaries?.email?.trim() && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              title={r.delivered_at ? `Enviado el ${formatDateOnly(r.delivered_at.slice(0, 10))}` : "Enviar por correo"}
+                              disabled={r.status === "voided" || sendVoucher.isPending}
+                              onClick={() =>
+                                sendVoucher.mutate(r.id, {
+                                  onSuccess: () => toast({ title: "Comprobante enviado" }),
+                                  onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+                                })
+                              }
+                            >
+                              <Mail className={r.delivered_at ? "h-3.5 w-3.5 text-primary" : "h-3.5 w-3.5"} />
+                            </Button>
+                          )}
                         </div>
                       )}
                     </TableCell>

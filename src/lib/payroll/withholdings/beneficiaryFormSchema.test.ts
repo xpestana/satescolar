@@ -68,9 +68,14 @@ describe("beneficiary form validation", () => {
   it("requires a supplier's fiscal data even with withholdings off", () => {
     const blank = { ...empty, category: "supplier" as const, regime: "invoice" as const };
     expect(errorsOf(blank)).toEqual(
-      expect.arrayContaining(["fullName", "taxId", "personType", "fiscalAddress", "email"])
+      expect.arrayContaining(["fullName", "taxId", "personType", "fiscalAddress"])
     );
     expect(errorsOf(legalSupplier)).toEqual([]);
+  });
+
+  it("lets a supplier be saved without an email", () => {
+    expect(errorsOf({ ...legalSupplier, email: "" })).toEqual([]);
+    expect(errorsOf({ ...legalSupplier, email: "" }, on)).not.toContain("email");
   });
 
   it("asks a legal person for no identity card but a natural one for it", () => {

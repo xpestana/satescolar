@@ -60,7 +60,8 @@ export function getBeneficiaryFieldRules(ctx: BeneficiaryRuleContext): Beneficia
     taxId: fiscal,
     personType: fiscal,
     fiscalAddress: fiscal,
-    email: fiscal,
+    // Optional: without an email the voucher is downloaded instead of mailed.
+    email: "optional",
     ariRate: "hidden",
     vatMode: fiscal,
     islrConcept: ctx.islrEnabled ? "required" : "hidden",
