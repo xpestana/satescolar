@@ -7,7 +7,7 @@ import type { TaxType } from "@/lib/payroll/withholdings/types";
 
 const KEY = "payroll-withholdings";
 const DOCUMENT_FIELDS =
-  "payroll_purchase_documents(document_type, document_number, control_number, issue_date, total_amount, taxable_base, exempt_amount, vat_rate_pct, vat_amount)";
+  "payroll_purchase_documents(document_type, document_number, control_number, issue_date, total_amount, taxable_base, exempt_amount, vat_rate_pct, vat_amount, payroll_withholdings(tax_type, withheld_ves, status))";
 
 interface WithholdingFilters {
   taxType: TaxType;

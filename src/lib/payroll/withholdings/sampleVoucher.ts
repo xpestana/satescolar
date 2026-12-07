@@ -49,5 +49,6 @@ export function sampleIslrVoucher(school: SchoolFiscalData | null | undefined): 
     withheldVes: 200,
     conceptName: null,
     isVoided: false,
+    netToPayVes: 11400,
   };
 }

@@ -3,7 +3,6 @@ import type { AnnualCertificate, VoucherData } from "./buildWithholdingVoucherDa
 import {
   generateAnnualCertificatePdf,
   generateWithholdingVoucherPdf,
-  islrNetToPay,
   placeSignatureStamp,
   voucherAmount,
 } from "./generateWithholdingPdf";
@@ -47,6 +46,7 @@ const vatVoucher: VoucherData = {
   withheldVes: 120,
   conceptName: null,
   isVoided: false,
+  netToPayVes: 1040,
 };
 
 const islrVoucher: VoucherData = {
@@ -113,12 +113,12 @@ describe("withholding PDFs", () => {
     }
   });
 
-  it("prints the total to pay after the ISLR withholding", () => {
-    // 1.160,00 − 7.898,72 would be negative in the sample, so use a realistic document.
-    const voucher = { ...islrVoucher, operation: { ...islrVoucher.operation, totalVes: 59286.97, withheldVes: 1022.19 } };
-    expect(islrNetToPay(voucher.operation)).toBe(58264.78);
-    expect(generateWithholdingVoucherPdf(voucher).output()).toContain("TOTAL A PAGAR DESPU");
-    expect(generateWithholdingVoucherPdf(voucher).output()).toContain("58.264,78");
+  it("prints the total to pay after the withholdings on both vouchers", () => {
+    for (const voucher of [vatVoucher, islrVoucher]) {
+      const content = generateWithholdingVoucherPdf({ ...voucher, netToPayVes: 52131.65 }).output();
+      expect(content).toContain("TOTAL A PAGAR DESPU");
+      expect(content).toContain("52.131,65");
+    }
   });
 
   it("keeps the signature and stamp clear of the table", () => {

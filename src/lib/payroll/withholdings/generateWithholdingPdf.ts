@@ -21,9 +21,11 @@ export function voucherAmount(value: number): string {
 
 const pct = (value: number) => `${voucherAmount(value)}%`;
 
-/** Document total minus the ISLR withheld on this voucher, in bolívares. */
-export function islrNetToPay(op: { totalVes: number; withheldVes: number }): number {
-  return Math.round(((op.totalVes || 0) - (op.withheldVes || 0)) * 100) / 100;
+/** "Total a pagar" under the table: the document total minus all its withholdings (IVA and ISLR). */
+function netToPayLine(doc: jsPDF, data: VoucherData, right: number, y: number) {
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.text(`TOTAL A PAGAR DESPUÉS DE LA RETENCIÓN: ${voucherAmount(data.netToPayVes)}`, right, y, { align: "right" });
 }
 
 function voidedMark(doc: jsPDF, data: VoucherData, x: number, y: number) {
@@ -206,11 +208,12 @@ function generateVatVoucherPdf(data: VoucherData, options: VoucherPdfOptions): j
 
   // Signatures and the legal note close the half page, whatever the table's height.
   const tableEnd = lastTableY(doc, 100);
+  netToPayLine(doc, data, right, tableEnd + 5);
   const signY = Math.min(Math.max(tableEnd + 20, 118), HALF_LETTER - 15);
   const leftSign = (left + 10 + 95) / 2;
   const rightSign = (120 + right - 10) / 2;
   // The stamp stays clear of the table and of the legal note at the bottom.
-  drawSignatureStamp(doc, options.signatureStamp, rightSign, signY, { top: tableEnd + 2, bottom: HALF_LETTER - 8 });
+  drawSignatureStamp(doc, options.signatureStamp, rightSign, signY, { top: tableEnd + 7, bottom: HALF_LETTER - 8 });
   doc.line(left + 10, signY, 95, signY);
   doc.line(120, signY, right - 10, signY);
   doc.setFont("helvetica", "bold");
@@ -326,11 +329,8 @@ function generateIslrVoucherPdf(data: VoucherData, options: VoucherPdfOptions): 
     margin: { left, right: LETTER_WIDTH - right },
   });
 
-  // What the supplier is paid for this document once the ISLR is withheld.
   const tableEnd = lastTableY(doc, 90);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.text(`TOTAL A PAGAR DESPUÉS DE LA RETENCIÓN: ${voucherAmount(islrNetToPay(op))}`, right, tableEnd + 5, { align: "right" });
+  netToPayLine(doc, data, right, tableEnd + 5);
 
   // The signature closes the half page, whatever the table's height.
   const signY = Math.min(Math.max(tableEnd + 30, 112), HALF_LETTER - 14);

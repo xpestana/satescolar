@@ -80,6 +80,34 @@ describe("buildWithholdingVoucherData", () => {
   it("marks a voided voucher", () => {
     expect(buildWithholdingVoucherData({ ...row, status: "voided" }).isVoided).toBe(true);
   });
+
+  it("subtracts every withholding of the document from what is left to pay", () => {
+    // TELEMIC: IVA and ISLR on the same invoice, on both vouchers.
+    const document = {
+      ...row.payroll_purchase_documents!,
+      total_amount: 59286.97,
+      payroll_withholdings: [
+        { tax_type: "vat" as const, withheld_ves: 6133.13, status: "issued" as const },
+        { tax_type: "islr" as const, withheld_ves: 1022.19, status: "issued" as const },
+      ],
+    };
+    const vat = buildWithholdingVoucherData({ ...row, withheld_ves: 6133.13, payroll_purchase_documents: document });
+    const islr = buildWithholdingVoucherData({ ...row, tax_type: "islr", withheld_ves: 1022.19, payroll_purchase_documents: document });
+    expect(vat.netToPayVes).toBe(52131.65);
+    expect(islr.netToPayVes).toBe(52131.65);
+  });
+
+  it("ignores voided withholdings and, without the document's list, subtracts only its own", () => {
+    const document = {
+      ...row.payroll_purchase_documents!,
+      payroll_withholdings: [
+        { tax_type: "vat" as const, withheld_ves: 120, status: "issued" as const },
+        { tax_type: "islr" as const, withheld_ves: 20, status: "voided" as const },
+      ],
+    };
+    expect(buildWithholdingVoucherData({ ...row, payroll_purchase_documents: document }).netToPayVes).toBe(1040);
+    expect(buildWithholdingVoucherData(row).netToPayVes).toBe(1040);
+  });
 });
 
 describe("buildAnnualCertificate", () => {

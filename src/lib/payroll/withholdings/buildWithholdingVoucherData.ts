@@ -15,6 +15,8 @@ export interface WithholdingDocument {
   exempt_amount: number;
   vat_rate_pct: number;
   vat_amount: number;
+  /** Every withholding of this document (IVA and ISLR), to work out what is left to pay. */
+  payroll_withholdings?: { tax_type: TaxType; withheld_ves: number; status: WithholdingStatus }[];
 }
 
 export interface WithholdingRow {
@@ -74,6 +76,22 @@ export interface VoucherOperation {
   withheldVes: number;
 }
 
+/**
+ * What the supplier is paid for the document: its total minus every withholding made on it (IVA
+ * and ISLR), not only the one of this voucher. Voided withholdings don't count. Without the
+ * document's withholdings at hand, only this voucher's is subtracted.
+ */
+export function netToPayAfterWithholdings(
+  totalVes: number,
+  own: { id?: string; withheld_ves: number },
+  documentWithholdings: { withheld_ves: number; status: WithholdingStatus }[] | undefined
+): number {
+  const withheld = documentWithholdings?.length
+    ? documentWithholdings.filter((w) => w.status !== "voided").reduce((sum, w) => sum + Number(w.withheld_ves || 0), 0)
+    : Number(own.withheld_ves || 0);
+  return round2((totalVes || 0) - withheld);
+}
+
 export interface VoucherData {
   title: string;
   taxType: TaxType;
@@ -95,6 +113,8 @@ export interface VoucherData {
   withheldVes: number;
   conceptName: string | null;
   isVoided: boolean;
+  /** Document total minus all its withholdings (IVA and ISLR): what the supplier is paid. */
+  netToPayVes: number;
 }
 
 const dash = (value: string | null | undefined) => value?.trim() || "—";
@@ -173,6 +193,7 @@ export function buildWithholdingVoucherData(row: WithholdingRow): VoucherData {
     withheldVes: row.withheld_ves,
     conceptName: row.islr_concept_name,
     isVoided: row.status === "voided",
+    netToPayVes: netToPayAfterWithholdings(operation.totalVes, row, doc?.payroll_withholdings),
   };
 }
 
