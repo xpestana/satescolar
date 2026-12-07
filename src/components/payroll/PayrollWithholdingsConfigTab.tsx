@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { usePayrollTaxConfig } from "@/hooks/payroll/usePayrollTaxConfig";
 import { IslrRatesCard } from "@/components/payroll/IslrRatesCard";
 import { WithholdingParametersCard } from "@/components/payroll/WithholdingParametersCard";
+import { SignatureStampCard } from "@/components/payroll/SignatureStampCard";
 import { PayrollGuide } from "@/components/payroll/PayrollGuide";
 import { withholdingsConfigGuide } from "@/components/payroll/payrollGuides";
 import { useSchoolFiscalData } from "@/hooks/payroll/useSchoolFiscalData";
@@ -162,6 +163,7 @@ export function PayrollWithholdingsConfigTab({ schoolId }: { schoolId: string })
 
       <WithholdingParametersCard schoolId={schoolId} />
       <IslrRatesCard schoolId={schoolId} />
+      <SignatureStampCard schoolId={schoolId} />
 
       <Card>
         <CardHeader>

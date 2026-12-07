@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { AnnualCertificate, VoucherData } from "./buildWithholdingVoucherData";
 import { generateAnnualCertificatePdf, generateWithholdingVoucherPdf, voucherAmount } from "./generateWithholdingPdf";
 
+const TINY_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
 const vatVoucher: VoucherData = {
   title: "Comprobante de retención de IVA",
   taxType: "vat",
@@ -78,6 +81,29 @@ describe("withholding PDFs", () => {
     const content = generateWithholdingVoucherPdf(islrVoucher).output();
     for (const text of ["Decreto 1.808", "002", "266.874,00", "3,00%", "107,50", "7.898,72", "retenido", "20261100000001"]) {
       expect(content).toContain(text);
+    }
+  });
+
+  it("prints the ISLR voucher on portrait letter, using only the top half", () => {
+    const doc = generateWithholdingVoucherPdf({
+      ...islrVoucher,
+      agent: { ...islrVoucher.agent, address: "Av. Principal de la urbanización, edificio largo, piso 3, oficina 3-B ".repeat(3) },
+      supplier: { ...islrVoucher.supplier, address: "Calle larga con muchos datos de ubicación del proveedor ".repeat(3) },
+    });
+    expect(doc.internal.pageSize.getWidth()).toBeCloseTo(215.9, 0);
+    expect(doc.internal.pageSize.getHeight()).toBeCloseTo(279.4, 0);
+    expect(doc.getNumberOfPages()).toBe(1);
+    // Text positions in the PDF are in points from the bottom: the top half is above 396 pt.
+    const positions = [...doc.output().matchAll(/([\d.]+) ([\d.]+) Td/g)].map((m) => Number(m[2]));
+    expect(positions.length).toBeGreaterThan(10);
+    expect(Math.min(...positions)).toBeGreaterThan(396);
+  });
+
+  it("prints the signature and stamp when the school has one, and still prints without it", () => {
+    for (const voucher of [vatVoucher, islrVoucher]) {
+      expect(generateWithholdingVoucherPdf(voucher, { signatureStamp: TINY_PNG }).output()).toContain("/Subtype /Image");
+      expect(generateWithholdingVoucherPdf(voucher).output()).not.toContain("/Subtype /Image");
+      expect(generateWithholdingVoucherPdf(voucher, { signatureStamp: "data:image/png;base64,roto" }).getNumberOfPages()).toBe(1);
     }
   });
 

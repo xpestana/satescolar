@@ -893,6 +893,15 @@ tocar los datos del beneficiario.
   `payroll.config`. Las funciones de base de datos comprueban el permiso, no solo la pantalla.
 - **Datos del colegio:** los comprobantes salen con el nombre, RIF y dirección de `schools`. Ajustes
   los muestra, y no deja activar un impuesto si falta el RIF o la dirección.
+- **Formato:** los comprobantes de IVA e ISLR van en carta vertical usando solo la mitad de arriba
+  (media carta), igual que el recibo de sueldo.
+- **Firma y sello impresos (opcional, por colegio):** en Configuración de Nómina → Retenciones →
+  "Firma y sello en los comprobantes" se sube una imagen (`payroll_tax_settings.signature_stamp_url`,
+  en S3). Si es una foto de la hoja, se le quita el fondo en el navegador (`cleanSignaturePixels`,
+  `prepareSignatureStampImage`) y se recorta a la tinta. Al descargar, el comprobante la imprime sobre la
+  línea "FIRMA Y SELLO DEL AGENTE DE RETENCIÓN"; sin imagen, sale para firmar a mano.
+- **Correo del proveedor opcional:** sin correo, la pestaña no ofrece "Enviar por correo" y
+  `send-withholding-voucher` lee el correo actual del beneficiario (no la copia del comprobante).
 
 **Pagar exige referencia.** Al pulsar Pagar se piden la referencia de la transferencia (obligatoria,
 hasta 100 caracteres) y la fecha del pago (hoy por defecto, nunca futura). Lo valida también

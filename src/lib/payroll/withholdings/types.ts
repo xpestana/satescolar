@@ -62,6 +62,8 @@ export interface TaxSettings {
   next_vat_voucher_seq: number;
   next_islr_voucher_seq: number;
   rates_validated_at: string | null;
+  /** Signature and stamp printed on the vouchers (public image URL), if the school uploaded one. */
+  signature_stamp_url?: string | null;
 }
 
 export const PERSON_TYPE_LABELS: Record<PersonType, string> = {

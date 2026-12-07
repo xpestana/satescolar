@@ -13,6 +13,8 @@ import { useToast } from "@/hooks/use-toast";
 import { PayrollGuide } from "@/components/payroll/PayrollGuide";
 import { withholdingsPeriodGuide } from "@/components/payroll/payrollGuides";
 import { usePayrollWithholdings } from "@/hooks/payroll/usePayrollWithholdings";
+import { usePayrollTaxConfig } from "@/hooks/payroll/usePayrollTaxConfig";
+import { resolveImageToPngDataUrl } from "@/lib/image-resolve";
 import { formatDateOnly, todayCaracasIso } from "@/lib/dateUtils";
 import { formatMoney } from "@/lib/payroll/buildPayrollReceiptData";
 import { buildWithholdingVoucherData, type WithholdingRow } from "@/lib/payroll/withholdings/buildWithholdingVoucherData";
@@ -38,6 +40,7 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
   const period = periods.find((p) => p.start === periodStart);
 
   const { rows, isLoading, setStatus, sendVoucher } = usePayrollWithholdings(schoolId, { taxType, periodStart });
+  const { settings } = usePayrollTaxConfig(schoolId);
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<"declared" | "remitted" | null>(null);
   const [date, setDate] = useState(today);
@@ -52,8 +55,16 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
   const canDeclare = selectedRows.length > 0 && selectedRows.every((r) => r.status === "issued");
   const canRemit = selectedRows.length > 0 && selectedRows.every((r) => r.status === "declared");
 
-  const downloadVoucher = (row: WithholdingRow) => {
-    generateWithholdingVoucherPdf(buildWithholdingVoucherData(row)).save(`comprobante-${row.voucher_number ?? row.id}.pdf`);
+  const downloadVoucher = async (row: WithholdingRow) => {
+    // The school's signature and stamp, if uploaded; without it the voucher is signed by hand.
+    const stampUrl = settings?.signature_stamp_url;
+    const signatureStamp = stampUrl ? await resolveImageToPngDataUrl(stampUrl) : null;
+    if (stampUrl && !signatureStamp) {
+      toast({ title: "No se pudo cargar la firma y sello", description: "El comprobante sale sin ellos.", variant: "destructive" });
+    }
+    generateWithholdingVoucherPdf(buildWithholdingVoucherData(row), { signatureStamp }).save(
+      `comprobante-${row.voucher_number ?? row.id}.pdf`
+    );
   };
 
   const confirmStatus = () => {

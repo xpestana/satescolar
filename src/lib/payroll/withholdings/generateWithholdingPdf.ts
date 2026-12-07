@@ -1,6 +1,7 @@
 // PDF of the withholding vouchers and of the yearly certificate (ARC). The IVA voucher follows the
 // SENIAT table layout and the ISLR voucher the one schools already hand out, so the accountant
-// sees the same columns as on their current vouchers.
+// sees the same columns as on their current vouchers. Both use the top half of a letter sheet
+// (half letter) and can carry the school's signature and stamp image.
 
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -61,7 +62,32 @@ function box(doc: jsPDF, x: number, y: number, w: number, h: number, label: stri
 const LETTER_WIDTH = 215.9;
 const HALF_LETTER = 279.4 / 2;
 
-function generateVatVoucherPdf(data: VoucherData): jsPDF {
+export interface VoucherPdfOptions {
+  /** The agent's signature and stamp (PNG data URL), printed over the agent's signature line. */
+  signatureStamp?: string | null;
+}
+
+/**
+ * Draws the signature and stamp image centered on a signature line, overlapping it a little like a
+ * real one. A broken image is skipped: the voucher still prints, to be signed by hand.
+ */
+function drawSignatureStamp(doc: jsPDF, image: string | null | undefined, centerX: number, lineY: number) {
+  if (!image) return;
+  try {
+    const { width, height } = doc.getImageProperties(image);
+    if (!width || !height) return;
+    const maxW = 60;
+    const maxH = 30;
+    const scale = Math.min(maxW / width, maxH / height);
+    const w = width * scale;
+    const h = height * scale;
+    doc.addImage(image, "PNG", centerX - w / 2, lineY + 3 - h, w, h);
+  } catch {
+    // Unreadable image: leave the line blank.
+  }
+}
+
+function generateVatVoucherPdf(data: VoucherData, options: VoucherPdfOptions): jsPDF {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter" });
   const op = data.operation;
   const left = 8;
@@ -160,6 +186,7 @@ function generateVatVoucherPdf(data: VoucherData): jsPDF {
   const signY = Math.min(Math.max(lastTableY(doc, 100) + 20, 116), HALF_LETTER - 18);
   const leftSign = (left + 10 + 95) / 2;
   const rightSign = (120 + right - 10) / 2;
+  drawSignatureStamp(doc, options.signatureStamp, rightSign, signY);
   doc.line(left + 10, signY, 95, signY);
   doc.line(120, signY, right - 10, signY);
   doc.setFont("helvetica", "bold");
@@ -177,74 +204,83 @@ function generateVatVoucherPdf(data: VoucherData): jsPDF {
   return doc;
 }
 
-function generateIslrVoucherPdf(data: VoucherData): jsPDF {
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+function generateIslrVoucherPdf(data: VoucherData, options: VoucherPdfOptions): jsPDF {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter" });
   const op = data.operation;
-  const center = 105;
-  let y = 20;
+  const left = 8;
+  const right = LETTER_WIDTH - 8;
+  const center = LETTER_WIDTH / 2;
 
+  // Header: agent, title and legal basis, with date and number on the right.
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.text(data.agent.name, center, y, { align: "center" });
-  y += 6;
+  doc.setFontSize(10);
+  doc.text(doc.splitTextToSize(data.agent.name, 120)[0] as string, center, 10, { align: "center" });
   doc.setFont("helvetica", "normal");
-  doc.text(data.agent.taxId, center, y, { align: "center" });
-  y += 7;
+  doc.setFontSize(8.5);
+  doc.text(data.agent.taxId, center, 14.5, { align: "center" });
   const title = "Comprobante de retención de Impuesto Sobre la Renta (ISLR)";
-  doc.text(title, center, y, { align: "center" });
+  doc.text(title, center, 19.5, { align: "center" });
   const titleWidth = doc.getTextWidth(title);
-  doc.line(center - titleWidth / 2, y + 1, center + titleWidth / 2, y + 1);
-  voidedMark(doc, data, 195, 20);
+  doc.line(center - titleWidth / 2, 20.3, center + titleWidth / 2, 20.3);
 
-  y += 7;
-  doc.setFontSize(7.5);
+  doc.setFontSize(7);
+  doc.setFont("helvetica", "bold");
+  doc.text("Fecha de emisión", right, 8, { align: "right" });
+  doc.setFont("helvetica", "normal");
+  doc.text(data.issueDate, right, 11, { align: "right" });
+  if (data.voucherNumber !== "—") {
+    doc.setFont("helvetica", "bold");
+    doc.text("N° de comprobante", right, 14.5, { align: "right" });
+    doc.setFont("helvetica", "normal");
+    doc.text(data.voucherNumber, right, 17.5, { align: "right" });
+  }
+  voidedMark(doc, data, right, 22.5);
+
+  doc.setFontSize(6);
   doc.text(
     "En cumplimiento con lo establecido en el Artículo 24 del Decreto 1.808, en materia de Retenciones ISLR, publicado en G.O. N° 36.203 del 12 de mayo de 1997.",
     center,
-    y,
-    { align: "center", maxWidth: 185 }
+    25,
+    { align: "center", maxWidth: right - left }
   );
 
-  y += 12;
-  doc.setFontSize(8);
-  const sectionTitle = (text: string, at: number) => {
-    doc.setFont("helvetica", "normal");
-    doc.text(text, MARGIN_X, at);
-    doc.line(MARGIN_X, at + 0.8, MARGIN_X + doc.getTextWidth(text), at + 0.8);
-  };
-  const field = (label: string, value: string, at: number): number => {
+  // Agent on the left, withheld party on the right.
+  const columnWidth = (right - left - 8) / 2;
+  const column = (x: number, heading: string, fields: [string, string][]): number => {
+    let y = 31;
     doc.setFont("helvetica", "bold");
-    doc.text(label, MARGIN_X, at);
-    doc.setFont("helvetica", "normal");
-    const lines = doc.splitTextToSize(value, 175) as string[];
-    doc.text(lines, MARGIN_X, at + 4);
-    return at + 4 + lines.length * 4;
+    doc.setFontSize(7.5);
+    doc.text(heading, x, y);
+    doc.line(x, y + 0.8, x + doc.getTextWidth(heading), y + 0.8);
+    y += 4.5;
+    doc.setFontSize(7);
+    for (const [label, value] of fields) {
+      doc.setFont("helvetica", "bold");
+      doc.text(`${label}:`, x, y);
+      const labelWidth = doc.getTextWidth(`${label}: `);
+      doc.setFont("helvetica", "normal");
+      const lines = (doc.splitTextToSize(value || " ", columnWidth - labelWidth) as string[]).slice(0, 3);
+      doc.text(lines, x + labelWidth, y);
+      y += lines.length * 3.1 + 0.6;
+    }
+    return y;
   };
-
-  sectionTitle("Datos del agente de retención", y);
-  doc.setFont("helvetica", "bold");
-  doc.text("Fecha de emisión", 195, y, { align: "right" });
-  doc.setFont("helvetica", "normal");
-  doc.text(data.issueDate, 195, y + 4, { align: "right" });
-  doc.setFont("helvetica", "bold");
-  if (data.voucherNumber !== "—") doc.text("N° de comprobante", 195, y + 9, { align: "right" });
-  doc.setFont("helvetica", "normal");
-  if (data.voucherNumber !== "—") doc.text(data.voucherNumber, 195, y + 13, { align: "right" });
-
-  y = field("Nombre o razón", data.agent.name, y + 4);
-  y = field("RIF", data.agent.taxId, y);
-  y = field("Dirección", data.agent.address, y);
-
-  y += 8;
-  sectionTitle("Datos del sujeto retenido", y);
-  y = field("Nombre o razón", data.supplier.name, y + 4);
-  y = field("RIF", data.supplier.taxId, y);
-  y = field("Dirección", data.supplier.address === "—" ? "" : data.supplier.address, y);
-  y = field("Correo electrónico", data.supplier.email === "—" ? "" : data.supplier.email, y);
+  const blank = (value: string) => (value === "—" ? "" : value);
+  const agentEnd = column(left, "Datos del agente de retención", [
+    ["Nombre o razón", data.agent.name],
+    ["RIF", data.agent.taxId],
+    ["Dirección", data.agent.address],
+  ]);
+  const supplierEnd = column(left + columnWidth + 8, "Datos del sujeto retenido", [
+    ["Nombre o razón", data.supplier.name],
+    ["RIF", data.supplier.taxId],
+    ["Dirección", blank(data.supplier.address)],
+    ["Correo electrónico", blank(data.supplier.email)],
+  ]);
 
   const documentNumber = op.invoiceNumber || op.debitNoteNumber;
   autoTable(doc, {
-    startY: y + 6,
+    startY: Math.max(agentEnd, supplierEnd) + 2,
     head: [["Fecha", "N° de factura", "N° de control", "Monto del documento", "Concepto del pago", "Base imponible", "Porción %", "Sustraendo", "Monto retenido"]],
     body: [[
       data.issueDate,
@@ -258,26 +294,28 @@ function generateIslrVoucherPdf(data: VoucherData): jsPDF {
       voucherAmount(op.withheldVes),
     ]],
     foot: [["", "", "Total", voucherAmount(op.totalVes), "", voucherAmount(op.baseVes), "", "", voucherAmount(op.withheldVes)]],
-    theme: "plain",
-    styles: { fontSize: 7.5, cellPadding: 1.2, textColor: 0, halign: "center" },
-    headStyles: { fontStyle: "bold" },
-    footStyles: { fontStyle: "bold" },
+    theme: "grid",
+    styles: { fontSize: 6.5, cellPadding: 0.9, lineColor: 0, lineWidth: 0.2, textColor: 0, halign: "center", valign: "middle" },
+    headStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: "bold" },
+    footStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: "bold" },
     columnStyles: Object.fromEntries([3, 5, 7, 8].map((i) => [i, { halign: "right" }])),
-    margin: { left: MARGIN_X, right: MARGIN_X },
+    margin: { left, right: LETTER_WIDTH - right },
   });
 
-  const signY = Math.max(lastTableY(doc, 150) + 55, 215);
-  doc.line(55, signY, 155, signY);
+  // The signature closes the half page, whatever the table's height.
+  const signY = Math.min(Math.max(lastTableY(doc, 90) + 30, 112), HALF_LETTER - 14);
+  drawSignatureStamp(doc, options.signatureStamp, center, signY);
+  doc.line(center - 50, signY, center + 50, signY);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.text("FIRMA Y SELLO DEL AGENTE DE RETENCIÓN", center, signY + 4, { align: "center" });
+  doc.setFontSize(7);
+  doc.text("FIRMA Y SELLO DEL AGENTE DE RETENCIÓN", center, signY + 3.5, { align: "center" });
   doc.setFont("helvetica", "normal");
-  doc.text(`RIF ${data.agent.taxId}`, center, signY + 8, { align: "center" });
+  doc.text(`RIF ${data.agent.taxId}`, center, signY + 7, { align: "center" });
   return doc;
 }
 
-export function generateWithholdingVoucherPdf(data: VoucherData): jsPDF {
-  return data.taxType === "vat" ? generateVatVoucherPdf(data) : generateIslrVoucherPdf(data);
+export function generateWithholdingVoucherPdf(data: VoucherData, options: VoucherPdfOptions = {}): jsPDF {
+  return data.taxType === "vat" ? generateVatVoucherPdf(data, options) : generateIslrVoucherPdf(data, options);
 }
 
 export function generateAnnualCertificatePdf(data: AnnualCertificate): jsPDF {

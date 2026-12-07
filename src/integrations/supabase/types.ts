@@ -4442,6 +4442,7 @@ export type Database = {
           rates_validated_at: string | null
           rates_validated_by: string | null
           school_id: string
+          signature_stamp_url: string | null
           updated_at: string
           vat_agent_enabled: boolean
         }
@@ -4453,6 +4454,7 @@ export type Database = {
           rates_validated_at?: string | null
           rates_validated_by?: string | null
           school_id: string
+          signature_stamp_url?: string | null
           updated_at?: string
           vat_agent_enabled?: boolean
         }
@@ -4464,6 +4466,7 @@ export type Database = {
           rates_validated_at?: string | null
           rates_validated_by?: string | null
           school_id?: string
+          signature_stamp_url?: string | null
           updated_at?: string
           vat_agent_enabled?: boolean
         }
