@@ -21,6 +21,11 @@ export function voucherAmount(value: number): string {
 
 const pct = (value: number) => `${voucherAmount(value)}%`;
 
+/** Document total minus the ISLR withheld on this voucher, in bolívares. */
+export function islrNetToPay(op: { totalVes: number; withheldVes: number }): number {
+  return Math.round(((op.totalVes || 0) - (op.withheldVes || 0)) * 100) / 100;
+}
+
 function voidedMark(doc: jsPDF, data: VoucherData, x: number, y: number) {
   if (!data.isVoided) return;
   doc.setTextColor(200, 0, 0);
@@ -302,8 +307,14 @@ function generateIslrVoucherPdf(data: VoucherData, options: VoucherPdfOptions): 
     margin: { left, right: LETTER_WIDTH - right },
   });
 
+  // What the supplier is paid for this document once the ISLR is withheld.
+  const tableEnd = lastTableY(doc, 90);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.text(`TOTAL A PAGAR DESPUÉS DE LA RETENCIÓN: ${voucherAmount(islrNetToPay(op))}`, right, tableEnd + 5, { align: "right" });
+
   // The signature closes the half page, whatever the table's height.
-  const signY = Math.min(Math.max(lastTableY(doc, 90) + 30, 112), HALF_LETTER - 14);
+  const signY = Math.min(Math.max(tableEnd + 30, 112), HALF_LETTER - 14);
   drawSignatureStamp(doc, options.signatureStamp, center, signY);
   doc.line(center - 50, signY, center + 50, signY);
   doc.setFont("helvetica", "bold");

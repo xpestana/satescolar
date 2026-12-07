@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnnualCertificate, VoucherData } from "./buildWithholdingVoucherData";
-import { generateAnnualCertificatePdf, generateWithholdingVoucherPdf, voucherAmount } from "./generateWithholdingPdf";
+import { generateAnnualCertificatePdf, generateWithholdingVoucherPdf, islrNetToPay, voucherAmount } from "./generateWithholdingPdf";
 
 const TINY_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -105,6 +105,14 @@ describe("withholding PDFs", () => {
       expect(generateWithholdingVoucherPdf(voucher).output()).not.toContain("/Subtype /Image");
       expect(generateWithholdingVoucherPdf(voucher, { signatureStamp: "data:image/png;base64,roto" }).getNumberOfPages()).toBe(1);
     }
+  });
+
+  it("prints the total to pay after the ISLR withholding", () => {
+    // 1.160,00 − 7.898,72 would be negative in the sample, so use a realistic document.
+    const voucher = { ...islrVoucher, operation: { ...islrVoucher.operation, totalVes: 59286.97, withheldVes: 1022.19 } };
+    expect(islrNetToPay(voucher.operation)).toBe(58264.78);
+    expect(generateWithholdingVoucherPdf(voucher).output()).toContain("TOTAL A PAGAR DESPU");
+    expect(generateWithholdingVoucherPdf(voucher).output()).toContain("58.264,78");
   });
 
   it("marks a voided voucher", () => {
