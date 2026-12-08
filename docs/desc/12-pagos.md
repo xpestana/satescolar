@@ -887,6 +887,14 @@ tocar los datos del beneficiario.
   no cambian. En pagos en USD se calcula en bolívares con la tasa del pago y se deduce su equivalente.
 - **El comprobante se numera al pagar**, de forma atómica, con formato `AAAAMMSSSSSSSS`. El período
   fiscal sale de la fecha de pago: IVA por quincena, ISLR por mes.
+- **Número elegido por el colegio:** al registrar la factura, cada retención con monto tiene su campo
+  "N° comprobante IVA/ISLR", lleno con el siguiente disponible (`suggestVoucherNumbers`) y editable
+  (14 dígitos). Se guarda en `payroll_withholdings.requested_voucher_number` y pasa a `voucher_number`
+  al pagar; vacío = se asigna al pagar. No se repite en el colegio por impuesto: ni entre los emitidos
+  (anulados incluidos) ni entre los apartados en pagos sin pagar (`payroll_voucher_number_taken`,
+  trigger `trg_check_payroll_requested_voucher`, error `VOUCHER_NUMBER_TAKEN`). El consecutivo sigue
+  después del número elegido, el automático salta los ocupados, y recalcular conserva los números.
+  Migración `20261208120000_payroll_manual_voucher_number.sql`.
 - **Anular:** bloqueado si la retención ya se declaró o enteró. Un comprobante anulado no reutiliza
   su número. El trigger `guard_payroll_withholding` impide cambiar una retención emitida.
 - **Permisos:** `payroll.withholdings` para la pantalla Retenciones; los ajustes siguen en

@@ -4513,6 +4513,7 @@ export type Database = {
           rate_pct: number
           remittance_ref: string | null
           remitted_at: string | null
+          requested_voucher_number: string | null
           school_id: string
           source: string
           status: string
@@ -4560,6 +4561,7 @@ export type Database = {
           rate_pct?: number
           remittance_ref?: string | null
           remitted_at?: string | null
+          requested_voucher_number?: string | null
           school_id: string
           source: string
           status?: string
@@ -4607,6 +4609,7 @@ export type Database = {
           rate_pct?: number
           remittance_ref?: string | null
           remitted_at?: string | null
+          requested_voucher_number?: string | null
           school_id?: string
           source?: string
           status?: string

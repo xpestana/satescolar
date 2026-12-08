@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { usePayrollMethods } from "@/hooks/payroll/usePayrollMethods";
 import { usePayrollPayments } from "@/hooks/payroll/usePayrollPayments";
 import { usePayrollTaxConfig } from "@/hooks/payroll/usePayrollTaxConfig";
 import { usePayrollUsdRate } from "@/hooks/payroll/usePayrollUsdRate";
+import { usePayrollTakenVoucherNumbers } from "@/hooks/payroll/usePayrollTakenVoucherNumbers";
 import { MethodDetails } from "@/components/payroll/MethodDetails";
 import { PurchaseDocumentFields, type EditableDocument } from "@/components/payroll/PurchaseDocumentFields";
 import { todayCaracasIso } from "@/lib/dateUtils";
@@ -20,6 +21,12 @@ import { NO_ISLR_CONCEPT } from "@/lib/payroll/withholdings/beneficiaryFormSchem
 import { missingBeneficiaryData } from "@/lib/payroll/withholdings/beneficiaryRules";
 import { buildSupplierPaymentDraft, type DraftDocumentInput } from "@/lib/payroll/withholdings/buildPaymentDraft";
 import { resolveRateVersion } from "@/lib/payroll/withholdings/resolveRateVersion";
+import type { TaxType } from "@/lib/payroll/withholdings/types";
+import {
+  NO_TAKEN_NUMBERS,
+  suggestVoucherNumbers,
+  voucherNumberProblems,
+} from "@/lib/payroll/withholdings/voucherNumbers";
 
 interface SupplierPaymentFormModalProps {
   open: boolean;
@@ -36,7 +43,8 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
   const { registerPayment } = usePayrollPayments(schoolId);
   const { methods } = usePayrollMethods(schoolId, supplier.id);
   const { data: usdRate = 0 } = usePayrollUsdRate(schoolId);
-  const { vatEnabled, islrEnabled, parameters, concepts, rates } = usePayrollTaxConfig(schoolId);
+  const { vatEnabled, islrEnabled, parameters, concepts, rates, settings } = usePayrollTaxConfig(schoolId);
+  const { data: takenNumbers } = usePayrollTakenVoucherNumbers(schoolId, open && (vatEnabled || islrEnabled));
 
   const today = todayCaracasIso();
   const currentParameters = resolveRateVersion(parameters, today);
@@ -61,6 +69,8 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
     islrOverrideOn: false,
     islrOverridePct: "",
     overrideReason: "",
+    vatVoucherNumber: "",
+    islrVoucherNumber: "",
   });
 
   const [currency, setCurrency] = useState<PayrollCurrency>("VES");
@@ -68,6 +78,8 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
   const [methodId, setMethodId] = useState("");
   const [notes, setNotes] = useState("");
   const [documents, setDocuments] = useState<EditableDocument[]>([]);
+  // Voucher fields already prefilled once: if the user empties one, it stays empty (assigned when paid).
+  const prefilled = useRef(new Set<string>());
 
   useEffect(() => {
     if (!open) return;
@@ -76,6 +88,7 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
     setMethodId("");
     setNotes("");
     setDocuments([newDocument()]);
+    prefilled.current = new Set();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, supplier.id]);
 
@@ -105,6 +118,8 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
       is_non_compliant: d.isNonCompliant,
       vatOverride: d.vatOverrideOn && d.vatOverridePct !== "" ? { pct: Number(d.vatOverridePct), reason: d.overrideReason.trim() } : null,
       islrOverride: d.islrOverrideOn && d.islrOverridePct !== "" ? { pct: Number(d.islrOverridePct), reason: d.overrideReason.trim() } : null,
+      vat_voucher_number: d.vatVoucherNumber,
+      islr_voucher_number: d.islrVoucherNumber,
     }));
     return buildSupplierPaymentDraft({
       vatEnabled,
@@ -122,11 +137,55 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
     });
   }, [documents, vatEnabled, islrEnabled, today, parameters, currency, rate, supplier, concepts, rates]);
 
+  // Prefill each voucher number with the next free one, once per invoice and tax, as soon as the
+  // invoice withholds something. Numbers typed on other invoices of this payment count as taken.
+  useEffect(() => {
+    if (!settings || !takenNumbers) return;
+    const needs = (["vat", "islr"] as TaxType[]).map((tax) => ({
+      tax,
+      field: tax === "vat" ? ("vatVoucherNumber" as const) : ("islrVoucherNumber" as const),
+      nextSeq: tax === "vat" ? settings.next_vat_voucher_seq : settings.next_islr_voucher_seq,
+      docs: documents.filter(
+        (d) =>
+          !prefilled.current.has(`${d.key}:${tax}`) &&
+          (draft.withholdings.find((w) => w.document_key === d.key && w.tax_type === tax)?.withheld_ves ?? 0) > 0
+      ),
+    }));
+    if (needs.every((n) => n.docs.length === 0)) return;
+
+    const patches = new Map<string, Partial<EditableDocument>>();
+    for (const { tax, field, nextSeq, docs } of needs) {
+      if (docs.length === 0) continue;
+      const taken = new Set([...takenNumbers[tax], ...documents.map((d) => d[field]).filter(Boolean)]);
+      const suggestions = suggestVoucherNumbers({ nextSeq, date: today, taken, count: docs.length });
+      docs.forEach((d, i) => {
+        prefilled.current.add(`${d.key}:${tax}`);
+        if (!d[field] && suggestions[i]) patches.set(d.key, { ...patches.get(d.key), [field]: suggestions[i] });
+      });
+    }
+    if (patches.size > 0) setDocuments((prev) => prev.map((d) => (patches.has(d.key) ? { ...d, ...patches.get(d.key) } : d)));
+  }, [documents, draft.withholdings, settings, takenNumbers, today]);
+
+  const numberProblems = voucherNumberProblems(
+    draft.withholdings
+      .filter((w) => w.withheld_ves > 0 && w.requested_voucher_number)
+      .map((w) => {
+        const index = documents.findIndex((d) => d.key === w.document_key);
+        return {
+          prefix: documents.length > 1 ? `Factura ${index + 1}: ` : "",
+          taxType: w.tax_type,
+          number: w.requested_voucher_number ?? "",
+        };
+      }),
+    takenNumbers ?? NO_TAKEN_NUMBERS
+  );
+
   const missing = vatEnabled || islrEnabled ? missingBeneficiaryData(supplier, { vatEnabled, islrEnabled, hasAriRate: true }) : [];
 
   const problems = [
     ...missing.map((m) => `Falta en el proveedor: ${m}.`),
     ...draft.errors,
+    ...numberProblems,
     ...documents.flatMap((d, index) => {
       const prefix = documents.length > 1 ? `Factura ${index + 1}: ` : "";
       const issues: string[] = [];

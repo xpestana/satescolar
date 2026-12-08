@@ -86,6 +86,22 @@ describe("buildSupplierPaymentDraft", () => {
     expect(islr.tax_unit_value).toBe(43);
   });
 
+  it("carries the voucher numbers the school chose, only where something is withheld", () => {
+    const numbered = { ...invoice, vat_voucher_number: " 20261100000079 ", islr_voucher_number: "20261100000001" };
+    const draft = buildSupplierPaymentDraft({ ...supplierInput, documents: [numbered] });
+    expect(draft.withholdings.map((w) => [w.tax_type, w.requested_voucher_number])).toEqual([
+      ["vat", "20261100000079"],
+      ["islr", "20261100000001"],
+    ]);
+    // The numbers aren't document fields.
+    expect(draft.documents[0]).not.toHaveProperty("vat_voucher_number");
+
+    const blank = buildSupplierPaymentDraft({ ...supplierInput, documents: [{ ...numbered, vat_voucher_number: "" }] });
+    expect(blank.withholdings[0].requested_voucher_number).toBeNull();
+    const nothingWithheld = buildSupplierPaymentDraft({ ...supplierInput, documents: [{ ...numbered, taxable_base: 0, vat_amount: 0 }] });
+    expect(nothingWithheld.withholdings.every((w) => w.requested_voucher_number === null)).toBe(true);
+  });
+
   it("applies the version in force on the payment date", () => {
     const newer: IslrRateVersion = { ...contractorRate, id: "r2", valid_from: "2026-12-01", rate_pct: 4 };
     const input = { ...supplierInput, rates: [contractorRate, newer] };

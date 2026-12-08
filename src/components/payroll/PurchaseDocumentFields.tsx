@@ -29,6 +29,9 @@ export interface EditableDocument {
   islrOverrideOn: boolean;
   islrOverridePct: string;
   overrideReason: string;
+  /** Voucher numbers; prefilled with the next free one, editable, empty = assigned when paid. */
+  vatVoucherNumber: string;
+  islrVoucherNumber: string;
 }
 
 interface PurchaseDocumentFieldsProps {
@@ -40,6 +43,23 @@ interface PurchaseDocumentFieldsProps {
   canRemove: boolean;
   onChange: (patch: Partial<EditableDocument>) => void;
   onRemove: () => void;
+}
+
+function VoucherNumberInput({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs">{label}</Label>
+      <Input
+        id={id}
+        className="h-8 text-xs font-mono"
+        inputMode="numeric"
+        maxLength={14}
+        placeholder="AAAAMM + 8 dígitos"
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
+      />
+    </div>
+  );
 }
 
 /** One invoice of a supplier payment, with the withholding it produces. */
@@ -170,6 +190,30 @@ export function PurchaseDocumentFields({
                   : ` ${islr.rate_pct} %${islr.subtrahend_ves > 0 ? ` − sustraendo ${formatMoney(islr.subtrahend_ves, "VES")}` : ""}`}
               </span>
               <span className="font-medium whitespace-nowrap">{formatMoney(islr.withheld_ves, "VES")}</span>
+            </div>
+          )}
+
+          {((vat?.withheld_ves ?? 0) > 0 || (islr?.withheld_ves ?? 0) > 0) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              {vat && vat.withheld_ves > 0 && (
+                <VoucherNumberInput
+                  id={`${doc.key}-vat-voucher`}
+                  label="N° comprobante IVA"
+                  value={doc.vatVoucherNumber}
+                  onChange={(vatVoucherNumber) => onChange({ vatVoucherNumber })}
+                />
+              )}
+              {islr && islr.withheld_ves > 0 && (
+                <VoucherNumberInput
+                  id={`${doc.key}-islr-voucher`}
+                  label="N° comprobante ISLR"
+                  value={doc.islrVoucherNumber}
+                  onChange={(islrVoucherNumber) => onChange({ islrVoucherNumber })}
+                />
+              )}
+              <p className="sm:col-span-2 text-[11px] text-muted-foreground">
+                Se sugiere el siguiente disponible; puede cambiarlo. Si lo deja vacío, se asigna al pagar.
+              </p>
             </div>
           )}
 

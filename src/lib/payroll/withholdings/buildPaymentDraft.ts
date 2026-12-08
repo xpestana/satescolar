@@ -56,6 +56,8 @@ export interface DraftWithholding {
   ari_rate_id: string | null;
   is_override: boolean;
   override_reason: string | null;
+  /** Voucher number chosen by the school (invoices with something withheld); null: assigned when paid. */
+  requested_voucher_number?: string | null;
 }
 
 export interface DraftItem extends PayrollLineItem {
@@ -112,9 +114,19 @@ export interface DraftDocumentInput {
   is_non_compliant: boolean;
   vatOverride?: WithholdingOverride | null;
   islrOverride?: WithholdingOverride | null;
+  /** Voucher numbers chosen for this document; empty means "assign when paid". */
+  vat_voucher_number?: string | null;
+  islr_voucher_number?: string | null;
 }
 
-export type DraftDocument = Omit<DraftDocumentInput, "vatOverride" | "islrOverride"> & { total_amount: number };
+export type DraftDocument = Omit<
+  DraftDocumentInput,
+  "vatOverride" | "islrOverride" | "vat_voucher_number" | "islr_voucher_number"
+> & { total_amount: number };
+
+/** The chosen number goes on the withholding only when something is withheld (only then is there a voucher). */
+const chosenNumber = (number: string | null | undefined, withheldVes: number) =>
+  withheldVes > 0 && number?.trim() ? number.trim() : null;
 
 export interface PaymentDraft {
   items: DraftItem[];
@@ -221,7 +233,7 @@ export function buildSupplierPaymentDraft(input: SupplierDraftInput): PaymentDra
     const exempt = Math.max(0, doc.exempt_amount || 0);
     const vat = doc.is_vat_not_itemized ? 0 : Math.max(0, doc.vat_amount || 0);
     const total = round2(doc.is_vat_not_itemized ? Math.max(0, doc.total_amount || 0) : base + exempt + vat);
-    const { vatOverride, islrOverride, ...docFields } = doc;
+    const { vatOverride, islrOverride, vat_voucher_number, islr_voucher_number, ...docFields } = doc;
     documents.push({ ...docFields, total_amount: total });
 
     const label = doc.document_type === "debit_note" ? "Nota de débito" : "Factura";
@@ -277,6 +289,7 @@ export function buildSupplierPaymentDraft(input: SupplierDraftInput): PaymentDra
         ari_rate_id: null,
         is_override: !!vatOverride,
         override_reason: vatOverride?.reason ?? null,
+        requested_voucher_number: chosenNumber(vat_voucher_number, result.withheldVes),
       });
       if (withheldAmount > 0) {
         items.push({
@@ -333,6 +346,7 @@ export function buildSupplierPaymentDraft(input: SupplierDraftInput): PaymentDra
           ari_rate_id: null,
           is_override: !!islrOverride,
           override_reason: islrOverride?.reason ?? null,
+          requested_voucher_number: chosenNumber(islr_voucher_number, result.withheldVes),
         });
         if (withheldAmount > 0) {
           items.push({
