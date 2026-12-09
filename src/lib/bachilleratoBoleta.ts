@@ -13,6 +13,11 @@ import {
 import { fmtGradeNum, formatBoletaGradeValue } from "@/lib/gradeLiteral";
 import { resolveImageToDataUrl, resolveSignatureImages } from "@/lib/image-resolve";
 import { pickBoletaTemplate } from "@/lib/boletaTemplateSelection";
+import {
+  loadGcrpGrades,
+  loadMainGcrpByStudent,
+  withGcrpAssignment,
+} from "@/lib/boletaGcrp";
 
 /** Inline signature/stamp images for html2canvas (same CORS fix as school logo). */
 async function resolveBoletinSignatures(
@@ -54,10 +59,27 @@ type GradeMapKey = `${string}:${number}`;
 type BoletaAssignment = {
   id: string;
   subject?: { name?: string; display_order?: number; evaluation_type?: string };
+  /** GCRP rows are printed but never count toward averages (see boletaGcrp.ts). */
+  excludeFromAverage?: boolean;
 };
 
 const ASSIGNMENT_SELECT =
   "id, subject:subject_id(name, display_order, evaluation_type)";
+
+const BOLETIN_GCRP_COLUMNS =
+  "student_id, assignment_id, momento, grade_value, adjustment_points, absence_count";
+const SIMPLE_GCRP_COLUMNS = "student_id, assignment_id, grade_value, adjustment_points";
+
+type SimpleGcrpGrade = {
+  student_id: string;
+  assignment_id: string;
+  grade_value?: string;
+  adjustment_points?: number | null;
+};
+type BoletinGcrpGrade = SimpleGcrpGrade & {
+  momento: number;
+  absence_count?: number | null;
+};
 
 function subjectGradeValue(g: {
   grade_value?: string;
@@ -76,11 +98,16 @@ function evalTypeOf(
     ?.evaluation_type;
 }
 
-function isLiteralAssignment(
+/** Literal areas and GCRP rows are shown but left out of the student's averages. */
+function isExcludedFromAverage(
   assignments: BoletaAssignment[],
   assignmentId: string,
 ): boolean {
-  return evalTypeOf(assignments, assignmentId) === "literal";
+  const assignment = assignments.find((a) => a.id === assignmentId);
+  return (
+    !!assignment?.excludeFromAverage ||
+    assignment?.subject?.evaluation_type === "literal"
+  );
 }
 
 function buildSimpleBoletaSubjects(
@@ -99,7 +126,7 @@ function buildSimpleBoletaSubjects(
     const v = subjectGradeValue(g);
     if (v === null) return;
     numericByAssignment[g.assignment_id] = v;
-    if (!isLiteralAssignment(validAssignments, g.assignment_id)) {
+    if (!isExcludedFromAverage(validAssignments, g.assignment_id)) {
       sum += v;
       count++;
     }
@@ -169,7 +196,7 @@ function buildBoletinFromGrades(
   };
   myGrades.forEach((g) => {
     if (g.momento < 1 || g.momento > 3) return;
-    if (isLiteralAssignment(validAssignments, g.assignment_id)) return;
+    if (isExcludedFromAverage(validAssignments, g.assignment_id)) return;
     const val = subjectGradeValue(g);
     if (val === null) return;
     momSums[g.momento].sum += val;
@@ -186,7 +213,7 @@ function buildBoletinFromGrades(
   let avg_student: string;
   if (useStoredDefinitiva) {
     const def0Vals = validAssignments
-      .filter((a) => !isLiteralAssignment(validAssignments, a.id))
+      .filter((a) => !isExcludedFromAverage(validAssignments, a.id))
       .map((a) => def0NumericByAssignment[a.id])
       .filter((v): v is number => v !== undefined);
     avg_student =
@@ -392,6 +419,13 @@ export async function downloadBachilleratoBoleta(
     );
   const assignmentIds = validAssignments.map((a: any) => a.id);
 
+  // The student's principal GCRP group has no section: add its row by hand.
+  const gcrpByStudent = await loadMainGcrpByStudent(schoolId, yearId, [studentId]);
+  const studentAssignments = withGcrpAssignment(
+    validAssignments,
+    gcrpByStudent.get(studentId),
+  );
+
   // ── Common header data ───────────────────────────────────────────────────
   const headerCfg = {
     show_logo: show("show_logo"),
@@ -413,7 +447,7 @@ export async function downloadBachilleratoBoleta(
     const visibleMomentos = useStoredDefinitiva ? [1, 2, 3] : momentosRange;
     const showDefinitivaColumn = useStoredDefinitiva;
     const rankingMomento = useStoredDefinitiva ? 0 : momento;
-    const [myGradesRes, allGradesRes] = await Promise.all([
+    const [myGradesRes, allGradesRes, gcrpGrades] = await Promise.all([
       assignmentIds.length > 0
         ? supabase
             .from("final_grades")
@@ -435,12 +469,14 @@ export async function downloadBachilleratoBoleta(
             .eq("momento", rankingMomento)
             .in("assignment_id", assignmentIds)
         : Promise.resolve({ data: [] }),
+      loadGcrpGrades<BoletinGcrpGrade>(schoolId, gcrpByStudent, momentosFetch, BOLETIN_GCRP_COLUMNS),
     ]);
 
-    const myGrades = myGradesRes.data || [];
+    // GCRP grades go into the student's rows only: the section ranking stays section-only.
+    const myGrades = [...(myGradesRes.data || []), ...gcrpGrades];
     const allGrades = allGradesRes.data || [];
     const { subjects, avg_m1, avg_m2, avg_m3, avg_student } =
-      buildBoletinFromGrades(validAssignments, myGrades, useStoredDefinitiva);
+      buildBoletinFromGrades(studentAssignments, myGrades, useStoredDefinitiva);
     const { ranked, avg_section } = rankSectionByMomento(
       allGrades,
       rankingMomento,
@@ -489,7 +525,7 @@ export async function downloadBachilleratoBoleta(
   // ════════════════════════════════════════════════════════════════════════════
 
   // ── 3. Final grades: this student + all students (for position) ──────────
-  const [myGradesRes, allGradesRes] = await Promise.all([
+  const [myGradesRes, allGradesRes, gcrpGrades] = await Promise.all([
     assignmentIds.length > 0
       ? supabase
           .from("final_grades")
@@ -507,13 +543,14 @@ export async function downloadBachilleratoBoleta(
           .eq("momento", momento)
           .in("assignment_id", assignmentIds)
       : Promise.resolve({ data: [] }),
+    loadGcrpGrades<SimpleGcrpGrade>(schoolId, gcrpByStudent, [momento], SIMPLE_GCRP_COLUMNS),
   ]);
 
-  const myGrades = myGradesRes.data || [];
+  const myGrades = [...(myGradesRes.data || []), ...gcrpGrades];
   const allGrades = allGradesRes.data || [];
 
   const { subjects, definitiva } = buildSimpleBoletaSubjects(
-    validAssignments,
+    studentAssignments,
     myGrades,
   );
 
@@ -677,6 +714,13 @@ export async function downloadAllBachilleratoBoletas(params: {
     );
   const assignmentIds = validAssignments.map((a: any) => a.id);
 
+  // Each student's principal GCRP group has no section: add its row by hand.
+  const gcrpByStudent = await loadMainGcrpByStudent(
+    schoolId,
+    yearId,
+    students.map((s) => s.studentId),
+  );
+
   // ── BOLETÍN COMPLETO (multi-momento) ─────────────────────────────────────
   if (style === "boletin_completo") {
     const cfgPdf = await resolveBoletinSignatures(cfg);
@@ -697,6 +741,12 @@ export async function downloadAllBachilleratoBoletas(params: {
             .in("assignment_id", assignmentIds)
         : { data: [] };
     const allGrades: any[] = allGradesRes.data || [];
+    const gcrpGrades = await loadGcrpGrades<BoletinGcrpGrade>(
+      schoolId,
+      gcrpByStudent,
+      momentosFetch,
+      BOLETIN_GCRP_COLUMNS,
+    );
     const { ranked, avg_section } = rankSectionByMomento(
       allGrades,
       rankingMomento,
@@ -704,11 +754,15 @@ export async function downloadAllBachilleratoBoletas(params: {
 
     const bodies: string[] = [];
     for (const student of students) {
-      const myGrades = allGrades.filter(
+      const myGrades = [...allGrades, ...gcrpGrades].filter(
         (g: any) => g.student_id === student.studentId,
       );
       const { subjects, avg_m1, avg_m2, avg_m3, avg_student } =
-        buildBoletinFromGrades(validAssignments, myGrades, useStoredDefinitiva);
+        buildBoletinFromGrades(
+          withGcrpAssignment(validAssignments, gcrpByStudent.get(student.studentId)),
+          myGrades,
+          useStoredDefinitiva,
+        );
       const positionIdx = ranked.findIndex((r) => r.sid === student.studentId);
       const position = positionIdx >= 0 ? positionIdx + 1 : 0;
 
@@ -770,6 +824,12 @@ export async function downloadAllBachilleratoBoletas(params: {
           .in("assignment_id", assignmentIds)
       : { data: [] };
   const allGrades: any[] = gradesRes.data || [];
+  const gcrpGrades = await loadGcrpGrades<SimpleGcrpGrade>(
+    schoolId,
+    gcrpByStudent,
+    [momento],
+    SIMPLE_GCRP_COLUMNS,
+  );
 
   // Compute section position ranking
   const perStudent: Record<string, { sum: number; count: number }> = {};
@@ -788,11 +848,11 @@ export async function downloadAllBachilleratoBoletas(params: {
 
   const bodies: string[] = [];
   for (const student of students) {
-    const myGrades = allGrades.filter(
+    const myGrades = [...allGrades, ...gcrpGrades].filter(
       (g: any) => g.student_id === student.studentId,
     );
     const { subjects, definitiva } = buildSimpleBoletaSubjects(
-      validAssignments,
+      withGcrpAssignment(validAssignments, gcrpByStudent.get(student.studentId)),
       myGrades,
     );
     const positionIdx = ranked.findIndex((r) => r.sid === student.studentId);
@@ -933,8 +993,11 @@ export async function downloadBachilleratoBoletaDefinitiva(
     });
   }
 
+  // The student's principal GCRP group has no section: add its row by hand.
+  const gcrpByStudent = await loadMainGcrpByStudent(schoolId, yearId, [studentId]);
+
   // SIMPLE — leer directamente momento=0 (definitiva guardada en BD)
-  const [myGradesRes, allGradesRes] = await Promise.all([
+  const [myGradesRes, allGradesRes, gcrpGrades] = await Promise.all([
     assignmentIds.length > 0
       ? supabase
           .from("final_grades")
@@ -952,13 +1015,14 @@ export async function downloadBachilleratoBoletaDefinitiva(
           .eq("momento", 0)
           .in("assignment_id", assignmentIds)
       : Promise.resolve({ data: [] }),
+    loadGcrpGrades<SimpleGcrpGrade>(schoolId, gcrpByStudent, [0], SIMPLE_GCRP_COLUMNS),
   ]);
 
-  const myGrades = myGradesRes.data || [];
+  const myGrades = [...(myGradesRes.data || []), ...gcrpGrades];
   const allGrades = allGradesRes.data || [];
 
   const { subjects, definitiva } = buildSimpleBoletaSubjects(
-    validAssignments,
+    withGcrpAssignment(validAssignments, gcrpByStudent.get(studentId)),
     myGrades,
   );
 
@@ -1121,6 +1185,13 @@ export async function downloadAllBachilleratoBoletasDefinitiva(params: {
     });
   }
 
+  // Each student's principal GCRP group has no section: add its row by hand.
+  const gcrpByStudent = await loadMainGcrpByStudent(
+    schoolId,
+    yearId,
+    students.map((s) => s.studentId),
+  );
+
   // SIMPLE — leer directamente momento=0 (definitiva guardada en BD)
   const gradesRes =
     assignmentIds.length > 0
@@ -1132,6 +1203,12 @@ export async function downloadAllBachilleratoBoletasDefinitiva(params: {
           .in("assignment_id", assignmentIds)
       : { data: [] };
   const allGrades: any[] = gradesRes.data || [];
+  const gcrpGrades = await loadGcrpGrades<SimpleGcrpGrade>(
+    schoolId,
+    gcrpByStudent,
+    [0],
+    SIMPLE_GCRP_COLUMNS,
+  );
 
   // Ranking basado en definitiva guardada (momento=0)
   const perStudent: Record<string, { sum: number; count: number }> = {};
@@ -1150,11 +1227,11 @@ export async function downloadAllBachilleratoBoletasDefinitiva(params: {
 
   const bodies: string[] = [];
   for (const student of students) {
-    const myGrades = allGrades.filter(
+    const myGrades = [...allGrades, ...gcrpGrades].filter(
       (g: any) => g.student_id === student.studentId,
     );
     const { subjects, definitiva } = buildSimpleBoletaSubjects(
-      validAssignments,
+      withGcrpAssignment(validAssignments, gcrpByStudent.get(student.studentId)),
       myGrades,
     );
     const positionIdx = ranked.findIndex((r) => r.sid === student.studentId);

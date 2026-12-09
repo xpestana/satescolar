@@ -49,6 +49,8 @@ plan de evaluación, notas, aula virtual y (parcialmente) asistencias referencia
 - `evaluation_plan_items` — plan de evaluación por asignación: `momento` (lapso),
   `percentage`, `description`, `display_order` (ver [09](09-notas-y-boletas.md)).
 - `gcrp_assignment_students` — estudiantes vinculados a una asignación (grupos/GCRP).
+  Una asignación GCRP no tiene sección (`section_id = null`). La casilla de la columna principal
+  (`is_main_report`) decide qué grupo GCRP sale en la boleta de secundaria (ver [09](09-notas-y-boletas.md)).
 
 ## Mis Áreas del docente (`/teacher/materias`)
 `TeacherSubjects` muestra **un solo año escolar a la vez**: un selector arriba (por defecto el año

@@ -152,6 +152,23 @@ para las tablas y el orden alfabético, y `full_name` = "Nombres Apellidos" para
 en la boleta y en los modales de informe. No vuelvas a armar el nombre a mano con
 `primer_nombre`/`primer_apellido`.
 
+**GCRP en la boleta de secundaria:** la asignación GCRP no tiene sección (sus alumnos están en
+`gcrp_assignment_students`), así que los cuatro generadores de `bachilleratoBoleta.ts` la agregan a
+mano por alumno con `src/lib/boletaGcrp.ts`:
+- solo sale el grupo GCRP marcado como **principal** (`is_main_report`, la casilla de
+  `/registros/asignacion-areas`) y no suspendido. Si el alumno está en varios grupos principales, sale
+  el primero por `display_order` y luego por nombre; si ninguno de sus grupos es principal, no sale
+  fila GCRP;
+- la fila va en el orden de áreas (`display_order`) con su nota de `final_grades` del grupo;
+- **no cuenta** para la definitiva del momento, los promedios ni la posición en la sección (no todos
+  los alumnos de la sección están en un grupo, ni en el mismo).
+- El representante la ve gracias a la migración `20261209120000_representative_gcrp_report_card.sql`:
+  `representative_child_in_assignment()` solo cruza por sección, así que sin ella no podía leer la
+  asignación GCRP de su hijo ni su fila en `gcrp_assignment_students`.
+
+> Un colegio que maneja el área como `regular` asignada por sección (p. ej. Luther King) no pasa por
+> esta regla: es una materia más de la sección y sí cuenta en el promedio.
+
 El **Momento** seleccionado define qué periodos entran en la boleta (Momento 1 = solo el primero;
 Momento 2 = primero y segundo; Momento 3 = los tres). **Definitiva Final** es el boletín completo
 del año escolar.
