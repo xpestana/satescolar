@@ -101,9 +101,9 @@ export function supplierGuide(options: GuideOptions): PayrollGuideContent {
       <>Copia los datos de la factura: número, N° de control, fecha, base imponible, monto exento y alícuota. El IVA se calcula solo; corrígelo si la factura dice otro monto.</>,
       ...when(options.islrEnabled, <>Elige el <B>concepto de ISLR</B>. Si solo vende bienes, elige <B>No aplica</B>.</>),
       <>Si una transferencia cubre varias facturas, añádelas con <B>Agregar factura</B>.</>,
-      ...when(withholds, <>Revisa la retención calculada y el <B>Neto a pagar</B>.</>),
+      ...when(withholds, <>Revisa la retención calculada y el <B>Neto a pagar</B>. El <B>N° de comprobante</B> trae el siguiente disponible; puedes cambiarlo, pero no puede repetirse en el colegio.</>),
       <>Pulsa <B>Registrar pago</B>. Queda en <B>Borrador</B>.</>,
-      <>Pulsa <B>Aprobar</B> y, cuando hayas hecho la transferencia, <B>Pagar</B>.{withholds && " Al pagar se asigna el número de cada comprobante."}</>,
+      <>Pulsa <B>Aprobar</B> y, cuando hayas hecho la transferencia, <B>Pagar</B>.{withholds && " Si dejaste vacío un N° de comprobante, se asigna al pagar."}</>,
     ],
     notes: [
       ...when(options.vatEnabled, <>Marca <B>Caja chica</B>, <B>IVA no discriminado</B> o <B>Factura con incumplimientos</B> solo si aplica, porque cambian el cálculo.</>),
