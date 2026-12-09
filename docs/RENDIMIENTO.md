@@ -268,6 +268,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-02 | S1, S2 | Migración preparada, **sin aplicar**: quita EXECUTE público en 7 funciones internas de saldos. Ensayo y verificación en `scripts/sql/`. Regla de `SECURITY DEFINER` añadida a CONVENTIONS. | 33 definer ejecutables por anon | 27 (esperado) | `20261202160000_revoke_internal_balance_functions.sql` |
 | 2026-12-02 | S1, S2 | **Aplicada en producción.** Ensayo: Morosos (45), saldos del representante (3/3) responden; llamadas directas denegadas a `authenticated` y `anon`. Verificación: las 7 funciones sin EXECUTE para anon/authenticated, `service_role` sí; versión en `schema_migrations`; sin U+FFFD. Matriz de acceso antes/después: sin diferencias (8 perfiles × 118 tablas). | 33 | 27 | `20261202160000_revoke_internal_balance_functions.sql` |
 | 2026-12-03 | §9 | Prueba de carga en producción (solo lectura, colegio Demo, fuera de horario). Techo ≈4,5 pantallas/s (≈19 peticiones/s), ≈60–70 usuarios activos a la vez; 0 errores; la base volvió a la normalidad sola. | — | ≈19 req/s | `scripts/load/load-test.mjs` |
+| 2026-12-09 | S3, S4 | **Aplicada en producción** `20261209120000`. Morosos solo para admin, personal y `service_role` (antes: representante de MLK 90 estudiantes / 70 familias, docente 45 / 26; ahora 0; personal igual 45 / 26). Recordatorios automáticos reparados. Ninguna función definer ejecutable por `anon`. Matriz: los 7 perfiles con sesión sin cambios (salvo un alta real de estudiante durante la prueba, cuyo trigger funcionó); `anon` pasa de 0 filas a error en 5 tablas, 91 → 96 con error. | 27 definer ejecutables por anon | 0 | `20261209120000_s3_s4_definer_guards_and_grants.sql` |
 
 ## 7. Línea base de producción (2026-12-02)
 
@@ -417,7 +418,7 @@ from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')
 order by 1;
 ```
-El 2026-12-02 devuelve **33** funciones; **27** tras aplicar S1 + S2 ese mismo día. Tras corregir
+El 2026-12-02 devuelve **33** funciones; **27** tras aplicar S1 + S2 ese mismo día; **0** tras S3 + S4 (2026-12-09). Tras corregir
 S1–S4 deberían quedar solo las que una política evaluada para `anon` necesite (idealmente ninguna).
 
 ## 9. Capacidad actual y escalabilidad (2026-12-03)

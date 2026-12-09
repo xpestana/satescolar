@@ -81,8 +81,9 @@ puede ejecutar `anon` (y `authenticated`). La app no llama a ninguna de las de S
 | Bloque | Estado | Archivos |
 |---|---|---|
 | S1 + S2 | **Aplicada en producción** (2026-12-02). Ensayo OK; verificación OK (anon: 33 → 27 definer ejecutables); matriz de acceso antes/después sin diferencias (8 perfiles × 118 tablas). Quita EXECUTE a `PUBLIC`, `anon` y `authenticated` en 7 funciones; `service_role` lo conserva. | `supabase/migrations/20261202160000_revoke_internal_balance_functions.sql`, ensayo `scripts/sql/20261202160000-dry-run.sql`, verificación `scripts/sql/20261202160000-verify.sql` |
-| S3 | Pendiente | — |
-| S4 | Pendiente | — |
+| S3 | **Aplicada en producción** (2026-12-09). Morosos solo para admin, personal del colegio (`is_school_staff`) y `service_role`. Ensayo: un representante de MLK veía 90 estudiantes / 70 familias morosas y un docente 45 / 26; ahora 0. El personal sigue viendo lo mismo (45 / 26). De paso, los recordatorios automáticos, que nunca encontraban morosos, funcionan (hoy ningún colegio los tiene activos). | `supabase/migrations/20261209120000_s3_s4_definer_guards_and_grants.sql`, ensayo `scripts/sql/20261209120000-dry-run.sql`, verificación `scripts/sql/20261209120000-verify.sql` |
+| S4 (anon) | **Aplicada en producción** (2026-12-09), misma migración. Ninguna función definer de `public` la puede ejecutar `anon` (27 → 0); `authenticated` y `service_role` las conservan. | Igual que S3 |
+| S4 (rediseño) | Pendiente: versiones sin `_user_id` en `private`. Se hace con la reescritura de políticas de H2. | — |
 | Regla (paso 4) | Hecha (2026-12-02) | [CONVENTIONS §6](desc/CONVENTIONS.md) |
 
 Para aplicar S1 + S2 en producción (con visto bueno explícito): matriz de acceso → ensayo (termina
