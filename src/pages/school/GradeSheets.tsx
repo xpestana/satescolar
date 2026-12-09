@@ -21,6 +21,7 @@ import { ResumenFinalTab } from "@/components/planillas/resumen-final/ResumenFin
 import { GradeCertificateTab } from "@/components/planillas/grade-certificate/GradeCertificateTab";
 import { SabanaPreview } from "@/components/planillas/sabana/SabanaPreview";
 import { generateSabanaPdf, SECONDARY_GRADES, GRADE_LABELS, StudentRow } from "@/lib/sabana-pdf";
+import { countsInSabanaAverage, uniqueSubjectColumns } from "@/lib/sabana-rules";
 import jsPDF from "jspdf";
 import { addArialFont } from "@/lib/pdf-fonts";
 import { ModuleGate } from "@/components/modules/ModuleGate";
@@ -105,7 +106,7 @@ export default function GradeSheets() {
 
     const { data: regularAssignments } = await supabase
       .from("subject_teacher_assignments")
-      .select("id, subject_id, school_subjects(id, name, abbreviation, display_order, show_in_planilla)")
+      .select("id, subject_id, school_subjects(id, name, abbreviation, display_order, show_in_planilla, subject_type)")
       .eq("school_id", schoolId).eq("school_year_id", selectedYearId)
       .eq("section_id", sectionId).eq("is_suspended", false);
 
@@ -120,7 +121,7 @@ export default function GradeSheets() {
     if (gcrpAssignmentIds.length > 0) {
       const { data } = await supabase
         .from("subject_teacher_assignments")
-        .select("id, subject_id, school_subjects(id, name, abbreviation, display_order, show_in_planilla)")
+        .select("id, subject_id, school_subjects(id, name, abbreviation, display_order, show_in_planilla, subject_type)")
         .in("id", gcrpAssignmentIds)
         .eq("school_year_id", selectedYearId)
         .eq("is_suspended", false);
@@ -188,12 +189,17 @@ export default function GradeSheets() {
       validAssignments.forEach(assignment => {
         const subjectId = assignment.subject_id;
         const isGcrp = !regularAssignmentIds.has(assignment.id);
+        // GCRP is printed but never moves a student's average nor the section position.
+        const countsInAverage = countsInSabanaAverage(assignment.school_subjects as { subject_type?: string | null } | null);
 
         if (isGcrp) {
           const enrolledStudents = gcrpStudentMap.get(assignment.id);
           if (!enrolledStudents || !enrolledStudents.has(student.id)) {
-            grades[subjectId] = { value: null, adjustment: 0 };
-            momentoDetail[subjectId] = { m1: null, m2: null, m3: null, adj1: 0, adj2: 0, adj3: 0, avg: null };
+            // Another group of the same área may already have filled this column for the student.
+            if (!(subjectId in grades)) {
+              grades[subjectId] = { value: null, adjustment: 0 };
+              momentoDetail[subjectId] = { m1: null, m2: null, m3: null, adj1: 0, adj2: 0, adj3: 0, avg: null };
+            }
             return;
           }
         }
@@ -219,7 +225,7 @@ export default function GradeSheets() {
             const avg = Math.round((validMoments.reduce((s, v) => s + v, 0) / validMoments.length) * 10) / 10;
             detail.avg = avg;
             grades[subjectId] = { value: avg, adjustment: 0 };
-            gradeSum += avg; totalGrades++;
+            if (countsInAverage) { gradeSum += avg; totalGrades++; }
             if (avg < 10) failedCount++;
           } else {
             grades[subjectId] = { value: null, adjustment: 0 };
@@ -230,7 +236,7 @@ export default function GradeSheets() {
           if (g && g.grade_value != null) {
             const val = parseFloat(g.grade_value) + (g.adjustment_points || 0);
             grades[subjectId] = { value: val, adjustment: g.adjustment_points || 0 };
-            gradeSum += val; totalGrades++;
+            if (countsInAverage) { gradeSum += val; totalGrades++; }
             if (val < 10) failedCount++;
           } else {
             grades[subjectId] = { value: null, adjustment: 0 };
@@ -259,7 +265,7 @@ export default function GradeSheets() {
       if (found) r.position = found.position;
     });
 
-    return { students: rows, assignments: validAssignments };
+    return { students: rows, assignments: uniqueSubjectColumns(validAssignments) };
   }
 
   async function handleDownloadSection(section: any) {

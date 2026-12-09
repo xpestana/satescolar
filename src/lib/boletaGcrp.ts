@@ -6,8 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
  * A GCRP assignment has no section: its students come from several sections and are listed in
  * `gcrp_assignment_students`. The report card only loads the section's assignments, so the GCRP
  * row has to be added per student. Only the GCRP assignment marked as principal
- * (`is_main_report`) is printed; a student in several principal groups gets the first one by
- * `display_order` and then by name.
+ * (`is_main_report`) whose área has "Mostrar en Boletas" (`show_in_report_card`) is printed; a
+ * student in several principal groups gets the first one by `display_order` and then by name.
+ * GCRP never counts toward a student's average nor the section position.
  */
 
 export type GcrpSubject = {
@@ -15,6 +16,7 @@ export type GcrpSubject = {
   display_order?: number;
   evaluation_type?: string;
   subject_type?: string;
+  show_in_report_card?: boolean | null;
 };
 
 export type GcrpAssignmentRow = {
@@ -25,11 +27,10 @@ export type GcrpAssignmentRow = {
 
 export type GcrpStudentLink = { student_id: string; assignment_id: string };
 
-/** Report-card assignment for a GCRP row. Never counts toward averages or section position. */
+/** Report-card assignment for a GCRP row (`subject_type = "gcrp"`: out of averages and position). */
 export type BoletaGcrpAssignment = {
   id: string;
-  subject: { name: string; display_order?: number; evaluation_type?: string };
-  excludeFromAverage: true;
+  subject: { name: string; display_order?: number; evaluation_type?: string; subject_type: "gcrp" };
 };
 
 function compareGcrp(a: GcrpAssignmentRow, b: GcrpAssignmentRow): number {
@@ -45,7 +46,13 @@ export function pickMainGcrpByStudent(
 ): Map<string, BoletaGcrpAssignment> {
   const eligible = new Map(
     assignments
-      .filter((a) => a.is_main_report && a.subject?.subject_type === "gcrp" && a.subject?.name)
+      .filter(
+        (a) =>
+          a.is_main_report &&
+          a.subject?.subject_type === "gcrp" &&
+          a.subject?.show_in_report_card !== false &&
+          a.subject?.name,
+      )
       .map((a) => [a.id, a]),
   );
 
@@ -67,8 +74,8 @@ export function pickMainGcrpByStudent(
         name: chosen.subject!.name!,
         display_order: chosen.subject?.display_order,
         evaluation_type: chosen.subject?.evaluation_type,
+        subject_type: "gcrp",
       },
-      excludeFromAverage: true,
     });
   }
   return result;
@@ -94,7 +101,7 @@ export async function loadMainGcrpByStudent(
 
   const { data: assignments } = await supabase
     .from("subject_teacher_assignments")
-    .select("id, is_main_report, subject:subject_id(name, display_order, evaluation_type, subject_type)")
+    .select("id, is_main_report, subject:subject_id(name, display_order, evaluation_type, subject_type, show_in_report_card)")
     .eq("school_id", schoolId)
     .eq("school_year_id", yearId)
     .is("section_id", null)

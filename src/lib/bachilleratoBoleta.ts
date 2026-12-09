@@ -58,13 +58,29 @@ type GradeMapKey = `${string}:${number}`;
 
 type BoletaAssignment = {
   id: string;
-  subject?: { name?: string; display_order?: number; evaluation_type?: string };
-  /** GCRP rows are printed but never count toward averages (see boletaGcrp.ts). */
-  excludeFromAverage?: boolean;
+  subject?: {
+    name?: string;
+    display_order?: number;
+    evaluation_type?: string;
+    subject_type?: string;
+    show_in_report_card?: boolean | null;
+  };
 };
 
 const ASSIGNMENT_SELECT =
-  "id, subject:subject_id(name, display_order, evaluation_type)";
+  "id, subject:subject_id(name, display_order, evaluation_type, subject_type, show_in_report_card)";
+
+/** Areas printed on the boleta: named and not hidden with "Mostrar en Boletas". */
+function isPrintedOnBoleta(a: BoletaAssignment): boolean {
+  return !!a.subject?.name && a.subject?.show_in_report_card !== false;
+}
+
+const isGcrp = (a: BoletaAssignment): boolean => a.subject?.subject_type === "gcrp";
+
+/** Assignment ids whose grades rank the section: every printed area except GCRP. */
+function rankingAssignmentIds(assignments: BoletaAssignment[]): string[] {
+  return assignments.filter((a) => !isGcrp(a)).map((a) => a.id);
+}
 
 const BOLETIN_GCRP_COLUMNS =
   "student_id, assignment_id, momento, grade_value, adjustment_points, absence_count";
@@ -98,14 +114,14 @@ function evalTypeOf(
     ?.evaluation_type;
 }
 
-/** Literal areas and GCRP rows are shown but left out of the student's averages. */
+/** Literal areas and GCRP are shown but left out of the student's averages. */
 function isExcludedFromAverage(
   assignments: BoletaAssignment[],
   assignmentId: string,
 ): boolean {
   const assignment = assignments.find((a) => a.id === assignmentId);
   return (
-    !!assignment?.excludeFromAverage ||
+    (!!assignment && isGcrp(assignment)) ||
     assignment?.subject?.evaluation_type === "literal"
   );
 }
@@ -412,12 +428,13 @@ export async function downloadBachilleratoBoleta(
     .eq("is_suspended", false);
 
   const validAssignments = (assignments || [])
-    .filter((a: any) => a.subject?.name)
+    .filter((a: any) => isPrintedOnBoleta(a))
     .sort(
       (a: any, b: any) =>
         (a.subject?.display_order ?? 999) - (b.subject?.display_order ?? 999),
     );
   const assignmentIds = validAssignments.map((a: any) => a.id);
+  const rankingIds = rankingAssignmentIds(validAssignments);
 
   // The student's principal GCRP group has no section: add its row by hand.
   const gcrpByStudent = await loadMainGcrpByStudent(schoolId, yearId, [studentId]);
@@ -467,7 +484,7 @@ export async function downloadBachilleratoBoleta(
             )
             .eq("school_id", schoolId)
             .eq("momento", rankingMomento)
-            .in("assignment_id", assignmentIds)
+            .in("assignment_id", rankingIds)
         : Promise.resolve({ data: [] }),
       loadGcrpGrades<BoletinGcrpGrade>(schoolId, gcrpByStudent, momentosFetch, BOLETIN_GCRP_COLUMNS),
     ]);
@@ -541,7 +558,7 @@ export async function downloadBachilleratoBoleta(
           .select("student_id, grade_value, adjustment_points")
           .eq("school_id", schoolId)
           .eq("momento", momento)
-          .in("assignment_id", assignmentIds)
+          .in("assignment_id", rankingIds)
       : Promise.resolve({ data: [] }),
     loadGcrpGrades<SimpleGcrpGrade>(schoolId, gcrpByStudent, [momento], SIMPLE_GCRP_COLUMNS),
   ]);
@@ -707,12 +724,13 @@ export async function downloadAllBachilleratoBoletas(params: {
     .eq("is_suspended", false);
 
   const validAssignments = (assignments || [])
-    .filter((a: any) => a.subject?.name)
+    .filter((a: any) => isPrintedOnBoleta(a))
     .sort(
       (a: any, b: any) =>
         (a.subject?.display_order ?? 999) - (b.subject?.display_order ?? 999),
     );
   const assignmentIds = validAssignments.map((a: any) => a.id);
+  const rankingIds = rankingAssignmentIds(validAssignments);
 
   // Each student's principal GCRP group has no section: add its row by hand.
   const gcrpByStudent = await loadMainGcrpByStudent(
@@ -748,7 +766,7 @@ export async function downloadAllBachilleratoBoletas(params: {
       BOLETIN_GCRP_COLUMNS,
     );
     const { ranked, avg_section } = rankSectionByMomento(
-      allGrades,
+      allGrades.filter((g: { assignment_id: string }) => rankingIds.includes(g.assignment_id)),
       rankingMomento,
     );
 
@@ -833,7 +851,7 @@ export async function downloadAllBachilleratoBoletas(params: {
 
   // Compute section position ranking
   const perStudent: Record<string, { sum: number; count: number }> = {};
-  allGrades.forEach((g: any) => {
+  allGrades.filter((g: { assignment_id: string }) => rankingIds.includes(g.assignment_id)).forEach((g: any) => {
     const v = parseFloat(g.grade_value ?? "0") + (g.adjustment_points ?? 0);
     if (!isNaN(v)) {
       if (!perStudent[g.student_id])
@@ -978,12 +996,13 @@ export async function downloadBachilleratoBoletaDefinitiva(
     .eq("is_suspended", false);
 
   const validAssignments = (assignments || [])
-    .filter((a: any) => a.subject?.name)
+    .filter((a: any) => isPrintedOnBoleta(a))
     .sort(
       (a: any, b: any) =>
         (a.subject?.display_order ?? 999) - (b.subject?.display_order ?? 999),
     );
   const assignmentIds = validAssignments.map((a: any) => a.id);
+  const rankingIds = rankingAssignmentIds(validAssignments);
 
   if (style === "boletin_completo") {
     return downloadBachilleratoBoleta({
@@ -1013,7 +1032,7 @@ export async function downloadBachilleratoBoletaDefinitiva(
           .select("student_id, assignment_id, grade_value, adjustment_points")
           .eq("school_id", schoolId)
           .eq("momento", 0)
-          .in("assignment_id", assignmentIds)
+          .in("assignment_id", rankingIds)
       : Promise.resolve({ data: [] }),
     loadGcrpGrades<SimpleGcrpGrade>(schoolId, gcrpByStudent, [0], SIMPLE_GCRP_COLUMNS),
   ]);
@@ -1163,12 +1182,13 @@ export async function downloadAllBachilleratoBoletasDefinitiva(params: {
     .eq("is_suspended", false);
 
   const validAssignments = (assignments || [])
-    .filter((a: any) => a.subject?.name)
+    .filter((a: any) => isPrintedOnBoleta(a))
     .sort(
       (a: any, b: any) =>
         (a.subject?.display_order ?? 999) - (b.subject?.display_order ?? 999),
     );
   const assignmentIds = validAssignments.map((a: any) => a.id);
+  const rankingIds = rankingAssignmentIds(validAssignments);
 
   if (style === "boletin_completo") {
     return downloadAllBachilleratoBoletas({
@@ -1212,7 +1232,7 @@ export async function downloadAllBachilleratoBoletasDefinitiva(params: {
 
   // Ranking basado en definitiva guardada (momento=0)
   const perStudent: Record<string, { sum: number; count: number }> = {};
-  allGrades.forEach((g: any) => {
+  allGrades.filter((g: { assignment_id: string }) => rankingIds.includes(g.assignment_id)).forEach((g: any) => {
     const v = parseFloat(g.grade_value ?? "0") + (g.adjustment_points ?? 0);
     if (!isNaN(v)) {
       if (!perStudent[g.student_id])

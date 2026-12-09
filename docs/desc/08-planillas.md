@@ -43,6 +43,15 @@ Pantalla `EnrollmentDisplayConfig` ("Configuración de Planillas") con **3 pesta
 | Descargar planilla inscripción | school | `/inscripciones` | `enrollments.view` | PDF por estudiante desde menú de acciones. |
 | Descargar planilla inscripción | representative | `/representative/estudiantes` | — | PDF por estudiante desde menú Descargas. |
 
+> **Sábana de notas y GCRP** (`GradeSheets.tsx`, reglas puras en `src/lib/sabana-rules.ts`):
+> - salen las áreas de la sección y **todos** los grupos GCRP en que estén sus alumnos, siempre que el
+>   área tenga **Mostrar en Planillas** (`show_in_planilla`); un área con el interruptor apagado no sale
+>   ni cuenta para nada;
+> - varios grupos GCRP de una misma área comparten **una sola columna**; cada alumno lleva la nota de
+>   su grupo;
+> - **el GCRP nunca afecta el promedio ni la posición** (igual que en la boleta); sí cuenta en
+>   *reprobadas* si la nota es menor de 10.
+
 ## Rutas (frontend)
 - `/planillas`
 - `/school/configuraciones/inscripcion-campos` (pestañas: Generales / Modal / Planilla)

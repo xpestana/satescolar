@@ -34,7 +34,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 import { loadGcrpGrades, loadMainGcrpByStudent, pickMainGcrpByStudent, withGcrpAssignment } from "./boletaGcrp";
-import { downloadBachilleratoBoleta } from "./bachilleratoBoleta";
+import { downloadAllBachilleratoBoletas, downloadBachilleratoBoleta } from "./bachilleratoBoleta";
 
 const gcrpSubject = (name: string, display_order = 50) => ({
   name,
@@ -84,12 +84,20 @@ describe("pickMainGcrpByStudent", () => {
     expect(result.size).toBe(0);
   });
 
-  it("marks the row as excluded from averages", () => {
+  it("marks the row as GCRP, so the boleta keeps it out of averages", () => {
     const result = pickMainGcrpByStudent(
       [{ id: "main", is_main_report: true, subject: gcrpSubject("Teatro") }],
       [{ student_id: "s1", assignment_id: "main" }],
     );
-    expect(result.get("s1")).toMatchObject({ excludeFromAverage: true, subject: { name: "Teatro" } });
+    expect(result.get("s1")).toMatchObject({ subject: { name: "Teatro", subject_type: "gcrp" } });
+  });
+
+  it("skips a GCRP área hidden with Mostrar en Boletas", () => {
+    const result = pickMainGcrpByStudent(
+      [{ id: "main", is_main_report: true, subject: { ...gcrpSubject("Teatro"), show_in_report_card: false } }],
+      [{ student_id: "s1", assignment_id: "main" }],
+    );
+    expect(result.size).toBe(0);
   });
 });
 
@@ -212,5 +220,77 @@ describe("downloadBachilleratoBoleta with GCRP", () => {
     expect(html).toMatch(/Definitiva del Momento<\/div>\s*<div[^>]*>12<\/div>/);
     // s2 has 15 in Matemática and 02 in GCRP: s1 stays second, GCRP does not reorder the ranking.
     expect(html).toMatch(/Posición en la Sección<\/div>\s*<div[^>]*>2°<\/div>/);
+  });
+
+  it("keeps a GCRP área assigned to the section out of the average and the position", async () => {
+    tables.subject_teacher_assignments.push({
+      id: "gcrp-sec",
+      school_id: SCHOOL,
+      section_id: SECTION,
+      school_year_id: YEAR,
+      is_suspended: false,
+      subject: { name: "GCRP DE SECCION", display_order: 5, evaluation_type: "numeric", subject_type: "gcrp" },
+    });
+    tables.final_grades.push(
+      { school_id: SCHOOL, student_id: "s1", assignment_id: "gcrp-sec", momento: 1, grade_value: "20", adjustment_points: 0 },
+      { school_id: SCHOOL, student_id: "s2", assignment_id: "gcrp-sec", momento: 1, grade_value: "01", adjustment_points: 0 },
+    );
+    const html = await downloadBachilleratoBoleta(params);
+    expect(html).toContain("GCRP DE SECCION");
+    // Counted, s1 would be (12 + 20) / 2 = 16 and first; GCRP stays out: 12 and second.
+    expect(html).toMatch(/Definitiva del Momento<\/div>\s*<div[^>]*>12<\/div>/);
+    expect(html).toMatch(/Posición en la Sección<\/div>\s*<div[^>]*>2°<\/div>/);
+  });
+
+  it("hides an área with Mostrar en Boletas off, from the table, the average and the position", async () => {
+    tables.subject_teacher_assignments.push({
+      id: "art",
+      school_id: SCHOOL,
+      section_id: SECTION,
+      school_year_id: YEAR,
+      is_suspended: false,
+      subject: { name: "ARTE OCULTA", display_order: 2, evaluation_type: "numeric", show_in_report_card: false },
+    });
+    tables.final_grades.push(
+      { school_id: SCHOOL, student_id: "s1", assignment_id: "art", momento: 1, grade_value: "20", adjustment_points: 0 },
+      { school_id: SCHOOL, student_id: "s2", assignment_id: "art", momento: 1, grade_value: "01", adjustment_points: 0 },
+    );
+    const html = await downloadBachilleratoBoleta(params);
+    expect(html).not.toContain("ARTE OCULTA");
+    expect(html).toMatch(/Definitiva del Momento<\/div>\s*<div[^>]*>12<\/div>/);
+    expect(html).toMatch(/Posición en la Sección<\/div>\s*<div[^>]*>2°<\/div>/);
+  });
+
+  it("keeps GCRP out of the position when the whole section is printed", async () => {
+    tables.final_grades.push(
+      { school_id: SCHOOL, student_id: "s1", assignment_id: "gcrp-sec", momento: 1, grade_value: "20", adjustment_points: 0 },
+    );
+    tables.subject_teacher_assignments.push({
+      id: "gcrp-sec",
+      school_id: SCHOOL,
+      section_id: SECTION,
+      school_year_id: YEAR,
+      is_suspended: false,
+      subject: { name: "GCRP DE SECCION", display_order: 5, evaluation_type: "numeric", subject_type: "gcrp" },
+    });
+    tables.final_grades.push(
+      { school_id: SCHOOL, student_id: "s2", assignment_id: "gcrp-sec", momento: 1, grade_value: "01", adjustment_points: 0 },
+    );
+    const html = await downloadAllBachilleratoBoletas({
+      schoolId: SCHOOL,
+      sectionId: SECTION,
+      sectionName: "U",
+      gradeLabel: "1er Año",
+      gradeKey: "1_ano",
+      yearId: YEAR,
+      yearRange: "2026 - 2027",
+      momento: 1,
+      students: [
+        { studentId: "s1", studentName: "Alumno Uno", documentId: "V-1" },
+        { studentId: "s2", studentName: "Alumno Dos", documentId: "V-2" },
+      ],
+    });
+    const positions = [...html.matchAll(/Posición en la Sección<\/div>\s*<div[^>]*>(\d+)°<\/div>/g)].map((m) => m[1]);
+    expect(positions).toEqual(["2", "1"]);
   });
 });
