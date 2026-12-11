@@ -762,6 +762,7 @@ El gating es el mismo del resto: `permission` en `AppSidebar.tsx`, `ProtectedRou
 | Registro de Nómina (selector por período: registrar→aprobar→pagar→anular) | `/pagos/nomina/registro` | `payroll.register` / `payroll.approve` |
 | Beneficiarios (alta, métodos de pago, ficha/historial + recibo PDF) | `/pagos/nomina/beneficiarios` | `payroll.view` / `payroll.register` |
 | Retenciones (IVA, ISLR y comprobante anual) | `/pagos/nomina/retenciones` | `payroll.withholdings` |
+| Correos enviados (registro de correos de nómina + Excel con logo) | `/pagos/nomina/correos` | `payroll.view` |
 | Configuración de Nómina (conceptos, períodos, retenciones y parafiscales) | `/pagos/nomina/configuracion` | `payroll.config` |
 
 ### Datos / Tablas (Supabase, todas con RLS por `school_id`)
@@ -781,6 +782,8 @@ El gating es el mismo del resto: `permission` en `AppSidebar.tsx`, `ProtectedRou
   no pagar dos veces el mismo período.
 - `payroll_payment_items` — líneas por concepto (earnings/deductions).
 - `payroll_audit_log` — quién creó/aprobó/pagó/anuló y cuándo.
+- `payroll_email_log` — un registro por cada correo de nómina (ver *Correos enviados*). Solo lo
+  escriben las Edge Functions (service role); el colegio solo lo lee (`payroll.view`).
 
 ### Endpoints / Edge Functions
 - `send-payroll-receipt` — al marcar **pagado**, envía el recibo por correo al beneficiario,
@@ -788,6 +791,33 @@ El gating es el mismo del resto: `permission` en `AppSidebar.tsx`, `ProtectedRou
   en PDF (el mismo de la descarga) y lo manda como `pdf_base64`; la función lo valida (que empiece
   por `%PDF`, máx. ~3 MB) y lo **adjunta** con un mensaje corto. Sin PDF (proveedores o una
   versión vieja de la app) manda el resumen en HTML de siempre.
+
+### Correos enviados (`/pagos/nomina/correos`)
+Registro de los correos de nómina, desde el 11/12/2026 (lo anterior no quedó guardado):
+- **Qué se registra:** el recibo de pago (`send-payroll-receipt`, al marcar pagado: empleados y
+  proveedores), el comprobante de retención (`send-withholding-voucher`, botón del sobre) y el
+  reporte mensual (`send-payroll-monthly-report`, cron o manual). Los demás correos de la
+  plataforma (Gestión de Correos, morosidad, bienvenida…) **no** se registran aquí.
+- **Cómo:** las tres funciones envían con `sendAndLogPayrollEmail` / `logSkippedPayrollEmail`
+  (`supabase/functions/_shared/payroll/emailLog.ts`), que usan el mismo `mailer` de siempre y
+  guardan la fila; la fila la arma `emailLogCore.ts` (puro, con pruebas). Si falla el registro,
+  el correo igual sale.
+- **Estados:** `sent` (enviado), `failed` (el servidor de correo dio error, se guarda el error) y
+  `skipped` (no se envió: el beneficiario o el dueño no tiene correo, se guarda el motivo).
+- **Datos guardados:** destinatarios, CCO, remitente, asunto tal como salió (ASCII), el mensaje
+  HTML, nombre/tipo/tamaño de los adjuntos (no el archivo), beneficiario y categoría (copia,
+  sobrevive si se borra), pago y retención, referencia (período, N° de comprobante o mes), quién
+  lo envió y el origen (`manual`/`on_payment`/`cron`), duración y metadatos (montos, impuesto…).
+- **Pantalla:** filtros por fechas (mes actual por defecto, hora de Venezuela), búsqueda por
+  nombre/correo/asunto/referencia (columna `search_text`, llenada por trigger), tipo, estado,
+  categoría y origen; resumen por estado; detalle con todos los datos y el mensaje en un
+  `iframe sandbox` (no ejecuta scripts). Paginado de 50 en el servidor.
+- **Excel:** `src/lib/payroll/emailLogExcel.ts` con `exceljs` (cargado al descargar, es la única
+  librería instalada que inserta imágenes): logo y membrete del colegio (`usePdfSchoolBranding`),
+  título, filtros aplicados, quién y cuándo lo generó, tabla con autofiltro y totales por estado.
+  Máximo 5.000 correos por reporte.
+- **Índices:** `(school_id, created_at desc)` para la pantalla, y uno por cada FK con
+  `ON DELETE SET NULL` (beneficiario, pago, retención).
 
 ### Recibo de pago de sueldos (Art. 106 LOTTT)
 - Formato de los colegios: encabezado (nombre, dirección fiscal, RIF, teléfono de `schools`),
@@ -995,7 +1025,7 @@ especiales).
 
 ### Archivos clave (nómina)
 - `src/lib/payroll/withholdings/*` (cálculos, reglas de formularios y exportación, con pruebas)
-- `src/pages/school/PayrollDashboard.tsx`, `PayrollRegistration.tsx`, `PayrollBeneficiaries.tsx`, `PayrollConfig.tsx`, `PayrollWithholdings.tsx`
+- `src/pages/school/PayrollDashboard.tsx`, `PayrollRegistration.tsx`, `PayrollBeneficiaries.tsx`, `PayrollConfig.tsx`, `PayrollWithholdings.tsx`, `PayrollEmailLog.tsx`
 - `src/components/payroll/*` (modales de pago, beneficiario, métodos, historial; tabs de conceptos/períodos)
 - `src/hooks/payroll/*` (React Query: beneficiarios, métodos, períodos, conceptos, pagos, etc.)
 - `src/lib/payroll/*` (`calculateNet`, `buildPayrollReceiptData`, `payrollExcel`, `generatePayrollReceiptPdf`, con tests)

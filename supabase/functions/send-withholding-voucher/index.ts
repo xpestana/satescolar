@@ -1,4 +1,4 @@
-import { mailer } from "../_shared/email/mailer.ts";
+import { logSkippedPayrollEmail, sendAndLogPayrollEmail, userDisplayName, type PayrollEmailContext } from "../_shared/payroll/emailLog.ts";
 import { isSchoolModuleActive } from "../_shared/schoolModules.ts";
 import { money } from "../_shared/payrollEmail.ts";
 
@@ -127,16 +127,41 @@ export default async function handler(req: Request): Promise<Response> {
     // beneficiary whose email was removed must not keep receiving vouchers.
     const { data: beneficiary } = await admin
       .from("payroll_beneficiaries")
-      .select("email")
+      .select("email, full_name, category")
       .eq("id", withholding.beneficiary_id)
       .maybeSingle();
     const to = beneficiary?.email?.trim();
-    if (!to) return json({ error: "El proveedor no tiene correo registrado" }, 400);
-
     const taxLabel = withholding.tax_type === "vat" ? "IVA" : "ISLR";
-    const result = await mailer.send({
+    const subject = `Comprobante de retención ${taxLabel} ${withholding.voucher_number}`;
+    const logContext: PayrollEmailContext = {
+      schoolId: withholding.school_id,
+      kind: "withholding_voucher",
+      trigger: "manual",
+      functionName: "send-withholding-voucher",
+      beneficiaryId: withholding.beneficiary_id,
+      beneficiaryName: beneficiary?.full_name ?? withholding.beneficiary_snapshot?.name ?? null,
+      beneficiaryCategory: beneficiary?.category ?? null,
+      paymentId: withholding.payment_id,
+      withholdingId: withholding.id,
+      reference: withholding.voucher_number,
+      sentBy: user.id,
+      sentByName: await userDisplayName(admin, user),
+      metadata: {
+        tax_type: withholding.tax_type,
+        voucher_number: withholding.voucher_number,
+        withheld_ves: Number(withholding.withheld_ves) || 0,
+        document_number: withholding.payroll_purchase_documents?.document_number ?? null,
+        resend: !!withholding.delivered_at,
+      },
+    };
+    if (!to) {
+      await logSkippedPayrollEmail(admin, logContext, "El proveedor no tiene correo registrado", { subject });
+      return json({ error: "El proveedor no tiene correo registrado" }, 400);
+    }
+
+    const result = await sendAndLogPayrollEmail(admin, logContext, {
       to: [to],
-      subject: `Comprobante de retención ${taxLabel} ${withholding.voucher_number}`,
+      subject,
       html: buildVoucherHtml(withholding),
     });
     if (!result.sent) return json({ error: `No se pudo enviar el comprobante: ${result.error}` }, 502);

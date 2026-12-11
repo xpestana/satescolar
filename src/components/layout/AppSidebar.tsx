@@ -140,6 +140,7 @@ const navSections: NavSection[] = [
       { label: "Registro de Nómina", href: "/pagos/nomina/registro", icon: HandCoins, requiredRole: "school", permission: "payroll.register", module: "payments" },
       { label: "Beneficiarios", href: "/pagos/nomina/beneficiarios", icon: Users, requiredRole: "school", permission: "payroll.view", module: "payments" },
       { label: "Retenciones", href: "/pagos/nomina/retenciones", icon: Receipt, requiredRole: "school", permission: "payroll.withholdings", module: "payments" },
+      { label: "Correos enviados", href: "/pagos/nomina/correos", icon: Mail, requiredRole: "school", permission: "payroll.view", module: "payments" },
     ],
   },
   {

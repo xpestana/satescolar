@@ -3883,6 +3883,116 @@ export type Database = {
           },
         ]
       }
+      payroll_email_log: {
+        Row: {
+          attachments: Json
+          bcc: string[]
+          beneficiary_category: string | null
+          beneficiary_id: string | null
+          beneficiary_name: string | null
+          created_at: string
+          duration_ms: number | null
+          error: string | null
+          html_body: string | null
+          id: string
+          kind: string
+          metadata: Json
+          payment_id: string | null
+          recipients: string[]
+          reference: string | null
+          school_id: string
+          search_text: string
+          sender: string | null
+          sent_by: string | null
+          sent_by_name: string | null
+          status: string
+          subject: string
+          trigger: string
+          withholding_id: string | null
+        }
+        Insert: {
+          attachments?: Json
+          bcc?: string[]
+          beneficiary_category?: string | null
+          beneficiary_id?: string | null
+          beneficiary_name?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          error?: string | null
+          html_body?: string | null
+          id?: string
+          kind: string
+          metadata?: Json
+          payment_id?: string | null
+          recipients?: string[]
+          reference?: string | null
+          school_id: string
+          search_text?: string
+          sender?: string | null
+          sent_by?: string | null
+          sent_by_name?: string | null
+          status: string
+          subject?: string
+          trigger?: string
+          withholding_id?: string | null
+        }
+        Update: {
+          attachments?: Json
+          bcc?: string[]
+          beneficiary_category?: string | null
+          beneficiary_id?: string | null
+          beneficiary_name?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          error?: string | null
+          html_body?: string | null
+          id?: string
+          kind?: string
+          metadata?: Json
+          payment_id?: string | null
+          recipients?: string[]
+          reference?: string | null
+          school_id?: string
+          search_text?: string
+          sender?: string | null
+          sent_by?: string | null
+          sent_by_name?: string | null
+          status?: string
+          subject?: string
+          trigger?: string
+          withholding_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_email_log_beneficiary_id_fkey"
+            columns: ["beneficiary_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_beneficiaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_email_log_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_email_log_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_email_log_withholding_id_fkey"
+            columns: ["withholding_id"]
+            isOneToOne: false
+            referencedRelation: "payroll_withholdings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payroll_islr_concepts: {
         Row: {
           created_at: string

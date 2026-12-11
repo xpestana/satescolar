@@ -1,4 +1,4 @@
-import { mailer } from "../_shared/email/mailer.ts";
+import { logSkippedPayrollEmail, sendAndLogPayrollEmail, userDisplayName, type PayrollEmailContext } from "../_shared/payroll/emailLog.ts";
 import { isSchoolModuleActive } from "../_shared/schoolModules.ts";
 import { verifyServiceRoleToken } from "../_shared/serviceRole.ts";
 import {
@@ -66,7 +66,8 @@ async function reportForSchool(
   schoolId: string,
   startDate: string,
   endDate: string,
-  monthLabel: string
+  monthLabel: string,
+  sender: { id: string; name: string | null } | null
 ): Promise<{ emailed: boolean; reason?: string }> {
   const { data: payments } = await admin
     .from("payroll_payments")
@@ -92,6 +93,18 @@ async function reportForSchool(
     methodTotals[mt] = (methodTotals[mt] ?? 0) + ves;
   }
 
+  const subject = `Reporte de nomina - ${monthLabel} (${money(totalVes, "VES")})`;
+  const logContext: PayrollEmailContext = {
+    schoolId,
+    kind: "monthly_report",
+    trigger: sender ? "manual" : "cron",
+    functionName: "send-payroll-monthly-report",
+    reference: monthLabel,
+    sentBy: sender?.id ?? null,
+    sentByName: sender?.name ?? null,
+    metadata: { month_start: startDate, payments_count: list.length, total_ves: Math.round(totalVes * 100) / 100 },
+  };
+
   // Resolve the school owner's email.
   const { data: ownerRole } = await admin
     .from("user_roles")
@@ -100,11 +113,17 @@ async function reportForSchool(
     .eq("role", "school")
     .eq("is_owner", true)
     .maybeSingle();
-  if (!ownerRole?.user_id) return { emailed: false, reason: "no-owner" };
+  if (!ownerRole?.user_id) {
+    await logSkippedPayrollEmail(admin, logContext, "El colegio no tiene un usuario dueño", { subject });
+    return { emailed: false, reason: "no-owner" };
+  }
 
   const { data: ownerUser } = await admin.auth.admin.getUserById(ownerRole.user_id);
   const to = ownerUser?.user?.email;
-  if (!to) return { emailed: false, reason: "owner-without-email" };
+  if (!to) {
+    await logSkippedPayrollEmail(admin, logContext, "El dueño del colegio no tiene correo", { subject });
+    return { emailed: false, reason: "owner-without-email" };
+  }
 
   const { data: school } = await admin.from("schools").select("name").eq("id", schoolId).single();
 
@@ -126,9 +145,9 @@ async function reportForSchool(
     byMethod,
   };
 
-  const result = await mailer.send({
+  const result = await sendAndLogPayrollEmail(admin, logContext, {
     to: [to],
-    subject: `Reporte de nomina - ${monthLabel} (${money(totalVes, "VES")})`,
+    subject,
     html: buildMonthlyReportHtml(data),
   });
   if (!result.sent) throw new Error(result.error ?? "No se pudo enviar el reporte");
@@ -162,6 +181,7 @@ export default async function handler(req: Request): Promise<Response> {
     });
 
     let schoolIds: string[] = [];
+    let sender: { id: string; name: string | null } | null = null;
     if (isSystem) {
       if (body.school_id) {
         schoolIds = [body.school_id];
@@ -180,6 +200,7 @@ export default async function handler(req: Request): Promise<Response> {
         .eq("role", "school");
       schoolIds = (roles ?? []).map((r: any) => r.school_id).filter(Boolean);
       if (schoolIds.length === 0) return json({ error: "No autorizado" }, 403);
+      sender = { id: user.id, name: await userDisplayName(admin, user) };
     }
 
     let emailsSent = 0;
@@ -191,7 +212,7 @@ export default async function handler(req: Request): Promise<Response> {
           results[schoolId] = "module-inactive";
           continue;
         }
-        const r = await reportForSchool(admin, schoolId, startDate, endDate, monthLabel);
+        const r = await reportForSchool(admin, schoolId, startDate, endDate, monthLabel, sender);
         if (r.emailed) emailsSent++;
         results[schoolId] = r.emailed ? "sent" : (r.reason ?? "skipped");
       } catch (e) {

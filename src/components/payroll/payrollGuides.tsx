@@ -226,3 +226,20 @@ export function annualCertificatesGuide(): PayrollGuideContent {
     notes: [<>Solo aparecen los trabajadores con retenciones de sueldo en ese año.</>],
   };
 }
+
+export function emailLogGuide(): PayrollGuideContent {
+  return {
+    id: "email-log",
+    title: "¿Cómo revisar los correos enviados?",
+    steps: [
+      <>Elige el rango de <B>fechas</B>; por defecto se muestra el mes actual.</>,
+      <>Busca por nombre, correo, asunto o N° de comprobante, o filtra por tipo, estado, categoría u origen.</>,
+      <>Pulsa una fila para ver todos sus datos y el mensaje tal como se envió.</>,
+      <>Pulsa <B>Descargar Excel</B> para sacar el reporte con el logo y los datos del colegio.</>,
+    ],
+    notes: [
+      <><B>No enviado</B> significa que el beneficiario no tenía correo. <B>Falló</B> significa que el servidor de correo dio un error; el detalle dice cuál.</>,
+      <>Se registran los recibos de pago, los comprobantes de retención y el reporte mensual. Los adjuntos se listan, pero el archivo no se guarda.</>,
+    ],
+  };
+}

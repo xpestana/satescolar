@@ -1,4 +1,4 @@
-import { mailer } from "../_shared/email/mailer.ts";
+import { logSkippedPayrollEmail, sendAndLogPayrollEmail, userDisplayName, type PayrollEmailContext } from "../_shared/payroll/emailLog.ts";
 import { isSchoolModuleActive } from "../_shared/schoolModules.ts";
 import {
   buildReceiptAttachmentHtml,
@@ -115,7 +115,33 @@ export default async function handler(req: Request): Promise<Response> {
 
     const beneficiary = payment.payroll_beneficiaries;
     const to = beneficiary?.email?.trim();
-    if (!to) return json({ success: true, emailSent: false, reason: "beneficiary-without-email" });
+    const logContext: PayrollEmailContext = {
+      schoolId: payment.school_id,
+      kind: "payment_receipt",
+      trigger: "on_payment",
+      functionName: "send-payroll-receipt",
+      beneficiaryId: payment.beneficiary_id,
+      beneficiaryName: beneficiary?.full_name ?? null,
+      beneficiaryCategory: beneficiary?.category ?? null,
+      paymentId: payment.id,
+      reference: payment.payroll_periods?.name ?? null,
+      sentBy: user.id,
+      sentByName: await userDisplayName(admin, user),
+      metadata: {
+        payment_kind: payment.payment_kind,
+        currency: payment.currency,
+        net_amount: Number(payment.net_amount) || 0,
+        net_amount_ves: Number(payment.net_amount_ves) || 0,
+        payment_reference: payment.payment_reference ?? null,
+        payment_date: payment.payment_date ?? null,
+      },
+    };
+    if (!to) {
+      await logSkippedPayrollEmail(admin, logContext, "El beneficiario no tiene correo registrado", {
+        subject: `Recibo de pago - ${payment.payroll_periods?.name ?? "—"}`,
+      });
+      return json({ success: true, emailSent: false, reason: "beneficiary-without-email" });
+    }
 
     // Items -> earnings / deductions.
     const { data: items } = await admin
@@ -169,7 +195,7 @@ export default async function handler(req: Request): Promise<Response> {
     const pdf = payment.payment_kind === "payroll" ? validPdfBase64(pdf_base64) : null;
     const subject = `Recibo de pago - ${data.periodName}`;
     const result = pdf
-      ? await mailer.send({
+      ? await sendAndLogPayrollEmail(admin, logContext, {
         to: [to],
         subject,
         html: buildReceiptAttachmentHtml({
@@ -182,7 +208,7 @@ export default async function handler(req: Request): Promise<Response> {
           { filename: `recibo-${fileSafe(data.periodName)}.pdf`, content: pdf, contentType: "application/pdf" },
         ],
       })
-      : await mailer.send({ to: [to], subject, html: buildReceiptHtml(data) });
+      : await sendAndLogPayrollEmail(admin, logContext, { to: [to], subject, html: buildReceiptHtml(data) });
 
     if (!result.sent) return json({ error: result.error || "Error al enviar el recibo" }, 502);
     return json({ success: true, emailSent: true, ...(pdf ? { attached: true } : {}) });
