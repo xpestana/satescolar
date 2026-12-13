@@ -4,6 +4,7 @@ import {
   type SyncSourceSubject,
   applySync,
   buildSyncCandidates,
+  defaultInnovationSource,
   defaultSyncSelection,
 } from "./grade-certificate-sync";
 import {
@@ -269,5 +270,58 @@ describe("applySync", () => {
     const result = applySync(draft, groups, ["e1:s-cas"], OWN_SCHOOL);
     expect(result.institutions).toHaveLength(5);
     expect(result.yearRecords[0].grades[0].institutionId).toBeNull();
+  });
+});
+
+describe("Innovación Tecnológica y Productiva (31060)", () => {
+  const withInnovation = () => enrollment({
+    gradeLevel: "3_ano",
+    subjects: [
+      subject({ subjectId: "s-cas", name: "Castellano", gradeValue: "15" }),
+      subject({ subjectId: "s-g1", name: "Semillero Científico", subjectType: "gcrp", evaluationType: "literal", gradeValue: "17" }),
+      subject({ subjectId: "s-itp", name: "Innovación tecnológica", subjectType: "innovacion_tecnologica_productiva", gradeValue: "18.6" }),
+    ],
+  });
+
+  it("en la 31059 el GCRP va a Grupo y no se pregunta por innovación", () => {
+    const [group] = buildSyncCandidates([withInnovation()], emptyGradeCertificate());
+    expect(group.candidates.map((c) => c.kind)).toEqual(["area", "group"]);
+  });
+
+  it("en la 31060 ofrece Innovación o GCRP, sin Grupo, y sugiere la materia de Innovación", () => {
+    const [group] = buildSyncCandidates([withInnovation()], emptyGradeCertificate(), { format: "31060" });
+    expect(group.candidates.map((c) => c.kind)).toEqual(["area", "innovation"]);
+    const innovation = group.candidates[1];
+    expect(innovation.sourceOptions).toEqual([
+      { subjectId: "s-itp", name: "INNOVACIÓN TECNOLÓGICA", origin: "innovation", value: "19" },
+      { subjectId: "s-g1", name: "SEMILLERO CIENTÍFICO", origin: "gcrp", value: "17" },
+    ]);
+    expect(innovation).toMatchObject({ key: "e1:innovation", subjectId: "s-itp", value: "19", status: "new" });
+  });
+
+  it("si la escuela elige el GCRP, la nota sale del GCRP en número", () => {
+    const draft = emptyGradeCertificate();
+    const groups = buildSyncCandidates([withInnovation()], draft, { format: "31060", innovationSources: { e1: "s-g1" } });
+    const result = applySync(draft, groups, ["e1:innovation"], OWN_SCHOOL);
+    expect(result.yearRecords[2].innovation).toMatchObject({
+      grade: "17", evaluationType: "F", month: "07", year: "2025", sourceSubjectId: "s-g1",
+    });
+    // La innovación también se asigna al plantel, que se crea si falta.
+    expect(result.yearRecords[2].innovation.institutionId).toBe(result.institutions[0].id);
+    // El Grupo de la 31059 no se toca.
+    expect(result.yearRecords[2]).toMatchObject({ groupName: "", groupLiteral: "" });
+  });
+
+  it("sin materia de Innovación ni GCRP no hay pregunta", () => {
+    const [group] = buildSyncCandidates([enrollment()], emptyGradeCertificate(), { format: "31060" });
+    expect(group.candidates.every((c) => c.kind === "area")).toBe(true);
+  });
+
+  it("sugiere la que tenga definitiva cuando la de Innovación aún no tiene", () => {
+    expect(defaultInnovationSource([
+      { subjectId: "a", name: "A", origin: "innovation", value: "" },
+      { subjectId: "b", name: "B", origin: "gcrp", value: "15" },
+    ])).toBe("b");
+    expect(defaultInnovationSource([])).toBeNull();
   });
 });

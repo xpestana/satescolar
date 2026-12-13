@@ -7,7 +7,10 @@ import {
   updateYearRecord,
 } from "./grade-certificate";
 import type { CertificateStudentIdentity } from "./grade-certificate-identity";
-import { type CertificatePrintSource, buildCertificatePrintModel } from "./grade-certificate-print";
+import {
+  type Certificate31059PrintSource as CertificatePrintSource,
+  buildCertificate31059PrintModel as buildCertificatePrintModel,
+} from "./grade-certificate-31059-print";
 
 const IDENTITY: CertificateStudentIdentity = {
   documentId: "V33842293",
@@ -77,12 +80,18 @@ describe("buildCertificatePrintModel", () => {
   it("los datos propios de la certificación mandan sobre los de por defecto", () => {
     const model = buildCertificatePrintModel(source({
       document: { ...emptyGradeCertificate(), issueDate: "2026-11-03", observations: " Primera línea \n\n segunda " },
-      schoolConfig: { cdcee: "Zona Sur", issue_place: "Maturín", cdcee_director_name: "Ana Pérez", cdcee_director_document: "v 1" },
+      schoolConfig: {
+        ...EMPTY_GRADE_CERTIFICATE_SCHOOL_CONFIG,
+        cdcee: "Zona Sur", issue_place: "Maturín", cdcee_director_name: "Ana Pérez", cdcee_director_document: "v 1",
+        title_31059: "Certificación especial", plan_name_31059: "Plan propio",
+      },
     }));
     expect(model.issueLine).toBe("MATURÍN, 3 DE NOVIEMBRE 2026");
     expect(model.school.cdcee).toBe("ZONA SUR");
     expect(model.cdceeDirector).toEqual({ name: "ANA PÉREZ", documentId: "V 1" });
     expect(model.observations).toEqual(["Primera línea", "segunda"]);
+    // Título y plan propios de la 31059 (los de la 31060 no la afectan).
+    expect(model).toMatchObject({ title: "CERTIFICACIÓN ESPECIAL", planName: "PLAN PROPIO", planCode: "31059" });
   });
 
   it("imprime las notas capturadas con letras, N° de institución y relleno en lo que falta", () => {
@@ -121,8 +130,8 @@ describe("buildCertificatePrintModel", () => {
 
   it("arma un nombre de archivo sin acentos ni espacios", () => {
     expect(buildCertificatePrintModel(source()).fileName)
-      .toBe("Certificacion_de_Notas_MARQUEZ_SUBERO_CORINA_DE_LOS_ANGELES_V33842293.docx");
+      .toBe("Certificacion_de_Notas_31059_MARQUEZ_SUBERO_CORINA_DE_LOS_ANGELES_V33842293.docx");
     const anonymous = { ...IDENTITY, lastNames: "", firstNames: "", documentId: "" };
-    expect(buildCertificatePrintModel(source({ identity: anonymous })).fileName).toBe("Certificacion_de_Notas.docx");
+    expect(buildCertificatePrintModel(source({ identity: anonymous })).fileName).toBe("Certificacion_de_Notas_31059.docx");
   });
 });

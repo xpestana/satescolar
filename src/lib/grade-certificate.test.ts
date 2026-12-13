@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { CERTIFICATE_31059_DEFAULT_SUBJECTS } from "./grade-certificate-31059-print";
 import {
-  DEFAULT_CERTIFICATE_SUBJECTS,
   MAX_CERTIFICATE_INSTITUTIONS,
   addInstitution,
   applyToYearRows,
@@ -47,6 +47,10 @@ describe("parseGradeCertificate", () => {
     });
     expect(doc.yearRecords.map((y) => y.yearLevel)).toEqual([1, 2, 3, 4, 5]);
     expect(doc.yearRecords[2].orientationLiteral).toBe("B");
+    // Certificaciones guardadas antes de la 31060 no traen innovación: sale vacía.
+    expect(doc.yearRecords[2].innovation).toEqual({
+      grade: "", evaluationType: "", month: "", year: "", institutionId: null, sourceSubjectId: null,
+    });
     expect(doc.observations).toBe("");
     expect(doc.issueDate).toBe("");
   });
@@ -183,9 +187,9 @@ describe("findStateAcronym", () => {
 });
 
 describe("createDefaultGradeRows", () => {
-  it("trae las siete áreas del formato, sin datos", () => {
-    const rows = createDefaultGradeRows();
-    expect(rows.map((r) => r.subjectName)).toEqual([...DEFAULT_CERTIFICATE_SUBJECTS]);
+  it("trae las áreas del formato, sin datos", () => {
+    const rows = createDefaultGradeRows(CERTIFICATE_31059_DEFAULT_SUBJECTS);
+    expect(rows.map((r) => r.subjectName)).toEqual([...CERTIFICATE_31059_DEFAULT_SUBJECTS]);
     expect(rows.some(isGradeRowFilled)).toBe(false);
     expect(new Set(rows.map((r) => r.id)).size).toBe(7);
   });

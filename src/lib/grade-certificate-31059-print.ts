@@ -2,7 +2,6 @@ import {
   type CertificateGradeRow,
   type GradeCertificateDocument,
   type GradeCertificateSchoolConfig,
-  DEFAULT_CERTIFICATE_SUBJECTS,
   MAX_CERTIFICATE_INSTITUTIONS,
   institutionNumber,
   toCertificateText,
@@ -12,14 +11,26 @@ import { gradeInWords } from "@/lib/grade-in-words";
 import { PLANILLA_EMPTY, orPlanillaEmpty } from "@/lib/resumen-final-text";
 
 /**
- * Everything the Certificación de Calificaciones EMG prints, already resolved to text: empty cells
- * carry their asterisks, a year without grades carries the default áreas, grades are in words.
- * The .docx builder only lays this out.
+ * Formato 31059 (sin mención). Everything its Certificación de Calificaciones EMG prints, already
+ * resolved to text: empty cells carry their asterisks, a year without grades carries the default
+ * áreas, grades are in words. The .docx builder (`grade-certificate-31059-docx.ts`) only lays this
+ * out. The 31060 has its own model: a change here does not touch it.
  */
 
-export const CERTIFICATE_TITLE = "CERTIFICACIÓN DE CALIFICACIONES EMG";
-export const CERTIFICATE_PLAN_NAME = "EDUCACIÓN MEDIA GENERAL";
-export const CERTIFICATE_PLAN_CODE = "31059";
+export const CERTIFICATE_31059_DEFAULT_TITLE = "CERTIFICACIÓN DE CALIFICACIONES EMG";
+export const CERTIFICATE_31059_DEFAULT_PLAN_NAME = "EDUCACIÓN MEDIA GENERAL";
+export const CERTIFICATE_31059_PLAN_CODE = "31059";
+
+/** Áreas de formación shown for a year that has no grades yet, in the order of the form. */
+export const CERTIFICATE_31059_DEFAULT_SUBJECTS = [
+  "CASTELLANO",
+  "INGLES Y OTRAS LENGUAS EXTRANJERAS",
+  "MATEMÁTICA",
+  "EDUCACIÓN FÍSICA",
+  "ARTE Y PATRIMONIO",
+  "CIENCIAS NATURALES",
+  "GEOGRAFÍA, HISTORIA Y CIUDADANÍA",
+] as const;
 
 /** Fillers of the official form for what was not captured, by the width of each box. */
 export const CERTIFICATE_EMPTY = {
@@ -54,7 +65,7 @@ export interface PrintYear {
   rows: PrintGradeRow[];
 }
 
-export interface CertificatePrintModel {
+export interface Certificate31059PrintModel {
   title: string;
   planName: string;
   planCode: string;
@@ -94,7 +105,7 @@ export interface CertificateSchoolHeader {
   cedula_director?: string;
 }
 
-export interface CertificatePrintSource {
+export interface Certificate31059PrintSource {
   document: GradeCertificateDocument;
   identity: CertificateStudentIdentity;
   schoolHeader: CertificateSchoolHeader;
@@ -135,7 +146,7 @@ function fileNamePart(text: string): string {
     .toUpperCase();
 }
 
-export function buildCertificatePrintModel(source: CertificatePrintSource): CertificatePrintModel {
+export function buildCertificate31059PrintModel(source: Certificate31059PrintSource): Certificate31059PrintModel {
   const { document, identity, schoolHeader, schoolConfig } = source;
   const federalEntity = toCertificateText(schoolHeader.entidad_federal);
   const issuePlace = toCertificateText(schoolConfig.issue_place) || federalEntity;
@@ -157,18 +168,18 @@ export function buildCertificatePrintModel(source: CertificatePrintSource): Cert
       title: YEAR_TITLES[year.yearLevel - 1],
       rows: captured.length > 0
         ? captured.map((row) => printGradeRow(row, document))
-        : DEFAULT_CERTIFICATE_SUBJECTS.map(emptyGradeRow),
+        : CERTIFICATE_31059_DEFAULT_SUBJECTS.map(emptyGradeRow),
     };
   });
 
-  const fileName = ["Certificacion_de_Notas", fileNamePart(identity.lastNames), fileNamePart(identity.firstNames), fileNamePart(identity.documentId)]
+  const fileName = ["Certificacion_de_Notas", CERTIFICATE_31059_PLAN_CODE, fileNamePart(identity.lastNames), fileNamePart(identity.firstNames), fileNamePart(identity.documentId)]
     .filter(Boolean)
     .join("_");
 
   return {
-    title: CERTIFICATE_TITLE,
-    planName: CERTIFICATE_PLAN_NAME,
-    planCode: CERTIFICATE_PLAN_CODE,
+    title: toCertificateText(schoolConfig.title_31059) || CERTIFICATE_31059_DEFAULT_TITLE,
+    planName: toCertificateText(schoolConfig.plan_name_31059) || CERTIFICATE_31059_DEFAULT_PLAN_NAME,
+    planCode: CERTIFICATE_31059_PLAN_CODE,
     issueLine: [issuePlace, issueDate].filter(Boolean).join(", "),
     school: {
       code: toCertificateText(schoolHeader.codigo_plantel),

@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { Packer } from "docx";
 import * as XLSX from "xlsx";
 import { EMPTY_GRADE_CERTIFICATE_SCHOOL_CONFIG, emptyGradeCertificate } from "./grade-certificate";
-import { buildGradeCertificateDocument, certificateDataRowHeight } from "./grade-certificate-docx";
-import { type PrintYear, buildCertificatePrintModel } from "./grade-certificate-print";
+import {
+  buildGradeCertificate31059Document as buildGradeCertificateDocument,
+  certificate31059DataRowHeight as certificateDataRowHeight,
+} from "./grade-certificate-31059-docx";
+import { type PrintYear, buildCertificate31059PrintModel as buildCertificatePrintModel } from "./grade-certificate-31059-print";
 
 const yearsWith = (...counts: number[]): PrintYear[] =>
   counts.map((count, index) => ({

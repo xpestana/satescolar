@@ -156,8 +156,19 @@ Configuración por sección + parte (partes de 35 alumnos) en `resumen_final_con
   `src/lib/resumen-final-primaria.ts` y `src/lib/resumen-final-primaria-docx.ts` (primaria).
 
 ## Certificación de Notas (`/planillas` → pestaña Certificación de Notas)
-Captación de los datos de la **Certificación de Calificaciones EMG** (plan 31059, 1er–5to año) de un
-estudiante y descarga de la planilla en Word.
+Captación de los datos de la **Certificación de Calificaciones EMG** (1er–5to año) de un
+estudiante y descarga de la planilla en Word, en formato **31059** (sin mención) o **31060** (con
+mención).
+
+- **Formato 31059 / 31060** — se elige a mano arriba de la pestaña. Como en el Resumen Final, **los
+  datos son los mismos** (un solo documento por estudiante) y solo cambia el formato que se imprime.
+  Cada formato tiene su **propio código**, para que un cambio en uno no toque al otro:
+  `grade-certificate-31059-print.ts` + `grade-certificate-31059-docx.ts` y
+  `grade-certificate-31060-print.ts` + `grade-certificate-31060-docx.ts`; `grade-certificate-docx.ts`
+  solo elige cuál usar y `grade-certificate-formats.ts` da a la pantalla las áreas y textos por defecto.
+  El formato elegido cambia: las áreas por defecto de un año vacío, el bloque extra del editor
+  (31059: Orientación y Convivencia + Grupo GCRP; 31060: Innovación Tecnológica y Productiva +
+  Orientación Vocacional) y el Word que se descarga.
 
 - **Quién aparece:** cualquier estudiante con alguna inscripción en una sección de `1_ano`…`5_ano`
   del colegio, en cualquier año escolar (activos, egresados, retirados). 6to año queda fuera.
@@ -170,7 +181,10 @@ estudiante y descarga de la planilla en Word.
   - **Plan de estudio** — por año: área de formación, nota, T-E (por defecto `F`), mes, año e
     institución. La nota en letras se calcula (`gradeInWords`). Un año sin notas muestra las **7 áreas
     por defecto** (`DEFAULT_CERTIFICATE_SUBJECTS`) con `**`; al escribir en una pasan a ser filas reales.
-  - **Orientación y Convivencia** (literal) y **grupo GCRP** (nombre + literal), por año.
+  - **Orientación** (literal por año): la 31059 la imprime como Orientación y Convivencia y la 31060
+    como Orientación Vocacional. **Grupo GCRP** (nombre + literal, solo 31059) e **Innovación
+    Tecnológica y Productiva** (nota, T-E, mes, año e institución, solo 31060), por año. Las
+    certificaciones guardadas antes de la 31060 leen la innovación vacía.
   - **Observaciones** y **fecha de expedición** (vacía = el día en que se genere).
 - **Sincronizar notas** — trae la **definitiva final** (`final_grades`, `momento = 0`) de las
   inscripciones del estudiante. El usuario elige qué traer; cada materia indica *Nueva*, *Actualiza*,
@@ -179,31 +193,48 @@ estudiante y descarga de la planilla en Word.
     mayúsculas). Lo que coincide se **pisa (nombre y nota)**; lo demás no se toca.
   - Nota igual que el Resumen Final (`formatResumenFinalGrade`: definitiva + ajuste, entero, "09").
     Mes `07`, año = año de cierre del año escolar (2025-2026 → 2026). Conserva el T-E ya escrito.
-  - `regular` → área; `orientacion` → literal del año; `gcrp` → grupo + literal. Quedan fuera
-    `innovacion_tecnologica_productiva`, las materias suspendidas y las de `show_in_planilla = false`.
+  - `regular` → área; `orientacion` → literal del año. En la **31059** `gcrp` → grupo + literal e
+    `innovacion_tecnologica_productiva` queda fuera. En la **31060** no hay grupo: por cada año el
+    diálogo pregunta de dónde sale la **Innovación Tecnológica y Productiva** (materia de
+    `innovacion_tecnologica_productiva` o un `gcrp`; sugiere la de Innovación con definitiva) y la
+    nota se escribe en número (`formatResumenFinalGrade` numérica). Quedan fuera las materias
+    suspendidas y las de `show_in_planilla = false`.
   - Las notas se asignan a **"mi plantel"** (`isOwnSchool`); si no está en las instituciones se crea
     con Datos comunes (nombre, municipio, sigla del estado).
   - En un año repetido se listan ambas inscripciones y viene marcada la más reciente.
 - **Guardado:** todo (incluida la sincronización) va a un borrador; nada llega a la base de datos
   hasta pulsar **Guardar**. Avisa al cambiar de estudiante o cerrar con cambios pendientes.
 - **Datos de la certificación** (una vez por colegio, `planilla_general_config.grade_certificate_config`):
-  CDCEE, lugar de expedición, director(a) del CDCEE y su cédula. No tocan Datos comunes; CDCEE y lugar
-  vacíos caen en la entidad federal de Datos comunes.
+  CDCEE (31059), lugar de expedición, director(a) del CDCEE / Zona Educativa y su cédula (sección VIII
+  de ambos formatos), y en pestañas **Cabecera 31059 / 31060** el **título** y el **plan de estudio** de
+  cada formato (vacíos = los del formato; aparte de la mención del Resumen Final). No tocan Datos
+  comunes; CDCEE y lugar vacíos caen en la entidad federal de Datos comunes. La **Zona Educativa** de la
+  31060 sale de Datos comunes (`zona_educativa`).
 - **Datos del estudiante** (cédula, apellidos, nombres, fecha y lugar de nacimiento): se leen de la
   ficha (`students.form_data`) y no se editan aquí; la pestaña avisa de los que faltan.
-- **Descargar Word** (botón de la barra de guardado, por estudiante): genera el `.docx` en el
-  navegador con la librería `docx`, replicando el formato oficial (hoja de 24,5 × 36,5 cm, Arial).
+- **Descargar Word {formato}** (botón de la barra de guardado, por estudiante): genera el `.docx` en el
+  navegador con la librería `docx`, replicando el formato oficial. Ambos formatos usan la misma hoja
+  (24,5 × 36,5 cm), márgenes, logo y tipografía (Arial 10 etiquetas, 8 encabezados, 7 celdas).
   Solo se habilita **sin cambios pendientes**: imprime lo guardado.
-  - `buildCertificatePrintModel` (`src/lib/grade-certificate-print.ts`) resuelve todo a texto: rellenos
+- **31059:**
+  - `buildCertificate31059PrintModel` (`src/lib/grade-certificate-31059-print.ts`) resuelve todo a texto: rellenos
     de asteriscos (`CERTIFICATE_EMPTY`: instituciones `********`, orientación `**********`, grupo
     `***************`, celdas `**`), 7 áreas por defecto en los años sin notas, nota en letras, N° de
     institución, y siempre 5 filas de instituciones (1–2 a la izquierda, 3–5 a la derecha).
   - Cabecera, director y cédula salen de Datos comunes. **Lugar y fecha de expedición:** lugar
     configurado (o la entidad federal) + la fecha de expedición guardada (o la de hoy, hora de Caracas).
-  - `src/lib/grade-certificate-docx.ts` solo maqueta. Con más de 22 áreas entre las tres franjas
-    (1°–2°, 3°–4°, 5°) las filas se achican (`certificateDataRowHeight`) para seguir en una hoja; con
+  - `src/lib/grade-certificate-31059-docx.ts` solo maqueta. Con más de 22 áreas entre las tres franjas
+    (1°–2°, 3°–4°, 5°) las filas se achican (`certificate31059DataRowHeight`) para seguir en una hoja; con
     11 áreas en 3°, 4° y 5° todavía cabe. Las filas vacías de un año no se imprimen.
-  - Archivo: `Certificacion_de_Notas_<APELLIDOS>_<NOMBRES>_<CEDULA>.docx`.
+- **31060** (forma del formato oficial 31060): título `CERTIFICACIÓN DE CALIFICACIONES EMGCT`, plan
+  `EDUCACIÓN MEDIA GENERAL MENCIÓN CIENCIA Y TECNOLOGÍA`; II "Institución Educativa o Zona Educativa"
+  con Epónimo y Zona Educativa; banda **COMPONENTE GENERAL** y un año por tabla (8 áreas por defecto:
+  Lengua y Literatura, Idiomas, Matemática, Educación Física, Biología Ambiente y Tecnología, Física,
+  Química, Geografía Historia y Soberanía Nacional); al lado de 5° el **componente de formación
+  científica, tecnológica y productiva** (Innovación por año + Orientación Vocacional), y Observaciones
+  bajo 5°; VII Institución / VIII Zona Educativa; nota "Timbre fiscal". Las filas de áreas se achican
+  pasadas 20 (`certificate31060DataRowHeight`): con las 8 áreas de los 5 años cabe en una hoja.
+- Archivo: `Certificacion_de_Notas_<31059|31060>_<APELLIDOS>_<NOMBRES>_<CEDULA>.docx`.
 - Archivos: `src/components/planillas/grade-certificate/*` (UI), `src/hooks/useGradeCertificate*.ts`,
   `src/hooks/useCertificateStudentIdentity.ts`, `src/hooks/useOwnSchoolInstitution.ts`,
   `src/lib/grade-certificate*.ts` (documento, sincronización, lista, identidad, impresión y Word),

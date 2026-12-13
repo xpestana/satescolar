@@ -146,8 +146,16 @@ describe("GradeCertificateTab", () => {
     // Ya guardado, descarga el Word con el nombre del estudiante.
     fireEvent.click(screen.getByRole("button", { name: /Descargar Word/ }));
     await waitFor(() => expect(downloads).toHaveLength(1));
-    expect(downloads[0].filename).toBe("Certificacion_de_Notas_MARQUEZ_CORINA_V30111222.docx");
+    expect(downloads[0].filename).toBe("Certificacion_de_Notas_31059_MARQUEZ_CORINA_V30111222.docx");
     expect(downloads[0].blob.size).toBeGreaterThan(5000);
+
+    // Formato 31060: las mismas notas, su propio bloque de Innovación y su propio Word.
+    fireEvent.click(screen.getByRole("radio", { name: /31060/ }));
+    expect(await screen.findByText(/Innovación Tecnológica y Productiva · Orientación Vocacional/)).toBeInTheDocument();
+    expect(input("Nota de CASTELLANO").value).toBe("14");
+    fireEvent.click(screen.getByRole("button", { name: /Descargar Word 31060/ }));
+    await waitFor(() => expect(downloads).toHaveLength(2));
+    expect(downloads[1].filename).toBe("Certificacion_de_Notas_31060_MARQUEZ_CORINA_V30111222.docx");
     // A whole flow with dialogs and a generated document: give it room when the suite runs in parallel.
   }, 20_000);
 });

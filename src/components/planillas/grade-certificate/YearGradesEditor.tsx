@@ -15,11 +15,13 @@ import { YearGradesTable } from "./YearGradesTable";
 
 interface YearGradesEditorProps {
   document: GradeCertificateDocument;
+  /** Áreas of the chosen format shown for a year with no grades. */
+  defaultSubjects: readonly string[];
   updateDraft: (update: (draft: GradeCertificateDocument) => GradeCertificateDocument) => void;
 }
 
 /** "Plan de Estudio": one tab per year (1er–5to año) with its áreas de formación. */
-export function YearGradesEditor({ document, updateDraft }: YearGradesEditorProps) {
+export function YearGradesEditor({ document, defaultSubjects, updateDraft }: YearGradesEditorProps) {
   const [activeYear, setActiveYear] = useState<string>("1");
 
   return (
@@ -60,6 +62,7 @@ export function YearGradesEditor({ document, updateDraft }: YearGradesEditorProp
               <YearGradesTable
                 year={year}
                 institutions={document.institutions}
+                defaultSubjects={defaultSubjects}
                 onChange={(grades) =>
                   updateDraft((draft) =>
                     updateYearRecord(draft, year.yearLevel as CertificateYearLevel, (y) => ({ ...y, grades })))}

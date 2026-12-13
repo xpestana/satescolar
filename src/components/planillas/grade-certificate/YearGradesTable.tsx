@@ -22,6 +22,8 @@ import { InstitutionSelect } from "./InstitutionSelect";
 interface YearGradesTableProps {
   year: CertificateYearRecord;
   institutions: CertificateInstitution[];
+  /** Áreas of the chosen format shown while the year has no grades. */
+  defaultSubjects: readonly string[];
   onChange: (grades: CertificateGradeRow[]) => void;
 }
 
@@ -32,9 +34,9 @@ const CENTERED_CELL = cn(CERTIFICATE_CELL_INPUT, "text-center tabular-nums place
  * Áreas de formación of one year. A year without grades shows the default áreas with `**`; they
  * become real rows as soon as one is edited.
  */
-export function YearGradesTable({ year, institutions, onChange }: YearGradesTableProps) {
+export function YearGradesTable({ year, institutions, defaultSubjects, onChange }: YearGradesTableProps) {
   const tableRef = useRef<HTMLTableElement>(null);
-  const defaultRows = useMemo(() => createDefaultGradeRows(), []);
+  const defaultRows = useMemo(() => createDefaultGradeRows(defaultSubjects), [defaultSubjects]);
   const isDefault = year.grades.length === 0;
   const rows = isDefault ? defaultRows : year.grades;
 

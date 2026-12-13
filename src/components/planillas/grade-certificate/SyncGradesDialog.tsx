@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useGradeCertificateSyncSource } from "@/hooks/useGradeCertificateSyncSource";
 import {
+  type CertificateFormat,
   type CertificateInstitution,
   type GradeCertificateDocument,
   canAddInstitution,
@@ -27,6 +28,8 @@ interface SyncGradesDialogProps {
   studentId: string;
   draft: GradeCertificateDocument;
   ownSchool: Omit<CertificateInstitution, "id">;
+  /** 31060 asks, per year, where the Innovación Tecnológica y Productiva comes from; 31059 brings the GCRP as Grupo. */
+  format: CertificateFormat;
   /** Receives the draft with the selected subjects written in, and how many were brought. */
   onApply: (next: GradeCertificateDocument, count: number) => void;
 }
@@ -43,17 +46,24 @@ function ownSchoolNote(draft: GradeCertificateDocument, ownSchool: Omit<Certific
 }
 
 /** "Sincronizar notas": pick which subjects to bring from the definitiva final into the draft. */
-export function SyncGradesDialog({ open, onOpenChange, studentId, draft, ownSchool, onApply }: SyncGradesDialogProps) {
+export function SyncGradesDialog({ open, onOpenChange, studentId, draft, ownSchool, format, onApply }: SyncGradesDialogProps) {
   const { data: source, isFetching: isLoading, error } = useGradeCertificateSyncSource(studentId, open);
-  const groups = useMemo(() => (source ? buildSyncCandidates(source, draft) : []), [source, draft]);
+  /** 31060: subject the school picked for the innovation of each enrolment. */
+  const [innovationSources, setInnovationSources] = useState<Record<string, string>>({});
+  const groups = useMemo(
+    () => (source ? buildSyncCandidates(source, draft, { format, innovationSources }) : []),
+    [source, draft, format, innovationSources],
+  );
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  // Each time the dialog loads, start from the suggested selection.
+  // Each time the dialog loads, start from the suggested selection and sources.
   useEffect(() => {
-    if (open && source) setSelected(defaultSyncSelection(buildSyncCandidates(source, draft)));
+    if (!open || !source) return;
+    setInnovationSources({});
+    setSelected(defaultSyncSelection(buildSyncCandidates(source, draft, { format })));
     // The draft is read when the data arrives; later edits happen with the dialog closed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, source]);
+  }, [open, source, format]);
 
   const toggle = (keys: string[], checked: boolean) =>
     setSelected((prev) => {
@@ -81,6 +91,7 @@ export function SyncGradesDialog({ open, onOpenChange, studentId, draft, ownScho
           <DialogDescription>
             Elige qué traer de la definitiva final. Lo que marques pisa el nombre y la nota que haya en la
             certificación; lo demás no se toca.
+            {format === "31060" && " En cada año eliges si Innovación Tecnológica y Productiva sale de la materia de Innovación o del GCRP."}
           </DialogDescription>
         </DialogHeader>
 
@@ -123,6 +134,8 @@ export function SyncGradesDialog({ open, onOpenChange, studentId, draft, ownScho
                       candidate={candidate}
                       checked={selected.has(candidate.key)}
                       onCheckedChange={(checked) => toggle([candidate.key], checked)}
+                      onSourceChange={(subjectId) =>
+                        setInnovationSources((prev) => ({ ...prev, [group.enrollmentId]: subjectId }))}
                     />
                   ))}
                 </div>

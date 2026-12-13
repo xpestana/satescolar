@@ -9,9 +9,9 @@ import { useGradeCertificateDraft } from "@/hooks/useGradeCertificateDraft";
 import { useOwnSchoolInstitution } from "@/hooks/useOwnSchoolInstitution";
 import { usePlanillasConfig } from "@/hooks/usePlanillasConfig";
 import { todayCaracasIso } from "@/lib/dateUtils";
-import { toCertificateText } from "@/lib/grade-certificate";
+import { type CertificateFormat, toCertificateText } from "@/lib/grade-certificate";
 import { generateGradeCertificateDocx } from "@/lib/grade-certificate-docx";
-import { buildCertificatePrintModel } from "@/lib/grade-certificate-print";
+import { CERTIFICATE_FORMAT_INFO } from "@/lib/grade-certificate-formats";
 import type { CertificateStudent } from "@/lib/grade-certificate-students";
 import { downloadBlob } from "@/lib/resumen-final-docx";
 import { gradeLabel } from "@/lib/gradeLevels";
@@ -20,17 +20,20 @@ import { CertificateSaveBar } from "./CertificateSaveBar";
 import { InstitutionsEditor } from "./InstitutionsEditor";
 import { StudentIdentityCard } from "./StudentIdentityCard";
 import { SyncGradesDialog } from "./SyncGradesDialog";
+import { Year31060ExtrasEditor } from "./Year31060ExtrasEditor";
 import { YearExtrasEditor } from "./YearExtrasEditor";
 import { YearGradesEditor } from "./YearGradesEditor";
 
 interface CertificateEditorProps {
   student: CertificateStudent;
+  /** Format picked in the tab: what is printed and which extra blocks are shown. */
+  format: CertificateFormat;
   /** Lets the tab ask before switching to another student with unsaved changes. */
   onDirtyChange: (isDirty: boolean) => void;
 }
 
 /** Everything the school captures for one student's certificate. Mount it keyed by student. */
-export function CertificateEditor({ student, onDirtyChange }: CertificateEditorProps) {
+export function CertificateEditor({ student, format, onDirtyChange }: CertificateEditorProps) {
   const { draft, updateDraft, isLoading, isDirty, isSaving, save, discard } = useGradeCertificateDraft(student.studentId);
   const { ownSchool } = useOwnSchoolInstitution();
   const { gradeCertificateConfig, schoolHeader } = usePlanillasConfig();
@@ -59,15 +62,15 @@ export function CertificateEditor({ student, onDirtyChange }: CertificateEditorP
     }
     setIsDownloading(true);
     try {
-      const model = buildCertificatePrintModel({
+      const { blob, fileName } = await generateGradeCertificateDocx(format, {
         document: draft,
         identity,
         schoolHeader,
         schoolConfig: gradeCertificateConfig,
         today: todayCaracasIso(),
       });
-      downloadBlob(await generateGradeCertificateDocx(model), model.fileName);
-      toast.success("Certificación generada y descargada");
+      downloadBlob(blob, fileName);
+      toast.success(`Certificación ${format} generada y descargada`);
     } catch (e) {
       toast.error(`Error al generar la certificación: ${(e as Error).message || "error desconocido"}`);
     } finally {
@@ -105,8 +108,14 @@ export function CertificateEditor({ student, onDirtyChange }: CertificateEditorP
 
       <StudentIdentityCard studentId={student.studentId} />
       <InstitutionsEditor document={draft} updateDraft={updateDraft} ownSchool={ownSchool} />
-      <YearGradesEditor document={draft} updateDraft={updateDraft} />
-      <YearExtrasEditor document={draft} updateDraft={updateDraft} />
+      <YearGradesEditor
+        document={draft}
+        defaultSubjects={CERTIFICATE_FORMAT_INFO[format].defaultSubjects}
+        updateDraft={updateDraft}
+      />
+      {format === "31060"
+        ? <Year31060ExtrasEditor document={draft} updateDraft={updateDraft} />
+        : <YearExtrasEditor document={draft} updateDraft={updateDraft} />}
       <CertificateClosingCard
         document={draft}
         updateDraft={updateDraft}
@@ -120,6 +129,7 @@ export function CertificateEditor({ student, onDirtyChange }: CertificateEditorP
         onSave={handleSave}
         onDiscard={discard}
         onDownload={handleDownload}
+        format={format}
       />
 
       <SyncGradesDialog
@@ -128,6 +138,7 @@ export function CertificateEditor({ student, onDirtyChange }: CertificateEditorP
         studentId={student.studentId}
         draft={draft}
         ownSchool={ownSchool}
+        format={format}
         onApply={(next, count) => {
           updateDraft(() => next);
           toast.success(`Se trajeron ${count} elemento(s). Revisa y pulsa Guardar.`);

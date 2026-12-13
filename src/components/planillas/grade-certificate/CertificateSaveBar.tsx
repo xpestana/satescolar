@@ -9,10 +9,12 @@ interface CertificateSaveBarProps {
   onSave: () => void;
   onDiscard: () => void;
   onDownload: () => void;
+  /** Format the Word is generated in, shown on the button. */
+  format: string;
 }
 
 /** Sticky bar with the save state of the certificate being edited and its Word download. */
-export function CertificateSaveBar({ isDirty, isSaving, isDownloading, onSave, onDiscard, onDownload }: CertificateSaveBarProps) {
+export function CertificateSaveBar({ isDirty, isSaving, isDownloading, onSave, onDiscard, onDownload, format }: CertificateSaveBarProps) {
   return (
     <div
       className={cn(
@@ -44,7 +46,7 @@ export function CertificateSaveBar({ isDirty, isSaving, isDownloading, onSave, o
           {isDownloading
             ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
             : <FileDown className="h-4 w-4 mr-1.5" />}
-          Descargar Word
+          Descargar Word {format}
         </Button>
       </div>
     </div>

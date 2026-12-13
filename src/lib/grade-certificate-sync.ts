@@ -2,6 +2,7 @@ import { formatResumenFinalGrade, numericToLiteralGrade } from "@/lib/gradeLiter
 import { closingYear } from "@/lib/resumen-final-remision";
 import { formatPlanillaStudentText } from "@/lib/resumen-final-text";
 import {
+  type CertificateFormat,
   type CertificateGradeRow,
   type CertificateInstitution,
   type CertificateYearLevel,
@@ -12,6 +13,7 @@ import {
   addInstitution,
   createGradeRow,
   findOwnSchoolInstitution,
+  isInnovationFilled,
   getYearRecord,
   normalizeSubjectName,
   updateYearRecord,
@@ -45,7 +47,20 @@ export interface SyncSourceEnrollment {
   subjects: SyncSourceSubject[];
 }
 
-export type SyncCandidateKind = "area" | "orientation" | "group";
+export type SyncCandidateKind = "area" | "orientation" | "group" | "innovation";
+
+/**
+ * A subject the Innovación Tecnológica y Productiva (31060) can be taken from: the Innovación
+ * subject itself or a GCRP, as the school answers in the dialog.
+ */
+export interface InnovationSourceOption {
+  subjectId: string;
+  name: string;
+  /** "innovation" = subject of type Innovación Tecnológica Productiva; "gcrp" = a group. */
+  origin: "innovation" | "gcrp";
+  /** Numeric definitiva ("" = none yet). */
+  value: string;
+}
 
 /** What applying a candidate would do to the draft. */
 export type SyncCandidateStatus = "new" | "update" | "unchanged" | "no_grade";
@@ -64,6 +79,19 @@ export interface SyncCandidate {
   currentName: string;
   currentValue: string;
   status: SyncCandidateStatus;
+  /** Only `innovation`: the subjects it can be taken from; `subjectId` is the one picked. */
+  sourceOptions?: InnovationSourceOption[];
+}
+
+export interface BuildSyncOptions {
+  /**
+   * Format the school is working on. 31059 (default) brings the GCRP as Grupo; 31060 asks, per
+   * year, whether the Innovación Tecnológica y Productiva comes from the Innovación subject or
+   * from the GCRP.
+   */
+  format?: CertificateFormat;
+  /** 31060: subject picked for the innovation of each enrolment (by `enrollmentId`). */
+  innovationSources?: Readonly<Record<string, string>>;
 }
 
 export interface SyncCandidateGroup {
@@ -81,12 +109,15 @@ export interface SyncCandidateGroup {
 
 const ORIENTATION_KEY = "orientation";
 const GROUP_KEY = "group";
+const INNOVATION_KEY = "innovation";
+const INNOVATION_SUBJECT_TYPE = "innovacion_tecnologica_productiva";
+const GROUP_SUBJECT_TYPE = "gcrp";
 
 function candidateKind(subjectType: string): SyncCandidateKind | null {
   if (subjectType === "regular") return "area";
   if (subjectType === "orientacion") return ORIENTATION_KEY;
   if (subjectType === "gcrp") return GROUP_KEY;
-  // innovacion_tecnologica_productiva and anything else has no place in the form.
+  // innovacion_tecnologica_productiva (and the gcrp in the 31060) go through innovationCandidate; anything else has no place in the form.
   return null;
 }
 
@@ -114,6 +145,53 @@ function findGradeRow(
   const key = normalizeSubjectName(name);
   return free.find((r) => r.sourceSubjectId === subjectId)
     ?? free.find((r) => normalizeSubjectName(r.subjectName) === key);
+}
+
+/** Subjects of an enrolment the innovation can come from: Innovación first, then the GCRP. */
+function innovationSourceOptions(subjects: SyncSourceSubject[]): InnovationSourceOption[] {
+  const option = (s: SyncSourceSubject, origin: InnovationSourceOption["origin"]): InnovationSourceOption => ({
+    subjectId: s.subjectId,
+    name: subjectDisplayName(s.name),
+    origin,
+    // The certificate prints the innovation in number and words, also when it comes from a GCRP.
+    value: formatResumenFinalGrade(s.gradeValue, s.adjustmentPoints, "numeric"),
+  });
+  return [
+    ...subjects.filter((s) => s.subjectType === INNOVATION_SUBJECT_TYPE).map((s) => option(s, "innovation")),
+    ...subjects.filter((s) => s.subjectType === GROUP_SUBJECT_TYPE).map((s) => option(s, "gcrp")),
+  ];
+}
+
+/** Source suggested when the school has not picked one: an Innovación with grade, else any with grade. */
+export function defaultInnovationSource(options: InnovationSourceOption[]): string | null {
+  const withGrade = options.filter((o) => o.value);
+  return (withGrade.find((o) => o.origin === "innovation") ?? withGrade[0] ?? options[0])?.subjectId ?? null;
+}
+
+function innovationCandidate(
+  enrollmentId: string,
+  subjects: SyncSourceSubject[],
+  year: CertificateYearRecord,
+  gradeYear: string,
+  pickedSubjectId: string | undefined,
+): SyncCandidate | null {
+  const options = innovationSourceOptions(subjects);
+  if (options.length === 0) return null;
+  const picked = options.find((o) => o.subjectId === pickedSubjectId)
+    ?? options.find((o) => o.subjectId === defaultInnovationSource(options))!;
+  const current = year.innovation;
+  const isSame = current.grade === picked.value && current.month === DEFAULT_GRADE_MONTH && current.year === gradeYear;
+  return {
+    key: `${enrollmentId}:${INNOVATION_KEY}`,
+    kind: INNOVATION_KEY,
+    subjectId: picked.subjectId,
+    name: picked.name,
+    value: picked.value,
+    currentName: "",
+    currentValue: current.grade,
+    status: statusOf(picked.value, isInnovationFilled(current), isSame),
+    sourceOptions: options,
+  };
 }
 
 function statusOf(value: string, hasCurrent: boolean, isSame: boolean): SyncCandidateStatus {
@@ -195,7 +273,9 @@ function groupCandidate(
 export function buildSyncCandidates(
   enrollments: SyncSourceEnrollment[],
   draft: GradeCertificateDocument,
+  options: BuildSyncOptions = {},
 ): SyncCandidateGroup[] {
+  const is31060 = options.format === "31060";
   const groups = enrollments.flatMap((enrollment): SyncCandidateGroup[] => {
     const yearLevel = yearLevelFromGradeLevel(enrollment.gradeLevel);
     if (!yearLevel) return [];
@@ -207,7 +287,16 @@ export function buildSyncCandidates(
     const candidates = [
       ...byKind("area").map((s) => areaCandidate(enrollment.enrollmentId, s, year, gradeYear)),
       orientationCandidate(enrollment.enrollmentId, byKind(ORIENTATION_KEY), year),
-      groupCandidate(enrollment.enrollmentId, byKind(GROUP_KEY), year),
+      // 31060 has no Grupo: the GCRP is one of the places the innovation can come from.
+      is31060
+        ? innovationCandidate(
+            enrollment.enrollmentId,
+            enrollment.subjects,
+            year,
+            gradeYear,
+            options.innovationSources?.[enrollment.enrollmentId],
+          )
+        : groupCandidate(enrollment.enrollmentId, byKind(GROUP_KEY), year),
     ].filter((c): c is SyncCandidate => c !== null);
 
     return [{
@@ -259,6 +348,19 @@ function applyGroupToYear(
       if (candidate.value) next.groupLiteral = candidate.value;
       continue;
     }
+    if (candidate.kind === INNOVATION_KEY) {
+      next.innovation = {
+        ...next.innovation,
+        // Without definitiva the grade typed by hand stays.
+        grade: candidate.value || next.innovation.grade,
+        evaluationType: next.innovation.evaluationType || DEFAULT_EVALUATION_TYPE,
+        month: DEFAULT_GRADE_MONTH,
+        year: group.gradeYear,
+        institutionId,
+        sourceSubjectId: candidate.subjectId,
+      };
+      continue;
+    }
 
     const synced = {
       subjectName: candidate.name,
@@ -304,7 +406,8 @@ export function applySync(
   if (touched.length === 0) return draft;
 
   let next = draft;
-  const syncsAreas = touched.some((g) => g.candidates.some((c) => c.kind === "area" && selected.has(c.key)));
+  const syncsAreas = touched.some((g) =>
+    g.candidates.some((c) => (c.kind === "area" || c.kind === INNOVATION_KEY) && selected.has(c.key)));
   if (syncsAreas && !findOwnSchoolInstitution(next.institutions)) {
     next = addInstitution(next, { ...ownSchool, isOwnSchool: true });
   }
