@@ -55,7 +55,7 @@ Estados: ⏳ por medir · 🔍 medido, confirmado · 🛠 en arreglo · ✅ resu
 
 | ID | Hallazgo | Riesgo | Estado |
 |---|---|---|---|
-| H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | 🛠 listo y ensayado, sin aplicar |
+| H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | ✅ aplicado 2026-12-13 |
 | H8 | Faltan índices en tablas eje (`subject_teacher_assignments`, `teachers`, `families`, `enrollments`) | Alto | 🔍 |
 | H3 | Dashboard de pagos sin paginar: totales cortados en 1.000 filas | Alto (error de datos) | 🔍 parcial |
 | H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | 🛠 en código, sin publicar |
@@ -142,7 +142,7 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   5. Medir de nuevo las tres consultas de la tabla: meta < 2 ms y < 50 bloques.
   6. Repetir la matriz de acceso (§8.3): debe salir **idéntica**.
 
-**Arreglo preparado 2026-12-13** (migración `20261213120000_h2_policies_private_helpers.sql`, **sin aplicar**):
+**Arreglo aplicado en producción el 2026-12-13** (migración `20261213120000_h2_policies_private_helpers.sql`):
 - 18 funciones en el esquema `private` (no expuesto por la API), todas sin parámetro de usuario: cada
   una devuelve los ids del propio usuario (`my_staff_school_ids`, `my_teacher_assignment_ids`,
   `my_children_ids`…). Fuente: `scripts/rls/h2-private-helpers.sql`.
@@ -175,8 +175,17 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   | representante · `teachers` | 81 ms | 2,7 ms | 25.560 → 90 |
 
   Meta de §H2 (< 2 ms y < 50 bloques en consultas de una fila): cumplida.
-- Después de aplicar: verificación `scripts/sql/20261213120000-verify.sql`, matriz de acceso
-  antes/después (§8.3) y repetir la prueba de carga de §9.2.1 con los mismos parámetros.
+- **Aplicación (2026-12-13):** 3 s. Verificación (`scripts/sql/20261213120000-verify.sql`): 18
+  funciones en `private`, ninguna ejecutable por `anon`; 0 definer ejecutables por `anon`; las 14
+  funciones con `_user_id` solo para `service_role`; 538 políticas, 0 con la forma lenta; versiones
+  `20261213120000` y `20261209130000` registradas; sin U+FFFD. Las 19 escrituras de prueba y los
+  tiempos, medidos de nuevo sobre las políticas ya aplicadas, coinciden con el ensayo.
+- **Matriz de acceso** (§8.3, `backups/rls-matrix/2026-12-13-{before,after}-h2.json`): los 7 perfiles
+  con sesión, **0 diferencias** en 119 tablas. `anon`: 95 diferencias, todas de error a error (solo
+  cambia el nombre de la función en "permission denied"). La matriz completa de un perfil bajó de
+  41–59 s a 2–5 s.
+- Falta: repetir la prueba de carga de §9.2.1 con los mismos parámetros (necesita OK) y revisar
+  pantallas con sesión en el navegador.
 
 ### H3 — Dashboard de pagos sin paginar
 - `src/pages/school/PaymentDashboard.tsx` (líneas ~57–123) trae **sin `range()`**:
@@ -320,6 +329,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-03 | §9 | Prueba de carga en producción (solo lectura, colegio Demo, fuera de horario). Techo ≈4,5 pantallas/s (≈19 peticiones/s), ≈60–70 usuarios activos a la vez; 0 errores; la base volvió a la normalidad sola. | — | ≈19 req/s | `scripts/load/load-test.mjs` |
 | 2026-12-09 | S3, S4 | **Aplicada en producción** `20261209130000`. Morosos solo para admin, personal y `service_role` (antes: representante de MLK 90 estudiantes / 70 familias, docente 45 / 26; ahora 0; personal igual 45 / 26). Recordatorios automáticos reparados. Ninguna función definer ejecutable por `anon`. Matriz: los 7 perfiles con sesión sin cambios (salvo un alta real de estudiante durante la prueba, cuyo trigger funcionó); `anon` pasa de 0 filas a error en 5 tablas, 91 → 96 con error. | 27 definer ejecutables por anon | 0 | `20261209130000_s3_s4_definer_guards_and_grants.sql` |
 | 2026-12-13 | H2, S4 | Migración `20261213120000` preparada y ensayada, **sin aplicar**: 18 helpers en `private`, 359 políticas reescritas, `authenticated` sin EXECUTE en las 14 funciones con `_user_id`. Equivalencia: 125 usuarios, 60.375 comprobaciones, 0 diferencias; 19 escrituras de prueba iguales. | docente asignaciones 427 ms / 64.313 bloques; `schools` 51 ms / 20.000 | 9,5 ms / 312; 0,4 ms / 19 | `20261213120000_h2_policies_private_helpers.sql` |
+| 2026-12-13 | H2, S4 | **Aplicada en producción** `20261213120000` (3 s). Verificación completa; matriz de acceso: 7 perfiles con sesión sin diferencias, `anon` solo cambia el texto del error (95 tablas, error → error). Tiempos en vivo iguales al ensayo. | matriz por perfil 41–59 s | 2–5 s | `20261213120000_h2_policies_private_helpers.sql` |
 | 2026-12-13 | H4 | `staleTime` 30 s con caché marcada como vieja tras cualquier escritura; caché vaciada al cambiar de usuario. En código, sin publicar. | 0 s | 30 s | `src/lib/queryClient.ts` |
 | 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
 
