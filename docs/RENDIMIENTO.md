@@ -330,6 +330,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-09 | S3, S4 | **Aplicada en producción** `20261209130000`. Morosos solo para admin, personal y `service_role` (antes: representante de MLK 90 estudiantes / 70 familias, docente 45 / 26; ahora 0; personal igual 45 / 26). Recordatorios automáticos reparados. Ninguna función definer ejecutable por `anon`. Matriz: los 7 perfiles con sesión sin cambios (salvo un alta real de estudiante durante la prueba, cuyo trigger funcionó); `anon` pasa de 0 filas a error en 5 tablas, 91 → 96 con error. | 27 definer ejecutables por anon | 0 | `20261209130000_s3_s4_definer_guards_and_grants.sql` |
 | 2026-12-13 | H2, S4 | Migración `20261213120000` preparada y ensayada, **sin aplicar**: 18 helpers en `private`, 359 políticas reescritas, `authenticated` sin EXECUTE en las 14 funciones con `_user_id`. Equivalencia: 125 usuarios, 60.375 comprobaciones, 0 diferencias; 19 escrituras de prueba iguales. | docente asignaciones 427 ms / 64.313 bloques; `schools` 51 ms / 20.000 | 9,5 ms / 312; 0,4 ms / 19 | `20261213120000_h2_policies_private_helpers.sql` |
 | 2026-12-13 | H2, S4 | **Aplicada en producción** `20261213120000` (3 s). Verificación completa; matriz de acceso: 7 perfiles con sesión sin diferencias, `anon` solo cambia el texto del error (95 tablas, error → error). Tiempos en vivo iguales al ensayo. | matriz por perfil 41–59 s | 2–5 s | `20261213120000_h2_policies_private_helpers.sql` |
+| 2026-12-13 | §9 | Prueba de carga repetida tras H2 (mismos parámetros, colegio Demo, solo lectura). 40 usuarios virtuales: 34 pantallas/s, p95 1,7 s, CPU 50 %, 4–13 ms por consulta. El techo no se alcanzó; los pocos errores son de conexión del cliente. | ≈4,5 pantallas/s, p95 12,5 s | ≥34 pantallas/s, p95 1,7 s | `scripts/load/load-test.mjs` |
 | 2026-12-13 | H4 | `staleTime` 30 s con caché marcada como vieja tras cualquier escritura; caché vaciada al cambiar de usuario. En código, sin publicar. | 0 s | 30 s | `src/lib/queryClient.ts` |
 | 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
 
@@ -515,7 +516,8 @@ Supuestos: un usuario activo abre una pantalla cada ~15 s y cada pantalla hace ~
   hace falta lo de §9.4: cómputo grande, réplicas de lectura, caché y colas.
 
 **Medido el 2026-12-03 (§9.2.1):** el techo real es más bajo que esta estimación, ≈60–70 usuarios
-activos a la vez.
+activos a la vez. **Tras H2 (2026-12-13, §9.2.2):** al menos ≈500 a la vez, y la base todavía no
+llega a su límite.
 
 ### 9.2.1 Prueba de carga en producción (2026-12-03)
 Hecha con autorización del dueño, fuera de horario (nadie trabajando), con
@@ -561,6 +563,35 @@ Hecha con autorización del dueño, fuera de horario (nadie trabajando), con
   - Subir de cómputo multiplica casi en proporción a los vCPU.
   - Repetir esta prueba tras cada arreglo, con los mismos parámetros, para comparar.
 - **Resultados en bruto:** `backups/load/2026-12-03-before-fixes.json` (fuera de git).
+
+### 9.2.2 Prueba de carga tras H2 y S4 (2026-12-13)
+Mismo script, mismos parámetros y mismos usuarios que en §9.2.1, domingo por la tarde (nadie
+trabajando). H4 no influye: el script no usa la caché del navegador.
+
+| Usuarios virtuales | Pantallas/s | Peticiones/s | p50 | p95 | Errores | CPU de la base | Base, ms por consulta |
+|---|---|---|---|---|---|---|---|
+| reposo | — | — | — | — | — | 3 % | — |
+| 2 | 3,6 | 15,0 | 0,33 s | 0,68 s | 0 % | 12 % | 4,0 |
+| 5 | 8,5 | 35,6 | 0,32 s | 0,70 s | 0 % | 16 % | 4,3 |
+| 10 | 14,5 | 60,9 | 0,32 s | 0,81 s | 0,4 % | 24 % | 5,1 |
+| 20 | 21,7 | 91,0 | 0,36 s | 1,1 s | 1,7 % | 54 % | 9,3 |
+| 40 | 34,2 | 143,6 | 0,45 s | 1,7 s | 3,4 % | 50 % | 12,8 |
+
+**Lectura:**
+- **≈7,5 veces más pantallas por segundo** con 40 usuarios virtuales (34 frente a 4,4), con p95 de
+  1,7 s en lugar de 12,5 s, y la base a la mitad de CPU. **El techo no se alcanzó.**
+- Cada consulta cuesta 4–13 ms de base en lugar de 80–260 ms.
+- **Los errores no vienen del servidor:** ninguna respuesta tuvo código de error HTTP. Todos son
+  fallos de conexión de esta máquina (`fetch` sin respuesta, cortado a los ~10 s; de ahí el p99 de
+  10,5 s), que abre ≈160 conexiones a la vez a ≈300 ms de distancia. No se pudo cruzar con los
+  registros del servidor (la API de logs cambió de formato). Para medir el techo real hace falta
+  generar carga desde varias máquinas o desde la misma región que Supabase.
+- El p50 de ≈0,33 s es casi todo red: la base tarda unos pocos milisegundos.
+- **En usuarios reales** (una pantalla cada ~15 s): 34 pantallas/s son **≈500 usuarios activos a la
+  vez** sin acercarse al límite (antes ≈60–70). Con 5–10 % conectado en pico, **≈5.000–10.000
+  cuentas** en el mismo cómputo Micro.
+- Al terminar, la base volvió sola a su estado normal: sin consultas activas, conexiones en reposo.
+- **Resultados en bruto:** `backups/load/2026-12-13-after-h2.json` (fuera de git).
 
 ### 9.3 ¿Backend propio en Node o Supabase? (opinión, 2026-12-03)
 - **Ninguno de los dos aguanta más por sí solo.** Un backend en Node reemplazaría solo a PostgREST.
