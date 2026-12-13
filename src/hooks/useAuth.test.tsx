@@ -148,3 +148,25 @@ describe("AuthProvider cached context", () => {
     expect(h.roleCalls).toBe(1);
   });
 });
+
+describe("AuthProvider query cache", () => {
+  it("keeps the cache for the same user and empties it for another user and on sign-out", async () => {
+    const { queryClient } = await import("@/lib/queryClient");
+    queryClient.clear();
+    h.roleAnswers = ["school", "teacher"];
+    render(<AuthProvider><Probe /></AuthProvider>);
+    await screen.findByText("role:school");
+
+    queryClient.setQueryData(["families", "sc1"], ["u1's families"]);
+    await act(async () => h.listener!("SIGNED_IN", session("u1")));
+    expect(queryClient.getQueryData(["families", "sc1"])).toEqual(["u1's families"]);
+
+    await act(async () => h.listener!("SIGNED_IN", session("u2")));
+    expect(queryClient.getQueryData(["families", "sc1"])).toBeUndefined();
+    await screen.findByText("role:teacher");
+
+    queryClient.setQueryData(["families", "sc1"], ["u2's families"]);
+    await act(async () => h.listener!("SIGNED_OUT", null));
+    expect(queryClient.getQueryData(["families", "sc1"])).toBeUndefined();
+  });
+});

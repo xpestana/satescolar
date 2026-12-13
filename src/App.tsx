@@ -1,7 +1,8 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { installStaleOnWrite, queryClient } from "@/lib/queryClient";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { SidebarProvider } from "@/hooks/useSidebarState";
@@ -89,9 +90,7 @@ import EmailTemplatesList from "./pages/school/EmailTemplatesList";
 import EmailTemplateEditor from "./pages/school/EmailTemplateEditor";
 import { InstallAppPrompt } from "@/components/InstallAppPrompt";
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
-});
+installStaleOnWrite(queryClient, import.meta.env.VITE_SUPABASE_URL as string);
 
 const App = () => (
   <QueryClientProvider client={queryClient}>

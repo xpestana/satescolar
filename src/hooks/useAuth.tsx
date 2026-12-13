@@ -2,6 +2,7 @@ import { useState, useEffect, createContext, useContext, ReactNode, useRef, useC
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useServerSessionCheck } from '@/hooks/useServerSessionCheck';
+import { queryClient } from '@/lib/queryClient';
 import {
   type AppRole,
   type UserContext,
@@ -78,6 +79,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const inflightRef = useRef<{ userId: string; promise: Promise<ContextLookup> } | null>(null);
   // User of the latest session seen; a shared lookup keeps retrying while it is still this user.
   const latestUserIdRef = useRef<string | null>(null);
+  // Whose data the React Query cache holds. Cached screens are reused for a while (H4), so another
+  // user signing in on this tab must not see the previous user's lists, not even for a moment.
+  const cacheOwnerRef = useRef<string | null>(null);
 
   const lookup = useCallback((userId: string) => {
     const inflight = inflightRef.current;
@@ -98,6 +102,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearAll = useCallback(() => {
     roleRequestRef.current += 1;
+    cacheOwnerRef.current = null;
+    queryClient.clear();
     latestUserIdRef.current = null;
     confirmedRef.current = null;
     inflightRef.current = null;
@@ -118,6 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       latestUserIdRef.current = nextSession?.user?.id ?? null;
 
       if (!nextSession?.user) {
+        if (cacheOwnerRef.current) queryClient.clear();
+        cacheOwnerRef.current = null;
         confirmedRef.current = null;
         setContext(null);
         setLoading(false);
@@ -125,6 +133,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const userId = nextSession.user.id;
+      if (cacheOwnerRef.current && cacheOwnerRef.current !== userId) queryClient.clear();
+      cacheOwnerRef.current = userId;
       const confirmed = confirmedRef.current;
       if (confirmed && confirmed.userId === userId && confirmed.context.role) {
         // Same user, context already known: nothing to look up.
