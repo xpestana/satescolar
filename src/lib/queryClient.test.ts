@@ -33,11 +33,10 @@ describe("isDataWrite", () => {
 });
 
 describe("queryClient defaults", () => {
-  it("reuses data for 30 s and geographic catalogs for a day", () => {
-    expect(queryClient.getDefaultOptions().queries?.staleTime).toBe(DEFAULT_STALE_TIME);
-    expect(queryClient.getQueryDefaults(["states"]).staleTime).toBe(24 * 60 * 60_000);
-    expect(queryClient.getQueryDefaults(["parishes", "x"]).staleTime).toBe(24 * 60 * 60_000);
-    expect(queryClient.getQueryDefaults(["students"]).staleTime).toBeUndefined();
+  it("asks the server again on every mount while shared keys return different data", () => {
+    expect(DEFAULT_STALE_TIME).toBe(0);
+    expect(queryClient.getDefaultOptions().queries?.staleTime).toBe(0);
+    expect(queryClient.getQueryDefaults(["states"]).staleTime).toBeUndefined();
   });
 });
 

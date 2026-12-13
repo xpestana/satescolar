@@ -58,7 +58,7 @@ Estados: ⏳ por medir · 🔍 medido, confirmado · 🛠 en arreglo · ✅ resu
 | H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | ✅ aplicado 2026-12-13 |
 | H8 | Faltan índices en tablas eje (`subject_teacher_assignments`, `teachers`, `families`, `enrollments`) | Alto | 🔍 |
 | H3 | Dashboard de pagos sin paginar: totales cortados en 1.000 filas | Alto (error de datos) | 🔍 parcial |
-| H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | 🛠 en código, sin publicar |
+| H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | ⏸ 30 s revertido; faltan las claves compartidas |
 | H5 | Consultas dentro de bucles (N+1) | Medio | ⏳ |
 | H6 | Pantallas grandes con muchas consultas por carga | Medio | ⏳ |
 | H1 | La consulta de morosidad escribe en **todos** los colegios | Bajo hoy (poco uso) | 🔍 |
@@ -241,6 +241,21 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
     pestaña (`useAuth`), así nadie ve, ni un instante, las listas del usuario anterior.
   - Pruebas: `src/lib/queryClient.test.ts` y `useAuth.test.tsx`.
   - Falta: probar pantallas con sesión en el navegador y medir peticiones por recorrido.
+- **Revertido a 0 s el mismo día** (tras la revisión en el navegador). Varias pantallas usan la misma
+  clave de React Query con columnas o filtros distintos; con 30 s la segunda pantalla se queda con
+  los datos de la primera. Visto: Inscripciones mostraba "Año activo (undefined)" después del
+  Dashboard (`["active-school-year", id]` con `id` en uno y `*` en el otro). Casos con riesgo real:
+  - `["family", id]`: 6 columnas en Agregar estudiante / representante, `*` en Editar familia (el
+    formulario podría abrirse con campos vacíos y guardarlos así);
+  - `form-fields`, `enrollment-display-config`, `school-payment-methods`: los formularios filtran
+    visibles o activos y las pantallas de configuración muestran todos;
+  - `grades-config`: el docente pide una sola columna, Notas finales y Ajustes de Notas todas.
+  En total 19 claves. Con 0 s quedan como
+  antes de H4: una fracción de segundo con datos ajenos hasta que llega la respuesta.
+  Se mantienen la marca de "viejo" tras escribir y el vaciado de la caché al cambiar de usuario.
+  **Para volver a subirlo:** dar a cada consulta una clave propia cuando las columnas o filtros
+  difieren (p. ej. agregar un último elemento `"form"` / `"full"`; la invalidación por prefijo sigue
+  funcionando) y un test que falle si dos `useQuery` comparten clave con consultas distintas.
 
 ### H5 — Consultas dentro de bucles (N+1)
 Archivos con `await supabase…` dentro de `for (… of …)`:
@@ -331,7 +346,8 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-13 | H2, S4 | Migración `20261213120000` preparada y ensayada, **sin aplicar**: 18 helpers en `private`, 359 políticas reescritas, `authenticated` sin EXECUTE en las 14 funciones con `_user_id`. Equivalencia: 125 usuarios, 60.375 comprobaciones, 0 diferencias; 19 escrituras de prueba iguales. | docente asignaciones 427 ms / 64.313 bloques; `schools` 51 ms / 20.000 | 9,5 ms / 312; 0,4 ms / 19 | `20261213120000_h2_policies_private_helpers.sql` |
 | 2026-12-13 | H2, S4 | **Aplicada en producción** `20261213120000` (3 s). Verificación completa; matriz de acceso: 7 perfiles con sesión sin diferencias, `anon` solo cambia el texto del error (95 tablas, error → error). Tiempos en vivo iguales al ensayo. | matriz por perfil 41–59 s | 2–5 s | `20261213120000_h2_policies_private_helpers.sql` |
 | 2026-12-13 | §9 | Prueba de carga repetida tras H2 (mismos parámetros, colegio Demo, solo lectura). 40 usuarios virtuales: 34 pantallas/s, p95 1,7 s, CPU 50 %, 4–13 ms por consulta. El techo no se alcanzó; los pocos errores son de conexión del cliente. | ≈4,5 pantallas/s, p95 12,5 s | ≥34 pantallas/s, p95 1,7 s | `scripts/load/load-test.mjs` |
-| 2026-12-13 | H4 | `staleTime` 30 s con caché marcada como vieja tras cualquier escritura; caché vaciada al cambiar de usuario. En código, sin publicar. | 0 s | 30 s | `src/lib/queryClient.ts` |
+| 2026-12-13 | H4 | `staleTime` 30 s con caché marcada como vieja tras cualquier escritura; caché vaciada al cambiar de usuario. | 0 s | 30 s | `src/lib/queryClient.ts` |
+| 2026-12-13 | H4 | Revisión en el navegador (personal del colegio Demo, 41 pantallas sin errores). **30 s revertido a 0**: 19 claves de React Query compartidas con columnas o filtros distintos. Arreglado de paso el bucle de renders de «Copiar de otro año» en Configuración de Pagos. | 30 s | 0 s | `src/lib/queryClient.ts` |
 | 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
 
 ## 7. Línea base de producción (2026-12-02)
