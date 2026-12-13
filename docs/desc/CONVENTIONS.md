@@ -105,6 +105,17 @@ supera ~300–400 líneas o mezcla temas, divídelo.
   - `SET search_path = ''` y nombres calificados (`public.tabla`).
   - Los helpers que solo usan las políticas RLS van en el esquema `private`, que no se expone.
   Control de lo que hoy puede ejecutar `anon`: [RENDIMIENTO §8.4](../RENDIMIENTO.md).
+- **Políticas RLS rápidas** (H2, [RENDIMIENTO](../RENDIMIENTO.md)): una política se evalúa por
+  cada fila, y una subconsulta dentro de ella corre con el RLS de su propia tabla.
+  - Para "¿es del usuario?" usa los conjuntos de `private` (`scripts/rls/h2-private-helpers.sql`):
+    `school_id IN (SELECT private.my_staff_school_ids())`, `assignment_id IN (SELECT
+    private.my_teacher_assignment_ids())`, `student_id IN (SELECT private.my_children_ids())`…
+    Se calculan una vez por consulta.
+  - No escribas `EXISTS (SELECT … FROM teachers / families / students …)` ni llames por fila a
+    `is_school_staff(x)`, `is_school_teacher(x)`, etc. en políticas nuevas.
+  - `auth.uid()` e `is_admin()` siempre envueltos: `(SELECT auth.uid())`, `(SELECT is_admin())`.
+  - Si necesitas un conjunto nuevo, agrégalo en `private` con las mismas reglas (sin `_user_id`,
+    `search_path ''`, `REVOKE … FROM PUBLIC, anon`, `GRANT EXECUTE … TO authenticated`).
 - **Commits:** Conventional Commits (`feat(...)`, `fix(...)`) como ya usa el repo.
 
 ---

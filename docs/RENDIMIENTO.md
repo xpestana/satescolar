@@ -55,10 +55,10 @@ Estados: ⏳ por medir · 🔍 medido, confirmado · 🛠 en arreglo · ✅ resu
 
 | ID | Hallazgo | Riesgo | Estado |
 |---|---|---|---|
-| H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | 🔍 |
+| H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | 🛠 listo y ensayado, sin aplicar |
 | H8 | Faltan índices en tablas eje (`subject_teacher_assignments`, `teachers`, `families`, `enrollments`) | Alto | 🔍 |
 | H3 | Dashboard de pagos sin paginar: totales cortados en 1.000 filas | Alto (error de datos) | 🔍 parcial |
-| H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | ⏳ |
+| H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | 🛠 en código, sin publicar |
 | H5 | Consultas dentro de bucles (N+1) | Medio | ⏳ |
 | H6 | Pantallas grandes con muchas consultas por carga | Medio | ⏳ |
 | H1 | La consulta de morosidad escribe en **todos** los colegios | Bajo hoy (poco uso) | 🔍 |
@@ -142,6 +142,42 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   5. Medir de nuevo las tres consultas de la tabla: meta < 2 ms y < 50 bloques.
   6. Repetir la matriz de acceso (§8.3): debe salir **idéntica**.
 
+**Arreglo preparado 2026-12-13** (migración `20261213120000_h2_policies_private_helpers.sql`, **sin aplicar**):
+- 18 funciones en el esquema `private` (no expuesto por la API), todas sin parámetro de usuario: cada
+  una devuelve los ids del propio usuario (`my_staff_school_ids`, `my_teacher_assignment_ids`,
+  `my_children_ids`…). Fuente: `scripts/rls/h2-private-helpers.sql`.
+- **359 de 538 políticas** reescritas por `scripts/rls/h2-policy-rewrite.mjs` a partir de las
+  políticas vivas: `EXISTS (… teachers / families / students …)` y las llamadas por fila
+  (`is_school_staff(x)`, `teacher_owns_assignment(auth.uid(), x)`…) pasan a
+  `x IN (SELECT private.<conjunto>())`; `auth.uid()` e `is_admin()` envueltos en `(SELECT …)`.
+  Las `RESTRICTIVE` `module_gate_*` no se tocan. Va junto con el rediseño de S4.
+- **Equivalencia comprobada** (`scripts/sql/20261213120000-equivalence.sql`): cada expresión vieja
+  y nueva, fila por fila, como 125 usuarios reales (todo el personal y los admin, 25 docentes,
+  representantes con GCRP, aula virtual o varios colegios y 20 más, anónimo): **60.375
+  comprobaciones, 0 diferencias**.
+- **Ensayo** (`scripts/sql/20261213120000-dry-run.*`, revertido): 19 escrituras de prueba permitidas
+  y prohibidas (docente en notas propias y ajenas, representante, personal, dueños, nómina, aula
+  virtual) dan el mismo resultado antes y después. Tiempos (mejor de dos, `EXPLAIN ANALYZE` como
+  cada usuario, colegio Demo):
+
+  | Consulta | Antes | Después | Bloques antes → después |
+  |---|---|---|---|
+  | personal · `schools` (1 fila) | 51 ms | 0,4 ms | 20.000 → 19 |
+  | personal · `school_years` | 52 ms | 0,4 ms | 20.004 → 19 |
+  | personal · `final_grades` momento 0 | 208 ms | 1,7 ms | 46.853 → 1.457 |
+  | personal · `families` | 90 ms | 0,7 ms | 10.075 → 30 |
+  | personal · saldos del año | 17 ms | 1,1 ms | 4.298 → 140 |
+  | docente · asignaciones + materias | 427 ms | 9,5 ms | 64.313 → 312 |
+  | docente · notas de una asignación | 246 ms | 1,0 ms | 42.911 → 126 |
+  | docente · `schools` | 50 ms | 0,3 ms | 19.708 → 15 |
+  | representante · `students` | 405 ms | 2,7 ms | 38.797 → 151 |
+  | representante · `schools` | 194 ms | 2,1 ms | 33.730 → 58 |
+  | representante · `teachers` | 81 ms | 2,7 ms | 25.560 → 90 |
+
+  Meta de §H2 (< 2 ms y < 50 bloques en consultas de una fila): cumplida.
+- Después de aplicar: verificación `scripts/sql/20261213120000-verify.sql`, matriz de acceso
+  antes/después (§8.3) y repetir la prueba de carga de §9.2.1 con los mismos parámetros.
+
 ### H3 — Dashboard de pagos sin paginar
 - `src/pages/school/PaymentDashboard.tsx` (líneas ~57–123) trae **sin `range()`**:
   - todos los `payments` completados del año con `payment_method_entries` y `payment_items` embebidos;
@@ -165,7 +201,7 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   | Resto | — | — | 0 | 0 |
 
   - El dashboard del **colegio demo ya pasa de 1.000 saldos** en su año activo: si el límite de filas
-    del proyecto es el predeterminado (1.000, en Settings → API → *Max rows*; **por confirmar**), sus
+    del proyecto es el predeterminado (1.000, en Settings → API → *Max rows*; **confirmado el 2026-12-13: `max_rows` = 1000**), sus
     KPIs *Deuda total*, *Total recaudado* y *Morosos* salen incompletos sin aviso.
   - MLK 2025-2026 (1.367) también pasa del límite en las pantallas donde se elige ese año.
   - MLK 2026-2027 tiene 95 inscritos y todavía 0 saldos: con ~14 cuotas por alumno pasará de 1.000
@@ -182,6 +218,20 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   Network o `read_network_requests`).
 - **Idea de arreglo:** `staleTime` por defecto razonable (p. ej. 30–60 s) y largo para catálogos
   (geo, `form_fields`, años, secciones); migrar los `useEffect` más usados a hooks con React Query.
+- **Hecho 2026-12-13 (en código, sin publicar):** `src/lib/queryClient.ts`.
+  - `staleTime` por defecto **30 s**; catálogos geográficos (`states`, `municipalities`,
+    `parishes`, `cities`) 24 h.
+  - Riesgo encontrado al revisar: varias pantallas guardan sin invalidar la consulta que muestran
+    (p. ej. `TeacherGrades` guarda notas y no invalida `student-grades`). Con 30 s, volver a esa
+    pantalla mostraría lo de antes de guardar. Por eso `installStaleOnWrite` envuelve `fetch`:
+    toda escritura correcta a Supabase (tablas, RPC que no son de lectura, Edge Functions, subida
+    de archivos) marca **toda** la caché como vieja sin recargar lo que está en pantalla. La
+    siguiente pantalla vuelve a pedir, igual que antes. Solo se reutiliza lo que se consultó sin
+    guardar nada en medio.
+  - Seguridad (§8.2): la caché se vacía al cerrar sesión y cuando entra otro usuario en la misma
+    pestaña (`useAuth`), así nadie ve, ni un instante, las listas del usuario anterior.
+  - Pruebas: `src/lib/queryClient.test.ts` y `useAuth.test.tsx`.
+  - Falta: probar pantallas con sesión en el navegador y medir peticiones por recorrido.
 
 ### H5 — Consultas dentro de bucles (N+1)
 Archivos con `await supabase…` dentro de `for (… of …)`:
@@ -268,7 +318,10 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-02 | S1, S2 | Migración preparada, **sin aplicar**: quita EXECUTE público en 7 funciones internas de saldos. Ensayo y verificación en `scripts/sql/`. Regla de `SECURITY DEFINER` añadida a CONVENTIONS. | 33 definer ejecutables por anon | 27 (esperado) | `20261202160000_revoke_internal_balance_functions.sql` |
 | 2026-12-02 | S1, S2 | **Aplicada en producción.** Ensayo: Morosos (45), saldos del representante (3/3) responden; llamadas directas denegadas a `authenticated` y `anon`. Verificación: las 7 funciones sin EXECUTE para anon/authenticated, `service_role` sí; versión en `schema_migrations`; sin U+FFFD. Matriz de acceso antes/después: sin diferencias (8 perfiles × 118 tablas). | 33 | 27 | `20261202160000_revoke_internal_balance_functions.sql` |
 | 2026-12-03 | §9 | Prueba de carga en producción (solo lectura, colegio Demo, fuera de horario). Techo ≈4,5 pantallas/s (≈19 peticiones/s), ≈60–70 usuarios activos a la vez; 0 errores; la base volvió a la normalidad sola. | — | ≈19 req/s | `scripts/load/load-test.mjs` |
-| 2026-12-09 | S3, S4 | **Aplicada en producción** `20261209120000`. Morosos solo para admin, personal y `service_role` (antes: representante de MLK 90 estudiantes / 70 familias, docente 45 / 26; ahora 0; personal igual 45 / 26). Recordatorios automáticos reparados. Ninguna función definer ejecutable por `anon`. Matriz: los 7 perfiles con sesión sin cambios (salvo un alta real de estudiante durante la prueba, cuyo trigger funcionó); `anon` pasa de 0 filas a error en 5 tablas, 91 → 96 con error. | 27 definer ejecutables por anon | 0 | `20261209120000_s3_s4_definer_guards_and_grants.sql` |
+| 2026-12-09 | S3, S4 | **Aplicada en producción** `20261209130000`. Morosos solo para admin, personal y `service_role` (antes: representante de MLK 90 estudiantes / 70 familias, docente 45 / 26; ahora 0; personal igual 45 / 26). Recordatorios automáticos reparados. Ninguna función definer ejecutable por `anon`. Matriz: los 7 perfiles con sesión sin cambios (salvo un alta real de estudiante durante la prueba, cuyo trigger funcionó); `anon` pasa de 0 filas a error en 5 tablas, 91 → 96 con error. | 27 definer ejecutables por anon | 0 | `20261209130000_s3_s4_definer_guards_and_grants.sql` |
+| 2026-12-13 | H2, S4 | Migración `20261213120000` preparada y ensayada, **sin aplicar**: 18 helpers en `private`, 359 políticas reescritas, `authenticated` sin EXECUTE en las 14 funciones con `_user_id`. Equivalencia: 125 usuarios, 60.375 comprobaciones, 0 diferencias; 19 escrituras de prueba iguales. | docente asignaciones 427 ms / 64.313 bloques; `schools` 51 ms / 20.000 | 9,5 ms / 312; 0,4 ms / 19 | `20261213120000_h2_policies_private_helpers.sql` |
+| 2026-12-13 | H4 | `staleTime` 30 s con caché marcada como vieja tras cualquier escritura; caché vaciada al cambiar de usuario. En código, sin publicar. | 0 s | 30 s | `src/lib/queryClient.ts` |
+| 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
 
 ## 7. Línea base de producción (2026-12-02)
 

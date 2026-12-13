@@ -2,6 +2,7 @@
 // READ ONLY transaction (any write fails). Used for performance baselines; see docs/RENDIMIENTO.md.
 //
 // Usage: node scripts/prod-readonly-query.mjs <file.sql>
+// Set RAW_JSON=1 to print the raw JSON response instead of a table.
 // Needs VITE_SUPABASE_PROJECT_ID and SUPABASE_ACCESS_TOKEN in .env.
 //
 // To measure a query under RLS as a real user, start the SQL file with:
@@ -45,6 +46,10 @@ const body = await response.text();
 if (!response.ok) {
   console.error(response.status, body);
   process.exit(1);
+}
+if (process.env.RAW_JSON) {
+  console.log(body);
+  process.exit(0);
 }
 const rows = JSON.parse(body);
 if (Array.isArray(rows) && rows.length > 0 && typeof rows[0] === "object") console.table(rows);

@@ -1,4 +1,4 @@
--- Dry run of 20261209120000_s3_s4_definer_guards_and_grants.sql against production.
+-- Dry run of 20261209130000_s3_s4_definer_guards_and_grants.sql against production.
 -- Records "before" results, applies the migration, records "after" and ALWAYS ends with an
 -- exception, so the migration and the balance rebuild that the delinquency RPCs run are rolled
 -- back. Read the results from the error message.

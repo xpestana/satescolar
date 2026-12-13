@@ -1,5 +1,5 @@
--- Read-only check after applying 20261209120000_s3_s4_definer_guards_and_grants.sql.
--- Run: node scripts/prod-readonly-query.mjs scripts/sql/20261209120000-verify.sql
+-- Read-only check after applying 20261209130000_s3_s4_definer_guards_and_grants.sql.
+-- Run: node scripts/prod-readonly-query.mjs scripts/sql/20261209130000-verify.sql
 -- Expected: anon_executable_definer = 0; guard_fixed = 2; the 28 functions listed with
 -- anon = false and authenticated = true and service_role = true.
 select
@@ -24,6 +24,6 @@ select
       and not has_function_privilege('anon', p.oid, 'execute')
       and has_function_privilege('authenticated', p.oid, 'execute')
       and has_function_privilege('service_role', p.oid, 'execute')) as functions_ok,
-  (select count(*) from supabase_migrations.schema_migrations where version = '20261209120000') as migration_recorded,
+  (select count(*) from supabase_migrations.schema_migrations where version = '20261209130000') as migration_recorded,
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosrc like '%' || chr(65533) || '%') as fffd_in_functions;
