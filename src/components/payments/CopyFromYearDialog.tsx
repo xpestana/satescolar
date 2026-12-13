@@ -38,6 +38,9 @@ interface Props {
 }
 
 const normalizeName = (s: string) => s.trim().toLowerCase();
+// Same array on every render while there is no data (dialog closed): a fresh `[]` default would
+// re-run the "select all" effect on every render and loop forever.
+const NO_ITEMS: CopyableItem[] = [];
 
 /**
  * Diálogo "Copiar de otro año" de Configuración de Pagos (planes y conceptos): se elige el año de
@@ -59,7 +62,7 @@ export function CopyFromYearDialog({
 
   const existing = useMemo(() => new Set(existingNames.map(normalizeName)), [existingNames]);
 
-  const { data: items = [], isLoading } = useQuery({
+  const { data: items = NO_ITEMS, isLoading } = useQuery({
     queryKey: [...queryKeyBase, fromYearId],
     queryFn: () => fetchItems(fromYearId),
     enabled: open && !!fromYearId,
