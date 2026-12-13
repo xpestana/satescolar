@@ -119,7 +119,7 @@ export function PaymentReportModal({
   );
 
   const { data: rates = [] } = useQuery({
-    queryKey: ["exchange-rates", schoolId],
+    queryKey: ["exchange-rates", schoolId, "rates"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("exchange_rates")

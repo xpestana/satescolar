@@ -9,18 +9,25 @@ import { QueryClient } from "@tanstack/react-query";
  * stale (installStaleOnWrite), so the next screen refetches, exactly as before. Changes made by
  * other people show up within this time.
  *
- * Back to 0 (2026-12-13): several screens share a query key while selecting different columns or
- * filters (e.g. ["family", id] with "*" in EditFamily and 6 columns in AddStudent). With a
- * staleTime the second screen keeps the first one's data, so a form could open half empty. Raise it
- * again only once every shared key returns the same data (docs/RENDIMIENTO.md, H4).
+ * Two queries that load different data (columns, filters, transformation) must never share a key,
+ * or the second screen shows the first one's data for this long: src/lib/queryKeys.test.ts fails
+ * when they do. Add a last literal element instead (["family", id, "address"]).
  */
-export const DEFAULT_STALE_TIME = 0;
+export const DEFAULT_STALE_TIME = 30_000;
+
+/** Geographic catalogs (states, municipalities, parishes, cities) never change from the app. */
+const STATIC_CATALOG_KEYS = ["states", "municipalities", "parishes", "cities"];
+const STATIC_STALE_TIME = 24 * 60 * 60_000;
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false, staleTime: DEFAULT_STALE_TIME },
   },
 });
+
+for (const key of STATIC_CATALOG_KEYS) {
+  queryClient.setQueryDefaults([key], { staleTime: STATIC_STALE_TIME });
+}
 
 /**
  * RPCs that only read. Every other RPC (move_*, copy_*, register_*, void_*, set_*…) counts as a

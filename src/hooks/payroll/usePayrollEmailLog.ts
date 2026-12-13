@@ -37,7 +37,7 @@ function applyFilters(query: any, schoolId: string, filters: EmailLogFilters, op
 /** One page of the log, newest first, with the total count. */
 export function usePayrollEmailLog(schoolId: string | null | undefined, filters: EmailLogFilters, page: number) {
   return useQuery({
-    queryKey: ["payroll-email-log", schoolId, filters, page],
+    queryKey: ["payroll-email-log", schoolId, "page", filters, page],
     enabled: !!schoolId,
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<{ rows: PayrollEmailLogRow[]; total: number }> => {

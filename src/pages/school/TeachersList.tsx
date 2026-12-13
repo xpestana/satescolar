@@ -222,21 +222,21 @@ export default function TeachersList() {
 
   // Fetch planilla general config for PDF header/footer
   const { data: planillaConfig } = useQuery({
-    queryKey: ["planilla-general-config", schoolId],
+    queryKey: ["planilla-general-config", schoolId, "branding"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("planilla_general_config" as any)
         .select("header_config, footer_config")
         .eq("school_id", schoolId!)
-        .single();
-      if (error && error.code !== "PGRST116") throw error;
+        .maybeSingle();
+      if (error) throw error;
       return data as unknown as { header_config: PdfHeaderConfig; footer_config: PdfFooterConfig } | null;
     },
     enabled: !!schoolId,
   });
 
   const { data: activeSchoolYear } = useQuery({
-    queryKey: ["active-school-year", schoolId],
+    queryKey: ["active-school-year", schoolId, "label"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("school_years")

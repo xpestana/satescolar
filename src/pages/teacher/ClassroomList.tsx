@@ -40,7 +40,7 @@ interface YearSummary {
 function ClassroomCard({ assignment }: { assignment: ClassroomAssignment }) {
   const navigate = useNavigate();
   const { data: config } = useQuery({
-    queryKey: ["classroom-config", assignment.id],
+    queryKey: ["classroom-config", assignment.id, "card"],
     queryFn: async () => {
       const { data } = await supabase
         .from("classroom_config")

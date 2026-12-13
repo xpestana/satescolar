@@ -55,7 +55,7 @@ export default function GradesConsultation() {
   const { preview: boletaPreview, openPreview: openBoletaPreview, closePreview: closeBoletaPreview } = usePdfPreview();
   // School years
   const { data: schoolYears = [] } = useQuery({
-    queryKey: ["school-years", schoolId],
+    queryKey: ["school-years", schoolId, "options"],
     queryFn: async () => {
       const { data } = await supabase
         .from("school_years")

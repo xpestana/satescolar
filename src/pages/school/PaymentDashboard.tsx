@@ -28,7 +28,7 @@ export default function PaymentDashboard() {
 
   // School payment methods (para resolver UUID → label en el resumen)
   const { data: schoolMethods = [] } = useQuery({
-    queryKey: ["school-payment-methods", schoolId],
+    queryKey: ["school-payment-methods", schoolId, "summary"],
     queryFn: async () => {
       const { data } = await supabase.from("school_payment_methods").select("id, label, method_type").eq("school_id", schoolId!).eq("is_active", true);
       return data || [];

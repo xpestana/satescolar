@@ -54,7 +54,7 @@ export default function AddStudent() {
 
   // Fetch family data including geographic info
   const { data: family } = useQuery({
-    queryKey: ["family", familyId],
+    queryKey: ["family", familyId, "address"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("families")
@@ -69,7 +69,7 @@ export default function AddStudent() {
 
   // Fetch form fields for student form
   const { data: formFields = [] } = useQuery({
-    queryKey: ["form-fields", schoolId, "student"],
+    queryKey: ["form-fields", schoolId, "student", "visible"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("form_fields")

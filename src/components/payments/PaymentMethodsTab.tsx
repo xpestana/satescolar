@@ -199,7 +199,7 @@ export function PaymentMethodsTab({ schoolId }: { schoolId: string }) {
   const [form, setForm] = useState<MethodForm>(emptyForm());
 
   const { data: methods = [], isLoading } = useQuery({
-    queryKey: ["school-payment-methods", schoolId],
+    queryKey: ["school-payment-methods", schoolId, "all"],
     queryFn: async () => {
       const { data, error } = await supabase.from("school_payment_methods").select("*").eq("school_id", schoolId).order("display_order").order("method_type");
       if (error) throw error;

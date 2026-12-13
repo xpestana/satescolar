@@ -30,7 +30,7 @@ export default function SchoolDashboard() {
 
   // Get active school year
   const { data: activeSchoolYear } = useQuery({
-    queryKey: ["active-school-year", schoolId],
+    queryKey: ["active-school-year", schoolId, "id"],
     queryFn: async () => {
       const { data } = await supabase
         .from("school_years")

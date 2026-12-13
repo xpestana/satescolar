@@ -207,7 +207,7 @@ export function EnrollStudentModal({ open, onOpenChange, student, activeYear, se
 
   // Fetch display config for this school
   const { data: displayConfig = [] } = useQuery({
-    queryKey: ["enrollment-display-config", schoolId],
+    queryKey: ["enrollment-display-config", schoolId, "visible"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("enrollment_display_config")
@@ -241,7 +241,7 @@ export function EnrollStudentModal({ open, onOpenChange, student, activeYear, se
 
   // Fetch planilla sections only to detect "Observaciones" section visibility
   const { data: planillaSections = [] } = useQuery({
-    queryKey: ["enrollment-planilla-sections", schoolId],
+    queryKey: ["enrollment-planilla-sections", schoolId, "titles"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("enrollment_planilla_sections")

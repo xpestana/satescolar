@@ -187,7 +187,7 @@ export default function EnrollmentsList() {
 
   // Fetch planilla config for PDF header/footer
   const { data: planillaConfig } = useQuery({
-    queryKey: ["planilla-general-config", schoolId],
+    queryKey: ["planilla-general-config", schoolId, "branding"],
     queryFn: async () => {
       if (!schoolId) return null;
       const { data, error } = await supabase
@@ -219,7 +219,7 @@ export default function EnrollmentsList() {
 
   // Fetch student form fields for labels
   const { data: studentFormFields = [] } = useQuery({
-    queryKey: ["student-form-fields-all", schoolId],
+    queryKey: ["student-form-fields-all", schoolId, "labels"],
     queryFn: async () => {
       if (!schoolId) return [];
       const { data, error } = await supabase
@@ -236,7 +236,7 @@ export default function EnrollmentsList() {
 
   // Fetch representative form fields for labels
   const { data: repFormFields = [] } = useQuery({
-    queryKey: ["representative-form-fields-all", schoolId],
+    queryKey: ["representative-form-fields-all", schoolId, "labels"],
     queryFn: async () => {
       if (!schoolId) return [];
       const { data, error } = await supabase

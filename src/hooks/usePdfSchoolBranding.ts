@@ -20,7 +20,7 @@ export function usePdfSchoolBranding(schoolId: string | null | undefined) {
   });
 
   const { data: planillaConfig } = useQuery({
-    queryKey: ["planilla-general-config", schoolId],
+    queryKey: ["planilla-general-config", schoolId, "branding"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("planilla_general_config")

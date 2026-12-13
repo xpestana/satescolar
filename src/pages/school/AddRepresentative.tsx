@@ -54,7 +54,7 @@ export default function AddRepresentative() {
 
   // Fetch family data including geographic info
   const { data: family } = useQuery({
-    queryKey: ["family", familyId],
+    queryKey: ["family", familyId, "address"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("families")
@@ -69,7 +69,7 @@ export default function AddRepresentative() {
 
   // Fetch form fields for representative form
   const { data: formFields = [] } = useQuery({
-    queryKey: ["form-fields", schoolId, "representative"],
+    queryKey: ["form-fields", schoolId, "representative", "visible"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("form_fields")

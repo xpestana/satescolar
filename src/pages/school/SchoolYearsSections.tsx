@@ -82,7 +82,7 @@ export default function SchoolYearsSections() {
 
   // Fetch all sections
   const { data: allSections = [] } = useQuery({
-    queryKey: ["sections", userSchoolId],
+    queryKey: ["sections", userSchoolId, "by-name"],
     queryFn: async () => {
       if (!userSchoolId) return [];
       const { data, error } = await supabase

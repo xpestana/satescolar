@@ -103,7 +103,7 @@ export function GroupedFormFields({
 
   // Fetch states
   const { data: states = [] } = useQuery({
-    queryKey: ["states"],
+    queryKey: ["states", "options"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("states")
@@ -123,7 +123,7 @@ export function GroupedFormFields({
 
   // Fetch municipalities using useQuery for proper caching and race condition handling
   const { data: municipalities = [] } = useQuery({
-    queryKey: ["municipalities", effectiveStateId],
+    queryKey: ["municipalities", effectiveStateId, "options"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("municipalities")
@@ -138,7 +138,7 @@ export function GroupedFormFields({
 
   // Fetch cities using useQuery
   const { data: cities = [] } = useQuery({
-    queryKey: ["cities", effectiveStateId],
+    queryKey: ["cities", effectiveStateId, "options"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("cities")
@@ -153,7 +153,7 @@ export function GroupedFormFields({
 
   // Fetch parishes using useQuery
   const { data: parishes = [] } = useQuery({
-    queryKey: ["parishes", effectiveMunicipalityId],
+    queryKey: ["parishes", effectiveMunicipalityId, "options"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("parishes")

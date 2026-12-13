@@ -140,8 +140,8 @@ export default function GeneralConfigTab({ schoolId }: Props) {
         .from("planilla_general_config" as any)
         .select("*")
         .eq("school_id", schoolId)
-        .single();
-      if (error && error.code !== "PGRST116") throw error;
+        .maybeSingle();
+      if (error) throw error;
       return data;
     },
     enabled: !!schoolId,

@@ -121,7 +121,7 @@ export default function SubjectAssignments() {
   });
 
   const { data: sections = [] } = useQuery({
-    queryKey: ["school-sections", schoolId],
+    queryKey: ["school-sections", schoolId, "options"],
     queryFn: async () => {
       const { data, error } = await supabase.from("sections").select("id, name, grade_level, is_technical").eq("school_id", schoolId!).order("grade_level").order("name");
       if (error) throw error;

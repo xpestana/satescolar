@@ -53,7 +53,7 @@ export function ViewFamilyModal({
 
   // Fetch family details
   const { data: family, isLoading: familyLoading } = useQuery({
-    queryKey: ["family", familyId],
+    queryKey: ["family", familyId, "with-email"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("families")
@@ -78,7 +78,7 @@ export function ViewFamilyModal({
 
   // Fetch students
   const { data: students } = useQuery({
-    queryKey: ["students", familyId],
+    queryKey: ["students", familyId, "newest-first"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("students")
@@ -99,7 +99,7 @@ export function ViewFamilyModal({
 
   // Fetch representatives
   const { data: representatives } = useQuery({
-    queryKey: ["representatives", familyId],
+    queryKey: ["representatives", familyId, "newest-first"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("representatives")

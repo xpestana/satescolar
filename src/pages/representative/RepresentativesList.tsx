@@ -37,7 +37,7 @@ export default function RepresentativesList() {
   });
 
   const { data: schoolYear } = useQuery({
-    queryKey: ["active-school-year", school?.id],
+    queryKey: ["active-school-year", school?.id, "rep-label"],
     queryFn: async () => {
       const { data } = await supabase.from("school_years").select("year_range").eq("school_id", school!.id).eq("is_active", true).single();
       return data?.year_range || "2024-2025";

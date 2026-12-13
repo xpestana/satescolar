@@ -43,7 +43,7 @@ export function ExchangeRateWidget({ schoolId, floating = true }: ExchangeRateWi
   };
 
   const { data: rates = [], isLoading } = useQuery({
-    queryKey: ["exchange-rates", schoolId],
+    queryKey: ["exchange-rates", schoolId, "by-currency"],
     queryFn: async () => {
       const { data, error } = await supabase.from("exchange_rates").select("*").eq("school_id", schoolId).order("currency");
       if (error) throw error;

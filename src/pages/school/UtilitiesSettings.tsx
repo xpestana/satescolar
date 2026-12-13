@@ -50,7 +50,7 @@ export default function UtilitiesSettings() {
 
   // Fetch active school year
   const { data: activeYear } = useQuery({
-    queryKey: ["active-school-year", schoolId],
+    queryKey: ["active-school-year", schoolId, "range"],
     queryFn: async () => {
       const { data } = await supabase
         .from("school_years")

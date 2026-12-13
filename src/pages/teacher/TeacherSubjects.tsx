@@ -154,7 +154,7 @@ export default function TeacherSubjects() {
 
   // Fetch grades config to know if percentage mode is on
   const { data: gradesConfig } = useQuery({
-    queryKey: ["grades-config", teacher?.school_id],
+    queryKey: ["grades-config", teacher?.school_id, "percentage-plan"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("grades_config")

@@ -35,7 +35,7 @@ export default function RepAddRepresentative() {
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
 
   const { data: family } = useQuery({
-    queryKey: ["family", familyId],
+    queryKey: ["family", familyId, "address"],
     queryFn: async () => {
       const { data, error } = await supabase.from("families").select("father_last_name, mother_last_name, state_id, municipality_id, city_id, parish_id").eq("id", familyId).single();
       if (error) throw error; return data;
@@ -44,7 +44,7 @@ export default function RepAddRepresentative() {
   });
 
   const { data: formFields = [] } = useQuery({
-    queryKey: ["form-fields", schoolId, "representative"],
+    queryKey: ["form-fields", schoolId, "representative", "visible"],
     queryFn: async () => {
       const { data, error } = await supabase.from("form_fields").select("*").eq("school_id", schoolId).eq("form_type", "representative").eq("is_visible", true).order("field_order");
       if (error) throw error; return data as FormField[];

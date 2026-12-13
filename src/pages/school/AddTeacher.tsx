@@ -56,7 +56,7 @@ export default function AddTeacher() {
 
   // Fetch form fields for teacher form
   const { data: formFields = [] } = useQuery({
-    queryKey: ["form-fields", schoolId, "teacher"],
+    queryKey: ["form-fields", schoolId, "teacher", "visible"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("form_fields")

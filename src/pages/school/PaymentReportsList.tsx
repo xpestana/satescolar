@@ -31,7 +31,7 @@ export default function PaymentReportsList() {
   const [confirmTarget, setConfirmTarget] = useState<any>(null);
 
   const { data: activeYear } = useQuery({
-    queryKey: ["active-school-year", schoolId],
+    queryKey: ["active-school-year", schoolId, "id"],
     queryFn: async () => {
       const { data } = await supabase.from("school_years")
         .select("id").eq("school_id", schoolId!).eq("is_active", true).maybeSingle();

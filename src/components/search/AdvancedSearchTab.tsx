@@ -316,7 +316,7 @@ export function AdvancedSearchTab() {
 
   // Fetch active school year for carnet
   const { data: activeSchoolYear } = useQuery({
-    queryKey: ["active-school-year", schoolId],
+    queryKey: ["active-school-year", schoolId, "label"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("school_years")

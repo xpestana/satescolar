@@ -58,7 +58,7 @@ Estados: ⏳ por medir · 🔍 medido, confirmado · 🛠 en arreglo · ✅ resu
 | H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | ✅ aplicado 2026-12-13 |
 | H8 | Faltan índices en tablas eje (`subject_teacher_assignments`, `teachers`, `families`, `enrollments`) | Alto | 🔍 |
 | H3 | Dashboard de pagos sin paginar: totales cortados en 1.000 filas | Alto (error de datos) | 🔍 parcial |
-| H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | ⏸ 30 s revertido; faltan las claves compartidas |
+| H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | ✅ 30 s, con claves separadas y test |
 | H5 | Consultas dentro de bucles (N+1) | Medio | ⏳ |
 | H6 | Pantallas grandes con muchas consultas por carga | Medio | ⏳ |
 | H1 | La consulta de morosidad escribe en **todos** los colegios | Bajo hoy (poco uso) | 🔍 |
@@ -256,6 +256,16 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   **Para volver a subirlo:** dar a cada consulta una clave propia cuando las columnas o filtros
   difieren (p. ej. agregar un último elemento `"form"` / `"full"`; la invalidación por prefijo sigue
   funcionando) y un test que falle si dos `useQuery` comparten clave con consultas distintas.
+- **Vuelto a 30 s (2026-12-13)** tras separar las claves:
+  - `src/lib/queryKeys.test.ts` lee todos los `useQuery` de `src/` y falla si dos claves que pueden
+    coincidir (mismo largo; cada elemento igual o variable) cargan datos distintos: tabla, columnas,
+    filtros, orden, una fila o varias, y lo que devuelve. No sigue claves armadas en variables o
+    fábricas (`clientQueryKeys`, `studentDiagnosesKey`…), que hoy son únicas por nombre.
+  - 21 claves separadas en 29 archivos agregando un último elemento (`["family", id, "address"]`,
+    `["active-school-year", id, "id"]`, `["form-fields", id, "student", "visible"]`…); invalidar la
+    clave corta sigue refrescando todas. Tres `.single()` que aceptaban "sin filas" pasaron a
+    `.maybeSingle()` (mismos datos). `usePayrollEmailLog` usa `"page"` para no chocar con `"summary"`.
+  - Catálogos geográficos otra vez a 24 h.
 
 ### H5 — Consultas dentro de bucles (N+1)
 Archivos con `await supabase…` dentro de `for (… of …)`:
@@ -348,6 +358,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-13 | §9 | Prueba de carga repetida tras H2 (mismos parámetros, colegio Demo, solo lectura). 40 usuarios virtuales: 34 pantallas/s, p95 1,7 s, CPU 50 %, 4–13 ms por consulta. El techo no se alcanzó; los pocos errores son de conexión del cliente. | ≈4,5 pantallas/s, p95 12,5 s | ≥34 pantallas/s, p95 1,7 s | `scripts/load/load-test.mjs` |
 | 2026-12-13 | H4 | `staleTime` 30 s con caché marcada como vieja tras cualquier escritura; caché vaciada al cambiar de usuario. | 0 s | 30 s | `src/lib/queryClient.ts` |
 | 2026-12-13 | H4 | Revisión en el navegador (personal del colegio Demo, 41 pantallas sin errores). **30 s revertido a 0**: 19 claves de React Query compartidas con columnas o filtros distintos. Arreglado de paso el bucle de renders de «Copiar de otro año» en Configuración de Pagos. | 30 s | 0 s | `src/lib/queryClient.ts` |
+| 2026-12-13 | H4 | Claves de React Query separadas (21 en 29 archivos) y test que impide compartir una clave entre consultas distintas; `staleTime` otra vez 30 s. Docente del colegio Demo revisado en el navegador: 5 pantallas y notas (35/35) sin errores. | 0 s | 30 s | `src/lib/queryKeys.test.ts` |
 | 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
 
 ## 7. Línea base de producción (2026-12-02)

@@ -36,7 +36,7 @@ export default function StudentsList() {
   });
 
   const { data: schoolYear } = useQuery({
-    queryKey: ["active-school-year", school?.id],
+    queryKey: ["active-school-year", school?.id, "rep-row"],
     queryFn: async () => {
       const { data } = await supabase.from("school_years").select("id, year_range").eq("school_id", school!.id).eq("is_active", true).single();
       return data ?? { id: null, year_range: "2024-2025" };
