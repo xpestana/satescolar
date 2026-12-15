@@ -58,6 +58,10 @@ import {
 } from "@/lib/userFilters";
 import { studentFullName } from "@/lib/studentName";
 import { buildPrimaryRepMap, resolveFamilySurname } from "@/lib/familyDisplayName";
+import { fetchAllRows, fetchAllRowsIn } from "@/lib/fetch-all-rows";
+
+/** Accounts per call to get-user-emails, which looks each one up on the server. */
+const EMAIL_LOOKUP_CHUNK = 300;
 
 const ITEMS_PER_PAGE = 10;
 
@@ -120,31 +124,36 @@ export default function UsersList() {
 
   const fetchUsers = async () => {
     try {
-      // Fetch all non-admin user roles
-      const { data: rolesData, error: rolesError } = await supabase
-        .from("user_roles")
-        .select(`
-          id,
-          user_id,
-          role,
-          school_id,
-          schools(name)
-        `)
-        .in("role", ["school", "teacher", "representative"]);
+      // Every table here can pass the 1,000 rows PostgREST returns per request (PENDIENTES §5):
+      // read them in pages, and split long id lists so the URL stays short.
+      const rolesData = await fetchAllRows((from, to) =>
+        supabase
+          .from("user_roles")
+          .select(`
+            id,
+            user_id,
+            role,
+            school_id,
+            schools(name)
+          `)
+          .in("role", ["school", "teacher", "representative"])
+          .order("id")
+          .range(from, to),
+      );
 
-      if (rolesError) throw rolesError;
-
-      // Fetch profiles for user info
-      const { data: profilesData, error: profilesError } = await supabase
-        .from("profiles")
-        .select("user_id, full_name, login_count, last_login_at");
-
-      if (profilesError) throw profilesError;
+      const profilesData = await fetchAllRows((from, to) =>
+        supabase
+          .from("profiles")
+          .select("user_id, full_name, login_count, last_login_at")
+          .order("id")
+          .range(from, to),
+      );
+      const profileByUser = new Map(profilesData.map((p) => [p.user_id, p]));
 
       const usersMap = new Map<string, SchoolUser>();
 
-      rolesData?.forEach((role: any) => {
-        const profile = profilesData?.find((p) => p.user_id === role.user_id);
+      rolesData.forEach((role: any) => {
+        const profile = profileByUser.get(role.user_id);
         usersMap.set(role.user_id, {
           id: role.id,
           user_id: role.user_id,
@@ -169,11 +178,15 @@ export default function UsersList() {
         .filter((u) => u.role === "teacher")
         .map((u) => u.user_id);
       if (teacherUserIds.length > 0) {
-        const { data: teachersData } = await supabase
-          .from("teachers")
-          .select("user_id, school_id, form_data, schools(name)")
-          .in("user_id", teacherUserIds);
-        teachersData?.forEach((t: any) => {
+        const teachersData = await fetchAllRowsIn(teacherUserIds, (ids, from, to) =>
+          supabase
+            .from("teachers")
+            .select("user_id, school_id, form_data, schools(name)")
+            .in("user_id", ids)
+            .order("id")
+            .range(from, to),
+        );
+        teachersData.forEach((t: any) => {
           const u = usersMap.get(t.user_id);
           if (u && !u.school_name) {
             u.school_id = t.school_id;
@@ -188,19 +201,27 @@ export default function UsersList() {
         .filter((u) => u.role === "representative")
         .map((u) => u.user_id);
       if (repUserIds.length > 0) {
-        const { data: familiesData } = await supabase
-          .from("families")
-          .select("id, user_id, father_last_name, mother_last_name")
-          .in("user_id", repUserIds);
-        const familyIds = familiesData?.map((f: any) => f.id) ?? [];
+        const familiesData = await fetchAllRowsIn(repUserIds, (ids, from, to) =>
+          supabase
+            .from("families")
+            .select("id, user_id, father_last_name, mother_last_name")
+            .in("user_id", ids)
+            .order("id")
+            .range(from, to),
+        );
+        const familyIds = familiesData.map((f) => f.id);
         if (familyIds.length > 0) {
           // The account belongs to the family: show its primary representative, or the surname
-          const { data: repsData } = await supabase
-            .from("representatives")
-            .select("family_id, form_data, is_primary")
-            .in("family_id", familyIds);
-          const primaryRep = buildPrimaryRepMap(repsData ?? []);
-          familiesData?.forEach((f) => {
+          const repsData = await fetchAllRowsIn(familyIds, (ids, from, to) =>
+            supabase
+              .from("representatives")
+              .select("family_id, form_data, is_primary")
+              .in("family_id", ids)
+              .order("id")
+              .range(from, to),
+          );
+          const primaryRep = buildPrimaryRepMap(repsData);
+          familiesData.forEach((f) => {
             const u = usersMap.get(f.user_id);
             if (!withoutName(u)) return;
             const rep = primaryRep[f.id];
@@ -209,14 +230,20 @@ export default function UsersList() {
             u!.full_name = repName !== "Sin nombre" ? repName : surname ? `Familia ${surname}` : "Sin nombre";
           });
 
-          const { data: famSchools } = await supabase
-            .from("family_schools")
-            .select("family_id, school_id, schools(name)")
-            .in("family_id", familyIds);
-          familiesData?.forEach((f: any) => {
+          const famSchools = await fetchAllRowsIn(familyIds, (ids, from, to) =>
+            supabase
+              .from("family_schools")
+              .select("family_id, school_id, schools(name)")
+              .in("family_id", ids)
+              .order("id")
+              .range(from, to),
+          );
+          const schoolsByFamily = new Map<string, typeof famSchools>();
+          famSchools.forEach((fs) => schoolsByFamily.set(fs.family_id, [...(schoolsByFamily.get(fs.family_id) ?? []), fs]));
+          familiesData.forEach((f: any) => {
             const u = usersMap.get(f.user_id);
             if (!u) return;
-            const links = famSchools?.filter((fs: any) => fs.family_id === f.id) ?? [];
+            const links = schoolsByFamily.get(f.id) ?? [];
             const names = links
               .map((fs: any) => fs.schools?.name)
               .filter(Boolean);
@@ -228,10 +255,10 @@ export default function UsersList() {
         }
       }
 
-      // Fetch emails from edge function
-      if (userIds.length > 0) {
+      // Fetch emails from edge function, a few hundred accounts per call so each call stays short
+      for (let i = 0; i < userIds.length; i += EMAIL_LOOKUP_CHUNK) {
         const { data: emailsData } = await supabase.functions.invoke("get-user-emails", {
-          body: { user_ids: userIds },
+          body: { user_ids: userIds.slice(i, i + EMAIL_LOOKUP_CHUNK) },
         });
 
         if (emailsData?.users) {
