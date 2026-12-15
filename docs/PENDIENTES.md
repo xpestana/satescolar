@@ -247,9 +247,17 @@ una representante registrada como docente. La suplantación también fallaba, po
   familias solo cuando corresponde). Los números del selector salen de un conteo en la base.
   Medido: Colegio 20 cuentas en 2,1 s (7 pedidos), Docente 79 en 2,4 s (4), Representante 1.087 en
   8 s (30).
-- Sigue pendiente: revisar el mismo patrón en otras pantallas. Para que Representante baje de 8 s a
-  ~1 s hace falta una función en la base, solo para admin, que junte cuentas, perfiles, familias,
-  colegios y correos en una sola consulta (hoy son 30 pedidos a 5 tablas y a una Edge Function).
+- **Una sola consulta (2026-12-15, aplicada en producción):** `admin_users_list(rol)` y
+  `admin_user_role_counts()` (`supabase/migrations/20261215120000_admin_users_list.sql`) juntan en la
+  base cuentas, perfiles, correos y suspensión (`auth.users`), fichas de docente y familias con su
+  representante principal y colegios. Devuelven un solo JSON, así que no las corta el límite de
+  1.000 filas. Solo el admin puede usarlas: docente, personal y anon reciben 42501 (probado en una
+  transacción descartada antes de aplicar). La pantalla sigue armando el nombre en
+  `src/lib/adminUsersList.ts` (con pruebas), con el mismo orden de antes.
+  Medido en el navegador: Colegio 20 cuentas en 0,7 s, Docente 79 en 0,6 s, Representante 1.088 en
+  1,2 s, cada uno con **1 pedido** (antes 7, 4 y 30; 2,1 s, 2,4 s y 8 s). En la base tarda 0,18 s
+  para los representantes.
+- Sigue pendiente: revisar el mismo patrón (listas sin paginar) en otras pantallas.
 
 ## Otros cabos sueltos (menores)
 

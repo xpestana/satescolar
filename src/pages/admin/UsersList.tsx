@@ -55,31 +55,18 @@ import {
   type UserFilters,
   type UserRoleKey,
 } from "@/lib/userFilters";
-import { studentFullName } from "@/lib/studentName";
-import { buildPrimaryRepMap, resolveFamilySurname } from "@/lib/familyDisplayName";
-import { chunked, fetchAllRows, fetchAllRowsIn, mapWithLimit } from "@/lib/fetch-all-rows";
+import { toAdminUserRow, type AdminUserEntry, type AdminUserRow } from "@/lib/adminUsersList";
 
-/** Accounts per call to get-user-emails, which looks each one up on the server. */
-const EMAIL_LOOKUP_CHUNK = 300;
-/** get-user-emails calls at once (each one runs EMAIL_LOOKUP_CHUNK lookups in parallel). */
-const EMAIL_LOOKUPS_AT_ONCE = 2;
+/** The admin list functions are newer than the generated Supabase types. */
+const adminRpc = supabase.rpc.bind(supabase) as unknown as <T>(
+  fn: "admin_users_list" | "admin_user_role_counts",
+  args?: { _role: UserRoleKey },
+) => PromiseLike<{ data: T | null; error: Error | null }>;
 
 const ITEMS_PER_PAGE = 10;
 
-type UserRole = "school" | "teacher" | "representative";
-
-interface SchoolUser {
-  id: string;
-  user_id: string;
-  full_name: string;
-  email: string;
-  school_id: string | null;
-  school_name: string | null;
-  role: UserRole;
-  is_suspended: boolean;
-  login_count: number;
-  last_login_at: string | null;
-}
+type UserRole = UserRoleKey;
+type SchoolUser = AdminUserRow;
 
 interface School {
   id: string;
@@ -136,173 +123,13 @@ export default function UsersList() {
     const load = ++latestLoad.current;
     setLoading(true);
     try {
-      // Only the chosen role's accounts, and only the tables that role needs. Every read can pass
-      // the 1,000 rows PostgREST returns per request (PENDIENTES §5), so it goes in pages, and long
-      // id lists are split so the URL stays short. Independent reads run at the same time; their
-      // results are applied below in a fixed order.
-      const rolesData = await fetchAllRows((from, to) =>
-        supabase
-          .from("user_roles")
-          .select(`
-            id,
-            user_id,
-            role,
-            school_id,
-            schools(name)
-          `)
-          .eq("role", role)
-          .order("id")
-          .range(from, to),
-      );
-      const userIds = [...new Set(rolesData.map((r) => r.user_id))];
-
-      const loadProfiles = () =>
-        fetchAllRowsIn(userIds, (ids, from, to) =>
-          supabase
-            .from("profiles")
-            .select("user_id, full_name, login_count, last_login_at")
-            .in("user_id", ids)
-            .order("id")
-            .range(from, to),
-        );
-
-      const loadTeachers = () =>
-        fetchAllRowsIn(role === "teacher" ? userIds : [], (ids, from, to) =>
-          supabase
-            .from("teachers")
-            .select("user_id, school_id, form_data, schools(name)")
-            .in("user_id", ids)
-            .order("id")
-            .range(from, to),
-        );
-
-      // Representatives: their family, its representatives and its schools (families M2M)
-      const loadFamilies = async () => {
-        const familiesData = await fetchAllRowsIn(role === "representative" ? userIds : [], (ids, from, to) =>
-          supabase
-            .from("families")
-            .select("id, user_id, father_last_name, mother_last_name")
-            .in("user_id", ids)
-            .order("id")
-            .range(from, to),
-        );
-        const familyIds = familiesData.map((f) => f.id);
-        const [repsData, famSchools] = await Promise.all([
-          fetchAllRowsIn(familyIds, (ids, from, to) =>
-            supabase
-              .from("representatives")
-              .select("family_id, form_data, is_primary")
-              .in("family_id", ids)
-              .order("id")
-              .range(from, to),
-          ),
-          fetchAllRowsIn(familyIds, (ids, from, to) =>
-            supabase
-              .from("family_schools")
-              .select("family_id, school_id, schools(name)")
-              .in("family_id", ids)
-              .order("id")
-              .range(from, to),
-          ),
-        ]);
-        return { familiesData, repsData, famSchools };
-      };
-
-      // Emails come from an edge function, a few hundred accounts per call so each call stays short
-      type EmailUser = {
-        id: string;
-        email: string;
-        banned_until: string | null;
-        user_metadata?: { full_name?: string };
-      };
-      const loadEmails = () =>
-        mapWithLimit(
-          chunked(userIds, EMAIL_LOOKUP_CHUNK),
-          async (ids) => {
-            const { data } = await supabase.functions.invoke("get-user-emails", { body: { user_ids: ids } });
-            return (data?.users ?? []) as EmailUser[];
-          },
-          EMAIL_LOOKUPS_AT_ONCE,
-        );
-
-      const [profilesData, teachersData, { familiesData, repsData, famSchools }, emailParts] = await Promise.all([
-        loadProfiles(),
-        loadTeachers(),
-        loadFamilies(),
-        loadEmails(),
-      ]);
+      // One call gathers accounts, profiles, emails, teacher records and families for the role
+      // (admin only; supabase/migrations/20261215120000_admin_users_list.sql). Before, it took 6
+      // tables plus an Edge Function: up to 30 requests and ~8 s for representatives.
+      const { data, error } = await adminRpc<AdminUserEntry[]>("admin_users_list", { _role: role });
+      if (error) throw error;
       if (load !== latestLoad.current) return;
-
-      const profileByUser = new Map(profilesData.map((p) => [p.user_id, p]));
-      const usersMap = new Map<string, SchoolUser>();
-      rolesData.forEach((r: any) => {
-        const profile = profileByUser.get(r.user_id);
-        usersMap.set(r.user_id, {
-          id: r.id,
-          user_id: r.user_id,
-          full_name: profile?.full_name || "Sin nombre",
-          email: "",
-          school_id: r.school_id,
-          school_name: r.schools?.name || null,
-          role: r.role as UserRole,
-          is_suspended: false,
-          login_count: (profile as any)?.login_count ?? 0,
-          last_login_at: (profile as any)?.last_login_at ?? null,
-        });
-      });
-
-      // Only staff users get a name in `profiles`; teachers and representatives keep it in the
-      // `form_data` of their own record, so it is resolved below for them.
-      const withoutName = (u: SchoolUser | undefined) => !!u && u.full_name === "Sin nombre";
-
-      // Resolve school and name for teachers
-      teachersData.forEach((t: any) => {
-        const u = usersMap.get(t.user_id);
-        if (u && !u.school_name) {
-          u.school_id = t.school_id;
-          u.school_name = t.schools?.name || null;
-        }
-        if (withoutName(u)) u!.full_name = studentFullName(t.form_data);
-      });
-
-      // The account belongs to the family: show its primary representative, or the surname
-      const primaryRep = buildPrimaryRepMap(repsData);
-      familiesData.forEach((f) => {
-        const u = usersMap.get(f.user_id);
-        if (!withoutName(u)) return;
-        const rep = primaryRep[f.id];
-        const repName = rep ? studentFullName(rep) : "Sin nombre";
-        const surname = resolveFamilySurname(f, rep);
-        u!.full_name = repName !== "Sin nombre" ? repName : surname ? `Familia ${surname}` : "Sin nombre";
-      });
-
-      const schoolsByFamily = new Map<string, typeof famSchools>();
-      famSchools.forEach((fs) => schoolsByFamily.set(fs.family_id, [...(schoolsByFamily.get(fs.family_id) ?? []), fs]));
-      familiesData.forEach((f: any) => {
-        const u = usersMap.get(f.user_id);
-        if (!u) return;
-        const links = schoolsByFamily.get(f.id) ?? [];
-        const names = links
-          .map((fs: any) => fs.schools?.name)
-          .filter(Boolean);
-        if (names.length > 0 && !u.school_name) {
-          u.school_name = names.join(", ");
-          u.school_id = links[0]?.school_id ?? null;
-        }
-      });
-
-      emailParts.flat().forEach((u) => {
-        const user = usersMap.get(u.id);
-        if (user) {
-          user.email = u.email;
-          user.is_suspended = u.banned_until ? new Date(u.banned_until) > new Date() : false;
-          // Si el perfil quedó sin nombre, se usa el que se cargó al crear la cuenta.
-          const metaName = u.user_metadata?.full_name?.trim();
-          if (withoutName(user) && metaName) user.full_name = metaName;
-        }
-      });
-
-      setUsers(Array.from(usersMap.values()));
+      setUsers((data ?? []).map((entry) => toAdminUserRow(entry)));
     } catch (error) {
       if (load !== latestLoad.current) return;
       console.error("Error fetching users:", error);
@@ -312,18 +139,17 @@ export default function UsersList() {
     }
   };
 
-  /** Accounts per role for the selector, counted in the database (no rows travel). */
+  /** Accounts per role for the selector, counted in the database in one call. */
   const fetchRoleTotals = async () => {
-    const roles: UserRoleKey[] = ["school", "teacher", "representative"];
-    const counts = await Promise.all(
-      roles.map((role) =>
-        supabase.from("user_roles").select("id", { count: "exact", head: true }).eq("role", role),
-      ),
-    );
+    const { data, error } = await adminRpc<Partial<Record<UserRoleKey, number>>>("admin_user_role_counts");
+    if (error) {
+      console.error("Error counting users:", error);
+      return;
+    }
     setRoleTotals({
-      school: counts[0].count ?? null,
-      teacher: counts[1].count ?? null,
-      representative: counts[2].count ?? null,
+      school: data?.school ?? 0,
+      teacher: data?.teacher ?? 0,
+      representative: data?.representative ?? 0,
     });
   };
 

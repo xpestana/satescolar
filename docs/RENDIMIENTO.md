@@ -361,6 +361,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-13 | H4 | Claves de React Query separadas (21 en 29 archivos) y test que impide compartir una clave entre consultas distintas; `staleTime` otra vez 30 s. Docente del colegio Demo revisado en el navegador: 5 pantallas y notas (35/35) sin errores. Personal: Inscripciones muestra el año activo tras el Dashboard y Editar familia abre igual de completa tras Agregar estudiante (13 de 24 campos, como en una carga nueva). | 0 s | 30 s | `src/lib/queryKeys.test.ts` |
 | 2026-12-13 | H2, H4 | Revisión en el navegador como representante (familia de prueba del colegio Demo): inicio, representantes, estudiantes, datos de familia, pagos, notas (bloqueadas por cuota vencida, como corresponde) y verificación del aula virtual, sin errores ni peticiones fallidas. Con esto quedan revisados personal, docente y representante tras H2. | — | — | — |
 | 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
+| 2026-12-15 | H3 | Admin › Usuarios: la lista traía solo 1.000 cuentas (PostgREST ). Ahora carga un rol a la vez (Colegio por defecto, sin "Todos los roles") con una sola función de base solo para admin, , en lugar de 6 tablas más la Edge Function . Representantes: 1.088 cuentas en 1,2 s con 1 pedido (antes 28 s todo junto; 8 s y 30 pedidos por rol). | 28 s | 1,2 s |  |
 
 ## 7. Línea base de producción (2026-12-02)
 

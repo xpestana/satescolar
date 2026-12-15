@@ -14,7 +14,7 @@ describe("isDataWrite", () => {
   });
 
   it("classifies RPCs by name", () => {
-    for (const name of ["get_my_context", "search_school_families", "resolve_user_display_names", "school_family_counts", "school_has_module", "representative_grades_gate"]) {
+    for (const name of ["get_my_context", "search_school_families", "resolve_user_display_names", "school_family_counts", "school_has_module", "representative_grades_gate", "admin_users_list", "admin_user_role_counts"]) {
       expect(isDataWrite(`${URL}/rest/v1/rpc/${name}`, "POST", URL)).toBe(false);
     }
     for (const name of ["move_student_to_family", "copy_payment_plans_to_year", "void_payroll_payment", "set_payroll_withholdings_status", "school_family_counts_extra"]) {

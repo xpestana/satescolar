@@ -33,7 +33,8 @@ for (const key of STATIC_CATALOG_KEYS) {
  * RPCs that only read. Every other RPC (move_*, copy_*, register_*, void_*, set_*…) counts as a
  * write.
  */
-const READ_RPC = /^(get_|search_|resolve_|school_family_counts$|school_has_module$|representative_grades_gate$)/;
+const READ_RPC =
+  /^(get_|search_|resolve_|school_family_counts$|school_has_module$|representative_grades_gate$|admin_users_list$|admin_user_role_counts$)/;
 
 /** True when a request to Supabase may change data that cached queries show. */
 export function isDataWrite(url: string, method: string, supabaseUrl: string): boolean {
