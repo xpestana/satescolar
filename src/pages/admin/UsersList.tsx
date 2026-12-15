@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Search, Pencil, Trash2, Ban, CheckCircle, LogIn, X, KeyRound, Copy } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
@@ -49,7 +49,6 @@ import { invokeEdgeFunction } from "@/lib/invokeEdgeFunction";
 import {
   ROLE_LABELS,
   countActiveFilters,
-  countByRole,
   filterUsers,
   type ActivityFilter,
   type StatusFilter,
@@ -100,7 +99,16 @@ export default function UsersList() {
   const [schools, setSchools] = useState<School[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
-  const [roleFilter, setRoleFilter] = useState<UserRoleKey | "all">("all");
+  // The list loads one role at a time (all representatives alone are over a thousand accounts):
+  // staff by default, and the selector has no "all roles" option.
+  const [roleFilter, setRoleFilter] = useState<UserRoleKey>("school");
+  const [roleTotals, setRoleTotals] = useState<Record<UserRoleKey, number | null>>({
+    school: null,
+    teacher: null,
+    representative: null,
+  });
+  // Answers of an earlier role that arrive after the admin switched role are dropped.
+  const latestLoad = useRef(0);
   const [schoolFilter, setSchoolFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
@@ -124,62 +132,42 @@ export default function UsersList() {
     email_error: string | null;
   } | null>(null);
 
-  const fetchUsers = async () => {
+  const fetchUsers = async (role: UserRoleKey = roleFilter) => {
+    const load = ++latestLoad.current;
+    setLoading(true);
     try {
-      // Every table here can pass the 1,000 rows PostgREST returns per request (PENDIENTES §5):
-      // read them in pages and split long id lists so the URL stays short. Independent reads run
-      // at the same time; their results are applied below in the same order as before.
-      const [rolesData, profilesData] = await Promise.all([
-        fetchAllRows((from, to) =>
-          supabase
-            .from("user_roles")
-            .select(`
-              id,
-              user_id,
-              role,
-              school_id,
-              schools(name)
-            `)
-            .in("role", ["school", "teacher", "representative"])
-            .order("id")
-            .range(from, to),
-        ),
-        fetchAllRows((from, to) =>
+      // Only the chosen role's accounts, and only the tables that role needs. Every read can pass
+      // the 1,000 rows PostgREST returns per request (PENDIENTES §5), so it goes in pages, and long
+      // id lists are split so the URL stays short. Independent reads run at the same time; their
+      // results are applied below in a fixed order.
+      const rolesData = await fetchAllRows((from, to) =>
+        supabase
+          .from("user_roles")
+          .select(`
+            id,
+            user_id,
+            role,
+            school_id,
+            schools(name)
+          `)
+          .eq("role", role)
+          .order("id")
+          .range(from, to),
+      );
+      const userIds = [...new Set(rolesData.map((r) => r.user_id))];
+
+      const loadProfiles = () =>
+        fetchAllRowsIn(userIds, (ids, from, to) =>
           supabase
             .from("profiles")
             .select("user_id, full_name, login_count, last_login_at")
+            .in("user_id", ids)
             .order("id")
             .range(from, to),
-        ),
-      ]);
-      const profileByUser = new Map(profilesData.map((p) => [p.user_id, p]));
-
-      const usersMap = new Map<string, SchoolUser>();
-
-      rolesData.forEach((role: any) => {
-        const profile = profileByUser.get(role.user_id);
-        usersMap.set(role.user_id, {
-          id: role.id,
-          user_id: role.user_id,
-          full_name: profile?.full_name || "Sin nombre",
-          email: "",
-          school_id: role.school_id,
-          school_name: role.schools?.name || null,
-          role: role.role as UserRole,
-          is_suspended: false,
-          login_count: (profile as any)?.login_count ?? 0,
-          last_login_at: (profile as any)?.last_login_at ?? null,
-        });
-      });
-
-      const userIds = Array.from(usersMap.keys());
-      const idsWithRole = (role: UserRole) =>
-        Array.from(usersMap.values())
-          .filter((u) => u.role === role)
-          .map((u) => u.user_id);
+        );
 
       const loadTeachers = () =>
-        fetchAllRowsIn(idsWithRole("teacher"), (ids, from, to) =>
+        fetchAllRowsIn(role === "teacher" ? userIds : [], (ids, from, to) =>
           supabase
             .from("teachers")
             .select("user_id, school_id, form_data, schools(name)")
@@ -190,7 +178,7 @@ export default function UsersList() {
 
       // Representatives: their family, its representatives and its schools (families M2M)
       const loadFamilies = async () => {
-        const familiesData = await fetchAllRowsIn(idsWithRole("representative"), (ids, from, to) =>
+        const familiesData = await fetchAllRowsIn(role === "representative" ? userIds : [], (ids, from, to) =>
           supabase
             .from("families")
             .select("id, user_id, father_last_name, mother_last_name")
@@ -237,11 +225,31 @@ export default function UsersList() {
           EMAIL_LOOKUPS_AT_ONCE,
         );
 
-      const [teachersData, { familiesData, repsData, famSchools }, emailParts] = await Promise.all([
+      const [profilesData, teachersData, { familiesData, repsData, famSchools }, emailParts] = await Promise.all([
+        loadProfiles(),
         loadTeachers(),
         loadFamilies(),
         loadEmails(),
       ]);
+      if (load !== latestLoad.current) return;
+
+      const profileByUser = new Map(profilesData.map((p) => [p.user_id, p]));
+      const usersMap = new Map<string, SchoolUser>();
+      rolesData.forEach((r: any) => {
+        const profile = profileByUser.get(r.user_id);
+        usersMap.set(r.user_id, {
+          id: r.id,
+          user_id: r.user_id,
+          full_name: profile?.full_name || "Sin nombre",
+          email: "",
+          school_id: r.school_id,
+          school_name: r.schools?.name || null,
+          role: r.role as UserRole,
+          is_suspended: false,
+          login_count: (profile as any)?.login_count ?? 0,
+          last_login_at: (profile as any)?.last_login_at ?? null,
+        });
+      });
 
       // Only staff users get a name in `profiles`; teachers and representatives keep it in the
       // `form_data` of their own record, so it is resolved below for them.
@@ -296,11 +304,27 @@ export default function UsersList() {
 
       setUsers(Array.from(usersMap.values()));
     } catch (error) {
+      if (load !== latestLoad.current) return;
       console.error("Error fetching users:", error);
       toast.error("Error al cargar los usuarios");
     } finally {
-      setLoading(false);
+      if (load === latestLoad.current) setLoading(false);
     }
+  };
+
+  /** Accounts per role for the selector, counted in the database (no rows travel). */
+  const fetchRoleTotals = async () => {
+    const roles: UserRoleKey[] = ["school", "teacher", "representative"];
+    const counts = await Promise.all(
+      roles.map((role) =>
+        supabase.from("user_roles").select("id", { count: "exact", head: true }).eq("role", role),
+      ),
+    );
+    setRoleTotals({
+      school: counts[0].count ?? null,
+      teacher: counts[1].count ?? null,
+      representative: counts[2].count ?? null,
+    });
   };
 
   const fetchSchools = async () => {
@@ -318,9 +342,15 @@ export default function UsersList() {
   };
 
   useEffect(() => {
-    fetchUsers();
     fetchSchools();
+    fetchRoleTotals();
   }, []);
+
+  useEffect(() => {
+    setUsers([]);
+    fetchUsers(roleFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the role changes
+  }, [roleFilter]);
 
   const handleOpenDialog = (user?: SchoolUser) => {
     if (user) {
@@ -435,6 +465,7 @@ export default function UsersList() {
 
       handleCloseDialog();
       fetchUsers();
+      fetchRoleTotals();
     } catch (error: any) {
       console.error("Error saving user:", error);
       toast.error(error?.message ? `Error al guardar el usuario: ${error.message}` : "Error al guardar el usuario");
@@ -557,18 +588,13 @@ export default function UsersList() {
 
   const filteredUsers = useMemo(() => filterUsers(users, filters), [users, searchTerm, roleFilter, schoolFilter, statusFilter, activityFilter]);
 
-  // Conteos por rol sobre la lista ya acotada por los OTROS filtros, para que el numero del
-  // selector coincida con lo que se ve al elegir ese rol.
-  const roleCounts = useMemo(
-    () => countByRole(filterUsers(users, { ...filters, role: "all" })),
-    [users, searchTerm, schoolFilter, statusFilter, activityFilter],
-  );
-
-  const activeFilterCount = countActiveFilters(filters);
+  // The role is a required choice, not a filter: it does not count as an active filter.
+  const activeFilterCount = countActiveFilters({ ...filters, role: "all" });
+  const roleOption = (role: UserRoleKey) =>
+    `${ROLE_LABELS[role]}${roleTotals[role] === null ? "" : ` (${roleTotals[role]})`}`;
 
   const clearFilters = () => {
     setSearchTerm("");
-    setRoleFilter("all");
     setSchoolFilter("all");
     setStatusFilter("all");
     setActivityFilter("all");
@@ -616,13 +642,12 @@ export default function UsersList() {
 
           {/* Filtros */}
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v as UserRoleKey | "all")}>
-              <SelectTrigger className="w-[200px] h-9"><SelectValue /></SelectTrigger>
+            <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v as UserRoleKey)}>
+              <SelectTrigger className="w-[200px] h-9" aria-label="Rol"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todos los roles ({roleCounts.all})</SelectItem>
-                <SelectItem value="school">{ROLE_LABELS.school} ({roleCounts.school})</SelectItem>
-                <SelectItem value="teacher">{ROLE_LABELS.teacher} ({roleCounts.teacher})</SelectItem>
-                <SelectItem value="representative">{ROLE_LABELS.representative} ({roleCounts.representative})</SelectItem>
+                <SelectItem value="school">{roleOption("school")}</SelectItem>
+                <SelectItem value="teacher">{roleOption("teacher")}</SelectItem>
+                <SelectItem value="representative">{roleOption("representative")}</SelectItem>
               </SelectContent>
             </Select>
 

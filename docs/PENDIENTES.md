@@ -242,8 +242,14 @@ una representante registrada como docente. La suplantación también fallaba, po
 - Verificado como admin: **"1186 de 1186 usuarios"** (1.085 representantes, 79 docentes y 20 del
   personal + altas del día), 0 pedidos fallidos, 8 s de carga (28 s si se hacía todo en serie).
   17 cuentas quedan "Sin nombre" porque no tienen ninguno cargado.
-- Sigue pendiente: revisar el mismo patrón en otras pantallas, y a futuro una búsqueda paginada en
-  el servidor (la lista completa crece con cada familia).
+- **Un rol a la vez (2026-12-15):** la lista abre en *Colegio* y ya no existe "Todos los roles":
+  se elige Colegio, Docente o Representante y solo se piden las cuentas de ese rol (y docentes o
+  familias solo cuando corresponde). Los números del selector salen de un conteo en la base.
+  Medido: Colegio 20 cuentas en 2,1 s (7 pedidos), Docente 79 en 2,4 s (4), Representante 1.087 en
+  8 s (30).
+- Sigue pendiente: revisar el mismo patrón en otras pantallas. Para que Representante baje de 8 s a
+  ~1 s hace falta una función en la base, solo para admin, que junte cuentas, perfiles, familias,
+  colegios y correos en una sola consulta (hoy son 30 pedidos a 5 tablas y a una Edge Function).
 
 ## Otros cabos sueltos (menores)
 
