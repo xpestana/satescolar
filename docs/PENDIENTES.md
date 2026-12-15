@@ -219,7 +219,7 @@ una representante registrada como docente. La suplantación también fallaba, po
 - Si se quiere permitir docente + representante con un solo correo, hace falta un selector de rol.
   Es una funcionalidad nueva y requiere revisión de seguridad.
 
-## 5. Usuarios del admin: la lista se corta en 1.000 (datos)
+## 5. Usuarios del admin: la lista se corta en 1.000 (datos) — ✅ arreglado 2026-12-15
 
 **Prioridad:** media · **Detectado:** 2026-12-13, revisando la app como admin.
 
@@ -230,6 +230,20 @@ una representante registrada como docente. La suplantación también fallaba, po
 - Mismo tipo de error que H3 ([RENDIMIENTO.md](RENDIMIENTO.md)). Arreglo: paginar con `range()`
   hasta traer todo, o mejor una búsqueda en servidor (RPC o Edge Function con filtro y página).
 - Revisar el mismo patrón en las otras pantallas que listan tablas que pueden pasar de 1.000 filas.
+
+**Hecho (2026-12-15):**
+- `user_roles` y `profiles` se leen por páginas (`fetchAllRows`).
+- Las consultas `.in()` de docentes, familias, representantes y colegios de la familia se parten en
+  grupos de 200 ids (`fetchAllRowsIn` en `src/lib/fetch-all-rows.ts`). Antes mandaban más de 1.000
+  ids en la URL; si fallaba, el error se ignoraba y faltaban nombres y colegios. Ahora un error se
+  muestra.
+- `get-user-emails` se llama de a 300 cuentas, dos llamadas a la vez.
+- Las lecturas independientes van en paralelo (máximo 4 pedidos a la vez por consulta).
+- Verificado como admin: **"1186 de 1186 usuarios"** (1.085 representantes, 79 docentes y 20 del
+  personal + altas del día), 0 pedidos fallidos, 8 s de carga (28 s si se hacía todo en serie).
+  17 cuentas quedan "Sin nombre" porque no tienen ninguno cargado.
+- Sigue pendiente: revisar el mismo patrón en otras pantallas, y a futuro una búsqueda paginada en
+  el servidor (la lista completa crece con cada familia).
 
 ## Otros cabos sueltos (menores)
 

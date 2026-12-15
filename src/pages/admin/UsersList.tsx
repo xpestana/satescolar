@@ -58,10 +58,12 @@ import {
 } from "@/lib/userFilters";
 import { studentFullName } from "@/lib/studentName";
 import { buildPrimaryRepMap, resolveFamilySurname } from "@/lib/familyDisplayName";
-import { fetchAllRows, fetchAllRowsIn } from "@/lib/fetch-all-rows";
+import { chunked, fetchAllRows, fetchAllRowsIn, mapWithLimit } from "@/lib/fetch-all-rows";
 
 /** Accounts per call to get-user-emails, which looks each one up on the server. */
 const EMAIL_LOOKUP_CHUNK = 300;
+/** get-user-emails calls at once (each one runs EMAIL_LOOKUP_CHUNK lookups in parallel). */
+const EMAIL_LOOKUPS_AT_ONCE = 2;
 
 const ITEMS_PER_PAGE = 10;
 
@@ -125,29 +127,31 @@ export default function UsersList() {
   const fetchUsers = async () => {
     try {
       // Every table here can pass the 1,000 rows PostgREST returns per request (PENDIENTES §5):
-      // read them in pages, and split long id lists so the URL stays short.
-      const rolesData = await fetchAllRows((from, to) =>
-        supabase
-          .from("user_roles")
-          .select(`
-            id,
-            user_id,
-            role,
-            school_id,
-            schools(name)
-          `)
-          .in("role", ["school", "teacher", "representative"])
-          .order("id")
-          .range(from, to),
-      );
-
-      const profilesData = await fetchAllRows((from, to) =>
-        supabase
-          .from("profiles")
-          .select("user_id, full_name, login_count, last_login_at")
-          .order("id")
-          .range(from, to),
-      );
+      // read them in pages and split long id lists so the URL stays short. Independent reads run
+      // at the same time; their results are applied below in the same order as before.
+      const [rolesData, profilesData] = await Promise.all([
+        fetchAllRows((from, to) =>
+          supabase
+            .from("user_roles")
+            .select(`
+              id,
+              user_id,
+              role,
+              school_id,
+              schools(name)
+            `)
+            .in("role", ["school", "teacher", "representative"])
+            .order("id")
+            .range(from, to),
+        ),
+        fetchAllRows((from, to) =>
+          supabase
+            .from("profiles")
+            .select("user_id, full_name, login_count, last_login_at")
+            .order("id")
+            .range(from, to),
+        ),
+      ]);
       const profileByUser = new Map(profilesData.map((p) => [p.user_id, p]));
 
       const usersMap = new Map<string, SchoolUser>();
@@ -169,16 +173,13 @@ export default function UsersList() {
       });
 
       const userIds = Array.from(usersMap.keys());
-      // Only staff users get a name in `profiles`; teachers and representatives keep it in the
-      // `form_data` of their own record, so it is resolved below for them.
-      const withoutName = (u: SchoolUser | undefined) => !!u && u.full_name === "Sin nombre";
+      const idsWithRole = (role: UserRole) =>
+        Array.from(usersMap.values())
+          .filter((u) => u.role === role)
+          .map((u) => u.user_id);
 
-      // Resolve school and name for teachers
-      const teacherUserIds = Array.from(usersMap.values())
-        .filter((u) => u.role === "teacher")
-        .map((u) => u.user_id);
-      if (teacherUserIds.length > 0) {
-        const teachersData = await fetchAllRowsIn(teacherUserIds, (ids, from, to) =>
+      const loadTeachers = () =>
+        fetchAllRowsIn(idsWithRole("teacher"), (ids, from, to) =>
           supabase
             .from("teachers")
             .select("user_id, school_id, form_data, schools(name)")
@@ -186,22 +187,10 @@ export default function UsersList() {
             .order("id")
             .range(from, to),
         );
-        teachersData.forEach((t: any) => {
-          const u = usersMap.get(t.user_id);
-          if (u && !u.school_name) {
-            u.school_id = t.school_id;
-            u.school_name = t.schools?.name || null;
-          }
-          if (withoutName(u)) u!.full_name = studentFullName(t.form_data);
-        });
-      }
 
-      // Resolve school names for representatives (families M2M)
-      const repUserIds = Array.from(usersMap.values())
-        .filter((u) => u.role === "representative")
-        .map((u) => u.user_id);
-      if (repUserIds.length > 0) {
-        const familiesData = await fetchAllRowsIn(repUserIds, (ids, from, to) =>
+      // Representatives: their family, its representatives and its schools (families M2M)
+      const loadFamilies = async () => {
+        const familiesData = await fetchAllRowsIn(idsWithRole("representative"), (ids, from, to) =>
           supabase
             .from("families")
             .select("id, user_id, father_last_name, mother_last_name")
@@ -210,75 +199,100 @@ export default function UsersList() {
             .range(from, to),
         );
         const familyIds = familiesData.map((f) => f.id);
-        if (familyIds.length > 0) {
-          // The account belongs to the family: show its primary representative, or the surname
-          const repsData = await fetchAllRowsIn(familyIds, (ids, from, to) =>
+        const [repsData, famSchools] = await Promise.all([
+          fetchAllRowsIn(familyIds, (ids, from, to) =>
             supabase
               .from("representatives")
               .select("family_id, form_data, is_primary")
               .in("family_id", ids)
               .order("id")
               .range(from, to),
-          );
-          const primaryRep = buildPrimaryRepMap(repsData);
-          familiesData.forEach((f) => {
-            const u = usersMap.get(f.user_id);
-            if (!withoutName(u)) return;
-            const rep = primaryRep[f.id];
-            const repName = rep ? studentFullName(rep) : "Sin nombre";
-            const surname = resolveFamilySurname(f, rep);
-            u!.full_name = repName !== "Sin nombre" ? repName : surname ? `Familia ${surname}` : "Sin nombre";
-          });
-
-          const famSchools = await fetchAllRowsIn(familyIds, (ids, from, to) =>
+          ),
+          fetchAllRowsIn(familyIds, (ids, from, to) =>
             supabase
               .from("family_schools")
               .select("family_id, school_id, schools(name)")
               .in("family_id", ids)
               .order("id")
               .range(from, to),
-          );
-          const schoolsByFamily = new Map<string, typeof famSchools>();
-          famSchools.forEach((fs) => schoolsByFamily.set(fs.family_id, [...(schoolsByFamily.get(fs.family_id) ?? []), fs]));
-          familiesData.forEach((f: any) => {
-            const u = usersMap.get(f.user_id);
-            if (!u) return;
-            const links = schoolsByFamily.get(f.id) ?? [];
-            const names = links
-              .map((fs: any) => fs.schools?.name)
-              .filter(Boolean);
-            if (names.length > 0 && !u.school_name) {
-              u.school_name = names.join(", ");
-              u.school_id = links[0]?.school_id ?? null;
-            }
-          });
-        }
-      }
+          ),
+        ]);
+        return { familiesData, repsData, famSchools };
+      };
 
-      // Fetch emails from edge function, a few hundred accounts per call so each call stays short
-      for (let i = 0; i < userIds.length; i += EMAIL_LOOKUP_CHUNK) {
-        const { data: emailsData } = await supabase.functions.invoke("get-user-emails", {
-          body: { user_ids: userIds.slice(i, i + EMAIL_LOOKUP_CHUNK) },
-        });
+      // Emails come from an edge function, a few hundred accounts per call so each call stays short
+      type EmailUser = {
+        id: string;
+        email: string;
+        banned_until: string | null;
+        user_metadata?: { full_name?: string };
+      };
+      const loadEmails = () =>
+        mapWithLimit(
+          chunked(userIds, EMAIL_LOOKUP_CHUNK),
+          async (ids) => {
+            const { data } = await supabase.functions.invoke("get-user-emails", { body: { user_ids: ids } });
+            return (data?.users ?? []) as EmailUser[];
+          },
+          EMAIL_LOOKUPS_AT_ONCE,
+        );
 
-        if (emailsData?.users) {
-          emailsData.users.forEach((u: {
-            id: string;
-            email: string;
-            banned_until: string | null;
-            user_metadata?: { full_name?: string };
-          }) => {
-            const user = usersMap.get(u.id);
-            if (user) {
-              user.email = u.email;
-              user.is_suspended = u.banned_until ? new Date(u.banned_until) > new Date() : false;
-              // Si el perfil quedó sin nombre, se usa el que se cargó al crear la cuenta.
-              const metaName = u.user_metadata?.full_name?.trim();
-              if (withoutName(user) && metaName) user.full_name = metaName;
-            }
-          });
+      const [teachersData, { familiesData, repsData, famSchools }, emailParts] = await Promise.all([
+        loadTeachers(),
+        loadFamilies(),
+        loadEmails(),
+      ]);
+
+      // Only staff users get a name in `profiles`; teachers and representatives keep it in the
+      // `form_data` of their own record, so it is resolved below for them.
+      const withoutName = (u: SchoolUser | undefined) => !!u && u.full_name === "Sin nombre";
+
+      // Resolve school and name for teachers
+      teachersData.forEach((t: any) => {
+        const u = usersMap.get(t.user_id);
+        if (u && !u.school_name) {
+          u.school_id = t.school_id;
+          u.school_name = t.schools?.name || null;
         }
-      }
+        if (withoutName(u)) u!.full_name = studentFullName(t.form_data);
+      });
+
+      // The account belongs to the family: show its primary representative, or the surname
+      const primaryRep = buildPrimaryRepMap(repsData);
+      familiesData.forEach((f) => {
+        const u = usersMap.get(f.user_id);
+        if (!withoutName(u)) return;
+        const rep = primaryRep[f.id];
+        const repName = rep ? studentFullName(rep) : "Sin nombre";
+        const surname = resolveFamilySurname(f, rep);
+        u!.full_name = repName !== "Sin nombre" ? repName : surname ? `Familia ${surname}` : "Sin nombre";
+      });
+
+      const schoolsByFamily = new Map<string, typeof famSchools>();
+      famSchools.forEach((fs) => schoolsByFamily.set(fs.family_id, [...(schoolsByFamily.get(fs.family_id) ?? []), fs]));
+      familiesData.forEach((f: any) => {
+        const u = usersMap.get(f.user_id);
+        if (!u) return;
+        const links = schoolsByFamily.get(f.id) ?? [];
+        const names = links
+          .map((fs: any) => fs.schools?.name)
+          .filter(Boolean);
+        if (names.length > 0 && !u.school_name) {
+          u.school_name = names.join(", ");
+          u.school_id = links[0]?.school_id ?? null;
+        }
+      });
+
+      emailParts.flat().forEach((u) => {
+        const user = usersMap.get(u.id);
+        if (user) {
+          user.email = u.email;
+          user.is_suspended = u.banned_until ? new Date(u.banned_until) > new Date() : false;
+          // Si el perfil quedó sin nombre, se usa el que se cargó al crear la cuenta.
+          const metaName = u.user_metadata?.full_name?.trim();
+          if (withoutName(user) && metaName) user.full_name = metaName;
+        }
+      });
 
       setUsers(Array.from(usersMap.values()));
     } catch (error) {

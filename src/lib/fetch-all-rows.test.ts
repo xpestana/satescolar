@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchAllRows, fetchAllRowsIn } from "./fetch-all-rows";
+import { fetchAllRows, fetchAllRowsIn, mapWithLimit } from "./fetch-all-rows";
 
 function pagedSource(total: number) {
   const all = Array.from({ length: total }, (_, i) => i);
@@ -54,5 +54,26 @@ describe("fetchAllRowsIn", () => {
   it("propaga el error de una parte", async () => {
     await expect(fetchAllRowsIn(["a"], async () => ({ data: null, error: { message: "sin permiso" } })))
       .rejects.toThrow("sin permiso");
+  });
+});
+
+describe("mapWithLimit", () => {
+  it("no pasa del límite de tareas a la vez y respeta el orden", async () => {
+    let running = 0;
+    let peak = 0;
+    const task = async (n: number) => {
+      running++;
+      peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, 5 * (10 - n)));
+      running--;
+      return n * 2;
+    };
+    expect(await mapWithLimit([1, 2, 3, 4, 5, 6, 7], task, 3)).toEqual([2, 4, 6, 8, 10, 12, 14]);
+    expect(peak).toBe(3);
+  });
+
+  it("propaga el primer error", async () => {
+    await expect(mapWithLimit([1, 2], async (n) => { if (n === 2) throw new Error("falló"); return n; }))
+      .rejects.toThrow("falló");
   });
 });
