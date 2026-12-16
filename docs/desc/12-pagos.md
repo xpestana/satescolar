@@ -786,15 +786,17 @@ El gating es el mismo del resto: `permission` en `AppSidebar.tsx`, `ProtectedRou
   escriben las Edge Functions (service role); el colegio solo lo lee (`payroll.view`).
 
 ### Endpoints / Edge Functions
-- `send-payroll-receipt` — al marcar **pagado**, envía el recibo por correo al beneficiario,
-  autorizando al llamador contra el `school_id` del pago. En los **sueldos** la app arma el recibo
+- `send-payroll-receipt` — envía el recibo de un pago **pagado** por correo al beneficiario solo
+  cuando el colegio pulsa el **sobre** del pago en el Registro. Desde el 16/12/2026 marcar pagado ya
+  no lo envía, para revisarlo antes y que no salga con errores; tampoco se reenvía al editar. Autoriza
+  al llamador contra el `school_id` del pago. En los **sueldos** la app arma el recibo
   en PDF (el mismo de la descarga) y lo manda como `pdf_base64`; la función lo valida (que empiece
   por `%PDF`, máx. ~3 MB) y lo **adjunta** con un mensaje corto. Sin PDF (proveedores o una
   versión vieja de la app) manda el resumen en HTML de siempre.
 
 ### Correos enviados (`/pagos/nomina/correos`)
 Registro de los correos de nómina, desde el 11/12/2026 (lo anterior no quedó guardado):
-- **Qué se registra:** el recibo de pago (`send-payroll-receipt`, al marcar pagado: empleados y
+- **Qué se registra:** el recibo de pago (`send-payroll-receipt`, sobre del pago pagado: empleados y
   proveedores), el comprobante de retención (`send-withholding-voucher`, botón del sobre) y el
   reporte mensual (`send-payroll-monthly-report`, cron o manual). Los demás correos de la
   plataforma (Gestión de Correos, morosidad, bienvenida…) **no** se registran aquí.
@@ -807,7 +809,8 @@ Registro de los correos de nómina, desde el 11/12/2026 (lo anterior no quedó g
 - **Datos guardados:** destinatarios, CCO, remitente, asunto tal como salió (ASCII), el mensaje
   HTML, nombre/tipo/tamaño de los adjuntos (no el archivo), beneficiario y categoría (copia,
   sobrevive si se borra), pago y retención, referencia (período, N° de comprobante o mes), quién
-  lo envió y el origen (`manual`/`on_payment`/`cron`), duración y metadatos (montos, impuesto…).
+  lo envió y el origen (`manual`/`on_payment`/`cron`; `on_payment` solo en recibos enviados al
+  pagar hasta el 16/12/2026), duración y metadatos (montos, impuesto…).
 - **Pantalla:** filtros por fechas (mes actual por defecto, hora de Venezuela), búsqueda por
   nombre/correo/asunto/referencia (columna `search_text`, llenada por trigger), tipo, estado,
   categoría y origen; resumen por estado; detalle con todos los datos y el mensaje en un

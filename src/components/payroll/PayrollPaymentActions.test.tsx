@@ -4,6 +4,7 @@ import { PayrollPaymentActions } from "./PayrollPaymentActions";
 import type { PayrollPaymentRow } from "@/hooks/payroll/usePayrollPayments";
 
 const markPaid = vi.fn();
+const sendReceipt = vi.fn();
 const toast = vi.fn();
 
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
@@ -14,6 +15,7 @@ vi.mock("@/hooks/payroll/usePayrollPayments", () => ({
   usePayrollPayments: () => ({
     approvePayment: { mutate: vi.fn(), isPending: false },
     markPaid: { mutate: markPaid, isPending: false },
+    sendReceipt: { mutate: sendReceipt, isPending: false },
     voidPayment: { mutate: vi.fn(), isPending: false },
   }),
 }));
@@ -38,6 +40,7 @@ function openPayDialog() {
 describe("PayrollPaymentActions: pagar", () => {
   beforeEach(() => {
     markPaid.mockReset();
+    sendReceipt.mockReset();
     toast.mockReset();
   });
 
@@ -71,16 +74,35 @@ describe("PayrollPaymentActions: pagar", () => {
     );
   });
 
-  it("avisa que no se envió el recibo cuando no hay correo", () => {
-    markPaid.mockImplementation((_input, { onSuccess }) => onSuccess({ emailSent: false, reason: "no-email" }));
+  it("pagar no envía el recibo", () => {
+    markPaid.mockImplementation((_input, { onSuccess }) => onSuccess());
     openPayDialog();
     fireEvent.change(screen.getByLabelText("Referencia del pago *"), { target: { value: "000123" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar pago" }));
 
+    expect(sendReceipt).not.toHaveBeenCalled();
     expect(toast).toHaveBeenCalledWith({
       title: "Pago marcado como pagado",
-      description: "No tiene correo registrado, así que no se envió el recibo.",
+      description: "Revise el recibo y envíelo con el sobre cuando esté bien.",
     });
+  });
+
+  it("envía el recibo solo al pulsar el sobre de un pago pagado", () => {
+    sendReceipt.mockImplementation((_id, { onSuccess }) => onSuccess({ emailSent: false, reason: "no-email" }));
+    render(<PayrollPaymentActions schoolId="s1" payment={{ ...payment, status: "paid" } as PayrollPaymentRow} canApprove />);
+    fireEvent.click(screen.getByRole("button", { name: "Enviar recibo" }));
+
+    expect(sendReceipt).toHaveBeenCalledWith("p1", expect.any(Object));
+    expect(toast).toHaveBeenCalledWith({
+      title: "No se envió el recibo",
+      description: "No tiene correo registrado, así que no se envió el recibo.",
+      variant: "destructive",
+    });
+  });
+
+  it("un pago sin pagar no tiene sobre", () => {
+    render(<PayrollPaymentActions schoolId="s1" payment={payment} canApprove />);
+    expect(screen.queryByRole("button", { name: "Enviar recibo" })).not.toBeInTheDocument();
   });
 });
 

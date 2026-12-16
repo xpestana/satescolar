@@ -118,7 +118,8 @@ export default async function handler(req: Request): Promise<Response> {
     const logContext: PayrollEmailContext = {
       schoolId: payment.school_id,
       kind: "payment_receipt",
-      trigger: "on_payment",
+      // Sent from the payment's envelope button; paying no longer emails it (16/12/2026).
+      trigger: "manual",
       functionName: "send-payroll-receipt",
       beneficiaryId: payment.beneficiary_id,
       beneficiaryName: beneficiary?.full_name ?? null,

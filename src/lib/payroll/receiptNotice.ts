@@ -1,6 +1,6 @@
 import type { ReceiptSkipReason } from "@/hooks/payroll/usePayrollPayments";
 
-/** What to tell the user about the receipt email after a payment is marked paid. */
+/** What to tell the user after sending a receipt by email. */
 export function receiptNotice(emailSent: boolean, reason: ReceiptSkipReason | null): string {
   if (emailSent) return "Se envió el recibo por correo.";
   if (reason === "no-email") return "No tiene correo registrado, así que no se envió el recibo.";

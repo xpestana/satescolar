@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Ban, CheckCircle2, DollarSign, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Ban, CheckCircle2, DollarSign, Loader2, Mail, Pencil, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { usePayrollPayments, type PayrollPaymentRow } from "@/hooks/payroll/usePayrollPayments";
 import { usePayrollRecalculate } from "@/hooks/payroll/usePayrollRecalculate";
@@ -26,7 +26,7 @@ interface PayrollPaymentActionsProps {
 /** Approve → pay → void of a payment, shared by the staff and supplier lists. */
 export function PayrollPaymentActions({ schoolId, payment, canApprove, allowVoidPaid = false, onEdit }: PayrollPaymentActionsProps) {
   const { toast } = useToast();
-  const { approvePayment, markPaid, voidPayment } = usePayrollPayments(schoolId);
+  const { approvePayment, markPaid, sendReceipt, voidPayment } = usePayrollPayments(schoolId);
   const recalculate = usePayrollRecalculate(schoolId);
 
   const [voidOpen, setVoidOpen] = useState(false);
@@ -64,9 +64,9 @@ export function PayrollPaymentActions({ schoolId, payment, canApprove, allowVoid
     markPaid.mutate(
       { paymentId: payment.id, reference: payReference.trim(), paymentDate: payDate },
       {
-        onSuccess: ({ emailSent, reason }) => {
+        onSuccess: () => {
           setPayOpen(false);
-          toast({ title: "Pago marcado como pagado", description: receiptNotice(emailSent, reason) });
+          toast({ title: "Pago marcado como pagado", description: "Revise el recibo y envíelo con el sobre cuando esté bien." });
         },
         onError: (e: Error) => {
           // A percentage changed after this payment was registered: never adjust it silently.
@@ -78,6 +78,19 @@ export function PayrollPaymentActions({ schoolId, payment, canApprove, allowVoid
         },
       }
     );
+  };
+
+  // The receipt goes only when the school sends it, so a payment with mistakes is not emailed.
+  const handleSendReceipt = () => {
+    sendReceipt.mutate(payment.id, {
+      onSuccess: ({ emailSent, reason }) =>
+        toast({
+          title: emailSent ? "Recibo enviado" : "No se envió el recibo",
+          description: receiptNotice(emailSent, reason),
+          ...(emailSent ? {} : { variant: "destructive" as const }),
+        }),
+      onError: showError,
+    });
   };
 
   const confirmVoid = () => {
@@ -132,6 +145,18 @@ export function PayrollPaymentActions({ schoolId, payment, canApprove, allowVoid
           <Button size="sm" disabled={!canApprove || markPaid.isPending} onClick={openPay}>
             <DollarSign className="h-3 w-3 mr-1" />
             Pagar
+          </Button>
+        )}
+        {payment.status === "paid" && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!canApprove || sendReceipt.isPending}
+            title="Enviar recibo por correo"
+            aria-label="Enviar recibo"
+            onClick={handleSendReceipt}
+          >
+            {sendReceipt.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mail className="h-3 w-3" />}
           </Button>
         )}
         {onEdit && payment.status !== "voided" && (

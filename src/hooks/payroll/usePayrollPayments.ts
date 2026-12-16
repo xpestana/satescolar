@@ -160,6 +160,7 @@ export function usePayrollPayments(
     onSuccess: invalidate,
   });
 
+  // Paying no longer emails the receipt: the school checks it and sends it with sendReceipt.
   const markPaid = useMutation({
     mutationFn: async ({
       paymentId,
@@ -170,7 +171,7 @@ export function usePayrollPayments(
       /** Bank reference of the transfer; required to mark the payment paid. */
       reference: string;
       paymentDate?: string;
-    }): Promise<{ emailSent: boolean; reason: ReceiptSkipReason | null }> => {
+    }) => {
       if (!schoolId) throw new Error("Colegio no resuelto");
       const { error } = await supabase.rpc("mark_payroll_payment_paid", {
         _payment_id: paymentId,
@@ -178,29 +179,30 @@ export function usePayrollPayments(
         _payment_date: paymentDate,
       });
       if (error) throw toPayrollError(error);
-
-      // Best-effort receipt email; never blocks the payment being marked paid. The function answers
-      // emailSent: false (not an error) when the beneficiary has no email.
-      try {
-        // Salaries go with the payslip PDF attached, built here with the same code as the download.
-        let pdfBase64: string | null = null;
-        try {
-          const salary = await fetchSalaryReceipt(paymentId);
-          if (salary) pdfBase64 = salaryReceiptPdfBase64(salary);
-        } catch {
-          pdfBase64 = null;
-        }
-        const { data, error: fnError } = await supabase.functions.invoke("send-payroll-receipt", {
-          body: { payment_id: paymentId, ...(pdfBase64 ? { pdf_base64: pdfBase64 } : {}) },
-        });
-        if (fnError) return { emailSent: false, reason: "error" };
-        if (data?.emailSent === true) return { emailSent: true, reason: null };
-        return { emailSent: false, reason: data?.reason === "beneficiary-without-email" ? "no-email" : "error" };
-      } catch {
-        return { emailSent: false, reason: "error" };
-      }
     },
     onSuccess: invalidate,
+  });
+
+  // Emails the receipt of a paid payment, when the school decides. The function answers
+  // emailSent: false (not an error) when the beneficiary has no email.
+  const sendReceipt = useMutation({
+    mutationFn: async (paymentId: string): Promise<{ emailSent: boolean; reason: ReceiptSkipReason | null }> => {
+      // Salaries go with the payslip PDF attached, built here with the same code as the download.
+      let pdfBase64: string | null = null;
+      try {
+        const salary = await fetchSalaryReceipt(paymentId);
+        if (salary) pdfBase64 = salaryReceiptPdfBase64(salary);
+      } catch {
+        pdfBase64 = null;
+      }
+      const { data, error } = await supabase.functions.invoke("send-payroll-receipt", {
+        body: { payment_id: paymentId, ...(pdfBase64 ? { pdf_base64: pdfBase64 } : {}) },
+      });
+      if (error) return { emailSent: false, reason: "error" };
+      if (data?.emailSent === true) return { emailSent: true, reason: null };
+      return { emailSent: false, reason: data?.reason === "beneficiary-without-email" ? "no-email" : "error" };
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["payroll-email-log"] }),
   });
 
   const voidPayment = useMutation({
@@ -252,6 +254,7 @@ export function usePayrollPayments(
     registerPayment,
     approvePayment,
     markPaid,
+    sendReceipt,
     voidPayment,
     editPayment,
     deletePayment,

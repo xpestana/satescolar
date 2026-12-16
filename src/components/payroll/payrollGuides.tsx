@@ -80,7 +80,7 @@ export function staffGuide(options: GuideOptions): PayrollGuideContent {
       <>Pulsa <B>Aprobar</B> y, cuando hayas hecho la transferencia, <B>Pagar</B>.</>,
     ],
     notes: [
-      <><B>Pagar</B> deja constancia en el sistema y envía el recibo si la persona tiene correo. No mueve dinero: la transferencia la haces en tu banco.</>,
+      <><B>Pagar</B> deja constancia en el sistema. No mueve dinero (la transferencia la haces en tu banco) ni envía el recibo: revísalo y envíalo con el sobre cuando esté bien.</>,
       <>Puedes anular un pago con el ícono rojo, indicando el motivo, mientras no esté pagado.</>,
       ...when(
         options.islrEnabled || !!options.contributionsEnabled,
