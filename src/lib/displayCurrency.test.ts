@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   balanceAmounts,
+  exonerationIn,
+  ledgerRow,
+  ledgerSummary,
+  pendingByStudent,
+  pendingIn,
   formatAmount,
   inCurrency,
   invoiceUsdRate,
@@ -103,5 +108,26 @@ describe("cuotas del estado de cuenta", () => {
     const a = balanceAmounts({ currency: "EUR", original_amount: 10, total_amount: 4400, paid_amount: 0, balance: 4400, exchange_rate_snapshot: 440 }, rates);
     expect(a.pendingVes).toBe(4400);
     expect(a.pendingUsd).toBe(11);
+  });
+});
+
+describe("estado de cuenta y morosos", () => {
+  const rates = { USD: 400 };
+  const fee = { student_id: "s1", currency: "USD", original_amount: 75, total_amount: 7500, paid_amount: 2500, balance: 5000, exchange_rate_snapshot: 100 };
+
+  it("lo pendiente por estudiante, en dólares reales o en Bs de hoy", () => {
+    expect(pendingByStudent([fee, { ...fee, balance: 0, paid_amount: 7500 }], rates, "USD")).toEqual({ s1: 50 });
+    expect(pendingByStudent([fee], rates, "VES")).toEqual({ s1: 20000 });
+    // Sin tasa de hoy, en Bs queda lo que guardó el ledger (nunca 0)
+    expect(pendingIn(fee, {}, "VES")).toBe(5000);
+  });
+
+  it("cargos = cubierto + pendiente, y lo exonerado no cuenta como pagado", () => {
+    expect(ledgerRow(fee, rates, "USD")).toEqual({ total: 75, paid: 25, pending: 50 });
+    expect(ledgerRow(fee, rates, "VES")).toEqual({ total: 22500, paid: 2500, pending: 20000 });
+    const exonerated = { amount_ves: 1000, original_amount: 10, currency: "USD" };
+    expect(exonerationIn(exonerated, rates, "USD")).toBe(10);
+    expect(ledgerSummary([fee], [exonerated], rates, "USD")).toEqual({ total: 75, paid: 15, pending: 50 });
+    expect(ledgerSummary([fee], [exonerated], rates, "VES")).toEqual({ total: 22500, paid: 1500, pending: 20000 });
   });
 });

@@ -7,6 +7,10 @@ import { DashboardSkeleton } from "@/components/ui/loading-skeletons";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
+import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
+import { useTodayRates } from "@/hooks/payments/useTodayRates";
+import { formatAmount, pendingByStudent } from "@/lib/displayCurrency";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -136,7 +140,8 @@ export default function PaymentRegistration() {
     queryKey: ["all-student-balances", schoolId, selectedYear?.id],
     queryFn: async () => {
       const { data } = await supabase.from("student_concept_balances")
-        .select("student_id, balance, status")
+        // Currency and rate too: what is owed is shown in real dollars, or in Bs at today's rate.
+        .select("student_id, balance, status, currency, exchange_rate_snapshot, original_amount, total_amount, paid_amount")
         .eq("school_id", schoolId!)
         .eq("school_year_id", selectedYear!.id);
       return data || [];
@@ -191,14 +196,13 @@ export default function PaymentRegistration() {
     return map;
   }, [studentPlans]);
 
-  const balanceMap = useMemo(() => {
-    const map: Record<string, number> = {};
-    allBalances.forEach((b: any) => {
-      if (!map[b.student_id]) map[b.student_id] = 0;
-      map[b.student_id] += b.balance || 0;
-    });
-    return map;
-  }, [allBalances]);
+  const [currency] = useDisplayCurrency(schoolId);
+  const { rates: todayRates } = useTodayRates(schoolId);
+  const balanceMap = useMemo(
+    () => pendingByStudent(allBalances as any[], todayRates, currency),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allBalances, currency, JSON.stringify(todayRates)],
+  );
 
   const grades = useMemo(() => [...new Set(sections.map((s: any) => s.grade_level))], [sections]);
 
@@ -334,7 +338,11 @@ export default function PaymentRegistration() {
 
   return (
     <DashboardLayout>
-      <PageHeader title="Registro de Pagos" breadcrumbs={[{ label: "Pagos", href: "/pagos" }, { label: "Registro de Pagos" }]} />
+      <PageHeader
+        title="Registro de Pagos"
+        breadcrumbs={[{ label: "Pagos", href: "/pagos" }, { label: "Registro de Pagos" }]}
+        actions={<CurrencySwitch schoolId={schoolId} variant="header" />}
+      />
 
       {/* Main section tabs */}
       <Tabs value={mainTab} onValueChange={(v) => setSearchParams(v === "reportes" ? { tab: "reportes" } : {})} className="w-full">
@@ -443,7 +451,7 @@ export default function PaymentRegistration() {
                           <TableCell>
                             {pending > 0 ? (
                               <span className="text-destructive font-medium flex items-center gap-1">
-                                <AlertTriangle className="h-3 w-3" />{pending.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES
+                                <AlertTriangle className="h-3 w-3" />{formatAmount(pending, currency)}
                               </span>
                             ) : (
                               <span className="text-green-600 font-medium">Al día</span>

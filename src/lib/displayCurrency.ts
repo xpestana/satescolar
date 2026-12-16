@@ -195,6 +195,88 @@ export function balanceAmounts(b: BalanceLike, rates: TodayRates): BalanceAmount
   };
 }
 
+/**
+ * What a fee still owes, in the chosen currency: real dollars, or bolívares at today's rate.
+ * Without today's rate it falls back to the bolívares the ledger kept, so a debt never shows as 0.
+ */
+export function pendingIn(b: BalanceLike, rates: TodayRates, currency: DisplayCurrency): number {
+  const a = balanceAmounts(b, rates);
+  if (currency === "USD") return a.pendingUsd ?? 0;
+  return a.pendingVes ?? Math.max(0, Number(b.balance) || 0);
+}
+
+/** Pending per student (sum of their fees), in the chosen currency. */
+export function pendingByStudent(
+  balances: Array<BalanceLike & { student_id?: string | null }>,
+  rates: TodayRates,
+  currency: DisplayCurrency,
+): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const b of balances) {
+    if (!b.student_id) continue;
+    map[b.student_id] = round2((map[b.student_id] || 0) + pendingIn(b, rates, currency));
+  }
+  return map;
+}
+
+export interface LedgerAmounts {
+  total: number;
+  paid: number;
+  pending: number;
+}
+
+/**
+ * One fee of the statement in the chosen currency: what was covered (as charged) plus what is
+ * still owed (real dollars, or Bs at today's rate). Without today's rate, the ledger's own values.
+ */
+export function ledgerRow(b: BalanceLike, rates: TodayRates, currency: DisplayCurrency): LedgerAmounts {
+  const a = balanceAmounts(b, rates);
+  if (currency === "USD") {
+    const paid = a.paidUsd ?? 0;
+    const pending = a.pendingUsd ?? 0;
+    return { total: round2(paid + pending), paid, pending };
+  }
+  const pending = a.pendingVes ?? Math.max(0, Number(b.balance) || 0);
+  return { total: round2(a.paidVes + pending), paid: a.paidVes, pending };
+}
+
+export interface ExonerationLike {
+  amount_ves?: number | null;
+  original_amount?: number | null;
+  currency?: string | null;
+}
+
+/** An exoneration in the chosen currency: the dollars of the fee, else its Bs at today's rate. */
+export function exonerationIn(e: ExonerationLike, rates: TodayRates, currency: DisplayCurrency): number {
+  const ves = Number(e.amount_ves) || 0;
+  if (currency === "VES") return ves;
+  if ((e.currency || "").toUpperCase() === "USD" && e.original_amount != null) return Number(e.original_amount) || 0;
+  return vesToUsd(ves, rates.USD) ?? 0;
+}
+
+/**
+ * Totals of a statement: charges, paid and pending. Exonerated fees live inside the ledger's
+ * paid amount but are not money collected, so they are taken out of "paid" (as before).
+ */
+export function ledgerSummary(
+  balances: BalanceLike[],
+  exonerations: ExonerationLike[],
+  rates: TodayRates,
+  currency: DisplayCurrency,
+): LedgerAmounts {
+  let total = 0;
+  let paid = 0;
+  let pending = 0;
+  for (const b of balances) {
+    const r = ledgerRow(b, rates, currency);
+    total += r.total;
+    paid += r.paid;
+    pending += r.pending;
+  }
+  const exonerated = exonerations.reduce((s, e) => s + exonerationIn(e, rates, currency), 0);
+  return { total: round2(total), paid: round2(Math.max(0, paid - exonerated)), pending: round2(pending) };
+}
+
 /** Sum that stays null if any part is unknown, so a total never hides a missing rate. */
 export function sumKnown(values: Array<number | null | undefined>): { total: number; missing: number } {
   let total = 0;

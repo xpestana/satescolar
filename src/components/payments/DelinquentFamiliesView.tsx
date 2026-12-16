@@ -10,6 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Search, AlertTriangle, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { formatGradeLevel } from "@/lib/utils";
 import { familySurname, buildPrimaryRepMap } from "@/lib/familyDisplayName";
+import { useOwedInCurrency } from "@/hooks/payments/useOwedInCurrency";
+import { formatAmount, formatNumber } from "@/lib/displayCurrency";
 import { sectionDisplayName } from "@/lib/gradeLevels";
 
 interface Props {
@@ -32,6 +34,8 @@ interface DelinquentFamilyRow {
 
 export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
   const [search, setSearch] = useState("");
+  // What each family owes, in real dollars or in Bs at today's rate (switch of the header).
+  const { currency, owed } = useOwedInCurrency(schoolId, schoolYearId);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const { data: delinquentFamilies = [], isLoading, error } = useQuery({
@@ -116,6 +120,9 @@ export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
     return [fd?.primer_nombre, fd?.segundo_nombre, fd?.primer_apellido, fd?.segundo_apellido].filter(Boolean).join(" ") || "Estudiante";
   };
 
+  const studentOwed = (s: DelinquentFamilyRow["students"][number]) => owed(s.student_id, s.concepts || []);
+  const familyOwed = (f: DelinquentFamilyRow) => (f.students || []).reduce((sum, s) => sum + studentOwed(s), 0);
+
   const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
   const filtered = useMemo(() => {
@@ -128,12 +135,13 @@ export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
         return (f.students || []).some((s) => normalize(studentName(s.student_id)).includes(q));
       });
     }
-    return [...result].sort((a, b) => (Number(b.total_owed) || 0) - (Number(a.total_owed) || 0));
-  }, [delinquentFamilies, search, enrollmentMap, studentInfoMap, primaryRepByFamily]);
+    return [...result].sort((a, b) => familyOwed(b) - familyOwed(a));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [delinquentFamilies, search, enrollmentMap, studentInfoMap, primaryRepByFamily, owed]);
 
   const toggle = (id: string) => setExpanded((p) => ({ ...p, [id]: !p[id] }));
 
-  const totalOwedGlobal = filtered.reduce((s, f) => s + (Number(f.total_owed) || 0), 0);
+  const totalOwedGlobal = filtered.reduce((s, f) => s + familyOwed(f), 0);
 
   return (
     <>
@@ -144,7 +152,7 @@ export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
         </div>
         {filtered.length > 0 && (
           <Badge variant="outline" className="text-sm">
-            {filtered.length} familia(s) · Deuda total: {totalOwedGlobal.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES
+            {filtered.length} familia(s) · Deuda total: {formatAmount(totalOwedGlobal, currency)}
           </Badge>
         )}
       </div>
@@ -166,7 +174,7 @@ export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
                   <TableHead className="w-8"></TableHead>
                   <TableHead>Familia</TableHead>
                   <TableHead>Estudiantes con Deuda</TableHead>
-                  <TableHead>Deuda Total (VES)</TableHead>
+                  <TableHead>Deuda Total ({currency})</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -196,7 +204,7 @@ export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
                       </TableCell>
                       <TableCell>
                         <span className="text-destructive font-bold flex items-center gap-1">
-                          <AlertTriangle className="h-3 w-3" />{(Number(f.total_owed) || 0).toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+                          <AlertTriangle className="h-3 w-3" />{formatNumber(familyOwed(f))}
                         </span>
                       </TableCell>
                     </TableRow>
@@ -219,13 +227,13 @@ export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
                                       )}
                                     </div>
                                     <span className="text-destructive font-semibold text-sm">
-                                      {(Number(s.total_owed) || 0).toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES
+                                      {formatAmount(studentOwed(s), currency)}
                                     </span>
                                   </div>
                                   <div className="flex flex-wrap gap-1.5">
                                     {(s.concepts || []).map((c, i) => (
                                       <Badge key={i} variant="outline" className="text-xs">
-                                        {c.name} · {(Number(c.balance) || 0).toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+                                        {c.name} · {formatNumber(owed(s.student_id, [c]))}
                                       </Badge>
                                     ))}
                                   </div>

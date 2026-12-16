@@ -209,7 +209,7 @@ export function exportIncomesExcel(
         alignment: { horizontal: isNum ? "right" : c === 0 ? "center" : "left", vertical: "center" },
         border: box(COLORS.gridLight),
       };
-      if (isNum) (s as any).numFmt = c === RATE_COL ? RATE_FMT : NUM_FMT;
+      if (isNum) s.numFmt = c === RATE_COL ? RATE_FMT : NUM_FMT;
       setStyle(r, c, s);
     }
   }

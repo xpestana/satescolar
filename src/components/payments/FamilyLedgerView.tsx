@@ -26,6 +26,10 @@ import { formatDateOnly } from "@/lib/dateUtils";
 import { familySurname, buildPrimaryRepMap } from "@/lib/familyDisplayName";
 import { useFamilyCredits } from "@/hooks/payments/useFamilyCredits";
 import { sectionDisplayName } from "@/lib/gradeLevels";
+import { RateCell } from "@/components/payments/RateCell";
+import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
+import { useTodayRates } from "@/hooks/payments/useTodayRates";
+import { formatAmount, formatNumber, inCurrency, invoiceUsdRate, ledgerRow, ledgerSummary, vesToUsd } from "@/lib/displayCurrency";
 
 interface Props {
   schoolId: string;
@@ -219,24 +223,23 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
     });
   }, [families, childrenByFamily, search, primaryRepByFamily]);
 
-  const totalCharges = useMemo(() => balances.reduce((s: number, b: any) => s + (b.total_amount || 0), 0), [balances]);
   const { byBalanceId: exonerationByBalance, revert } = useConceptExonerations({
     schoolId,
     schoolYearId: schoolYear?.id,
     studentIds: childIds,
   });
 
-  const totalDebt = useMemo(() => balances.reduce((s: number, b: any) => s + (b.balance || 0), 0), [balances]);
-  const totalExonerated = useMemo(
-    () => Object.values(exonerationByBalance).reduce((s: number, e: any) => s + (Number(e.amount_ves) || 0), 0),
-    [exonerationByBalance],
-  );
-  // Lo exonerado vive dentro de paid_amount (invariante del ledger), pero no es dinero cobrado
-  const totalPaid = useMemo(
-    () => Math.max(0, balances.reduce((s: number, b: any) => s + (b.paid_amount || 0), 0) - totalExonerated),
-    [balances, totalExonerated],
-  );
-  const { balance: creditBalance } = useFamilyCredits(selectedFamilyId);
+  // In real dollars, or in Bs with what is owed at today's rate (switch of the page header). Lo
+  // exonerado vive dentro de paid_amount (invariante del ledger), pero no es dinero cobrado.
+  const [currency] = useDisplayCurrency(schoolId);
+  const { rates: todayRates } = useTodayRates(schoolId);
+  const summary = ledgerSummary(balances as any[], Object.values(exonerationByBalance) as any[], todayRates, currency);
+  const totalCharges = summary.total;
+  const totalDebt = summary.pending;
+  const totalPaid = summary.paid;
+  const { balance: creditBalanceVes } = useFamilyCredits(selectedFamilyId);
+  // The family's credit is kept in Bs; in dollars, at today's rate.
+  const creditBalance = currency === "USD" ? vesToUsd(creditBalanceVes, todayRates.USD) ?? 0 : creditBalanceVes;
 
   const balancesByStudent = useMemo(() => {
     const map: Record<string, any[]> = {};
@@ -385,10 +388,10 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
       {/* Family summary */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
         <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Familia</p><p className="font-bold">{familyName(selectedFamily)}</p><p className="text-xs text-muted-foreground mt-1">{familyChildren.length} estudiante(s)</p></CardContent></Card>
-        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Total Cargos</p><p className="font-bold">{totalCharges.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES</p></CardContent></Card>
-        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Total Pagado</p><p className="font-bold text-green-600">{totalPaid.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES</p></CardContent></Card>
-        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Saldo Pendiente</p><p className={`font-bold ${totalDebt > 0 ? "text-destructive" : "text-green-600"}`}>{totalDebt.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES</p></CardContent></Card>
-        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Saldo a Favor</p><p className={`font-bold ${creditBalance > 0.01 ? "text-blue-600" : ""}`}>{creditBalance.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Total Cargos</p><p className="font-bold">{formatAmount(totalCharges, currency)}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Total Pagado</p><p className="font-bold text-green-600">{formatAmount(totalPaid, currency)}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Saldo Pendiente</p><p className={`font-bold ${totalDebt > 0 ? "text-destructive" : "text-green-600"}`}>{formatAmount(totalDebt, currency)}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Saldo a Favor</p><p className={`font-bold ${creditBalance > 0.01 ? "text-blue-600" : ""}`}>{formatAmount(creditBalance, currency)}</p></CardContent></Card>
       </div>
 
       {/* Concept Balances grouped by child */}
@@ -396,7 +399,7 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
         <CardHeader><CardTitle className="text-sm">Saldos por Concepto</CardTitle></CardHeader>
         <CardContent>
           <Table>
-            <TableHeader><TableRow><TableHead>Concepto</TableHead><TableHead>Total</TableHead><TableHead>Pagado</TableHead><TableHead>Pendiente</TableHead><TableHead>Estado</TableHead><TableHead>Exoneración</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Concepto</TableHead><TableHead>Total ({currency})</TableHead><TableHead>Pagado ({currency})</TableHead><TableHead>Pendiente ({currency})</TableHead><TableHead>Estado</TableHead><TableHead>Exoneración</TableHead></TableRow></TableHeader>
             <TableBody>
               {familyChildren.map((c) => {
                 const sid = c.student?.id;
@@ -416,12 +419,13 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
                     </TableRow>,
                   ] : childBalances.map((b: any) => {
                     const exoneration = exonerationByBalance[b.id] || null;
+                    const amounts = ledgerRow(b, todayRates, currency);
                     return (
                     <TableRow key={b.id}>
                       <TableCell className="font-medium">{(b.payment_plan_concepts as any)?.payment_concepts?.name || "—"}</TableCell>
-                      <TableCell>{b.total_amount?.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</TableCell>
-                      <TableCell>{b.paid_amount?.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</TableCell>
-                      <TableCell className="font-medium">{b.balance?.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</TableCell>
+                      <TableCell>{formatNumber(amounts.total)}</TableCell>
+                      <TableCell>{formatNumber(amounts.paid)}</TableCell>
+                      <TableCell className="font-medium">{formatNumber(amounts.pending)}</TableCell>
                       <TableCell><Badge variant={conceptStatusVariant(b.status)}>{conceptStatusLabel(b.status)}</Badge></TableCell>
                       <TableCell>
                         {/* La exoneración se aplica al registrar el pago; aquí solo se ve y se puede quitar */}
@@ -450,7 +454,7 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
         <CardHeader><CardTitle className="text-sm">Historial de Pagos</CardTitle></CardHeader>
         <CardContent>
           <Table>
-            <TableHeader><TableRow><TableHead>Fecha</TableHead><TableHead>Tipo</TableHead><TableHead>Total (VES)</TableHead><TableHead>Conceptos</TableHead><TableHead>Métodos</TableHead><TableHead>Estado</TableHead><TableHead className="w-32">Acciones</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Fecha</TableHead><TableHead>Tipo</TableHead><TableHead>Total ({currency})</TableHead><TableHead>Tasa BCV</TableHead><TableHead>Conceptos</TableHead><TableHead>Métodos</TableHead><TableHead>Estado</TableHead><TableHead className="w-32">Acciones</TableHead></TableRow></TableHeader>
             <TableBody>
               {payments.map((p: any) => (
                 <TableRow key={p.id} className={p.status === "voided" ? "opacity-50" : ""}>
@@ -462,7 +466,8 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
                       <Badge variant="outline" className="text-xs">{studentNameMap[p.student_id] || "Estudiante"}</Badge>
                     )}
                   </TableCell>
-                  <TableCell className="font-medium">{p.total_amount_ves?.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</TableCell>
+                  <TableCell className="font-medium">{formatAmount(inCurrency(p.total_amount_ves || 0, invoiceUsdRate(p).rate, currency), currency)}</TableCell>
+                  <TableCell className="text-xs"><RateCell rate={invoiceUsdRate(p).rate} estimated={invoiceUsdRate(p).estimated} /></TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {(p.payment_items || []).map((item: any, i: number) => (
@@ -509,7 +514,7 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
                   </TableCell>
                 </TableRow>
               ))}
-              {payments.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">Sin pagos registrados</TableCell></TableRow>}
+              {payments.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">Sin pagos registrados</TableCell></TableRow>}
             </TableBody>
           </Table>
         </CardContent>

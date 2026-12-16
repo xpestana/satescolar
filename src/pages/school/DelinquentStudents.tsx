@@ -5,6 +5,9 @@ import { DashboardSkeleton, TableSkeleton } from "@/components/ui/loading-skelet
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
+import { useOwedInCurrency } from "@/hooks/payments/useOwedInCurrency";
+import { formatNumber } from "@/lib/displayCurrency";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,11 +111,14 @@ export default function DelinquentStudents() {
     enabled: !!schoolId,
   });
 
+  // What each one owes, in real dollars or in Bs at today's rate (switch of the header).
+  const { currency, owed } = useOwedInCurrency(schoolId, selectedYear?.id);
+
   // Aggregate delinquent students (already aggregated server-side)
   const delinquentStudents = useMemo(() => {
     return delinquentRows.map((d) => ({
       studentId: d.student_id,
-      totalOwed: Number(d.total_owed) || 0,
+      totalOwed: owed(d.student_id, d.concepts || []),
       concepts: (d.concepts || []).map((c: any) => ({
         ...c,
         // Shape for legacy table rendering
@@ -120,7 +126,7 @@ export default function DelinquentStudents() {
       })),
       oldestDue: null as string | null,
     }));
-  }, [delinquentRows]);
+  }, [delinquentRows, owed]);
 
   const enrollmentMap = useMemo(() => {
     const m: Record<string, any> = {};
@@ -168,7 +174,7 @@ export default function DelinquentStudents() {
   if (billingMode === "family") {
     return (
       <DashboardLayout>
-        <PageHeader title="Familias Morosas" breadcrumbs={[{ label: "Pagos", href: "/pagos" }, { label: "Morosos" }]} />
+        <PageHeader title="Familias Morosas" breadcrumbs={[{ label: "Pagos", href: "/pagos" }, { label: "Morosos" }]} actions={<CurrencySwitch schoolId={schoolId} variant="header" />} />
         {yearSelect}
         {selectedYear?.id ? (
           // key: al cambiar de ano se remonta la vista, para no arrastrar filtros ni
@@ -185,7 +191,7 @@ export default function DelinquentStudents() {
 
   return (
     <DashboardLayout>
-      <PageHeader title="Estudiantes Morosos" breadcrumbs={[{ label: "Pagos", href: "/pagos" }, { label: "Morosos" }]} />
+      <PageHeader title="Estudiantes Morosos" breadcrumbs={[{ label: "Pagos", href: "/pagos" }, { label: "Morosos" }]} actions={<CurrencySwitch schoolId={schoolId} variant="header" />} />
 
       {yearSelect}
 
@@ -220,7 +226,7 @@ export default function DelinquentStudents() {
                   <TableHead>Grado</TableHead>
                   <TableHead>Sección</TableHead>
                   <TableHead>Conceptos Pendientes</TableHead>
-                  <TableHead>Deuda Total (VES)</TableHead>
+                  <TableHead>Deuda Total ({currency})</TableHead>
                   <TableHead>Último Recordatorio</TableHead>
                   <TableHead className="w-20">Historial</TableHead>
                 </TableRow>
@@ -247,7 +253,7 @@ export default function DelinquentStudents() {
                       </TableCell>
                       <TableCell>
                         <span className="text-destructive font-bold flex items-center gap-1">
-                          <AlertTriangle className="h-3 w-3" />{d.totalOwed.toLocaleString("es-VE", { minimumFractionDigits: 2 })}
+                          <AlertTriangle className="h-3 w-3" />{formatNumber(d.totalOwed)}
                         </span>
                       </TableCell>
                       <TableCell className="text-xs">

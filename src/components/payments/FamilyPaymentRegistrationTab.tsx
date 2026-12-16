@@ -18,6 +18,9 @@ import { FamilyPaymentFormModal, type FamilyChildRow } from "@/components/paymen
 import { FamilyPaymentHistoryModal } from "@/components/payments/FamilyPaymentHistoryModal";
 import { familySurname, buildPrimaryRepMap } from "@/lib/familyDisplayName";
 import { sectionDisplayName } from "@/lib/gradeLevels";
+import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
+import { useTodayRates } from "@/hooks/payments/useTodayRates";
+import { formatAmount, pendingByStudent } from "@/lib/displayCurrency";
 
 interface Props {
   schoolId: string;
@@ -146,7 +149,8 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
     queryKey: ["all-student-balances", schoolId, selectedYear?.id],
     queryFn: async () => {
       const { data } = await supabase.from("student_concept_balances")
-        .select("student_id, balance, status")
+        // Currency and rate too: what is owed is shown in real dollars, or in Bs at today's rate.
+        .select("student_id, balance, status, currency, exchange_rate_snapshot, original_amount, total_amount, paid_amount")
         .eq("school_id", schoolId)
         .eq("school_year_id", selectedYear.id);
       return data || [];
@@ -162,13 +166,14 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
     return map;
   }, [studentPlans]);
 
-  const balanceMap = useMemo(() => {
-    const map: Record<string, number> = {};
-    allBalances.forEach((b: any) => {
-      map[b.student_id] = (map[b.student_id] || 0) + (b.balance || 0);
-    });
-    return map;
-  }, [allBalances]);
+  // What each child owes, in real dollars or in Bs at today's rate (switch of the page header).
+  const [currency] = useDisplayCurrency(schoolId);
+  const { rates: todayRates } = useTodayRates(schoolId);
+  const balanceMap = useMemo(
+    () => pendingByStudent(allBalances as any[], todayRates, currency),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allBalances, currency, JSON.stringify(todayRates)],
+  );
 
   // Planes asignables: solo los del año elegido (cada año tiene sus propios planes y montos)
   const { data: availablePlans = [] } = useQuery({
@@ -403,7 +408,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
                     <TableCell className="align-top">
                       {row.pending > 0 ? (
                         <span className="text-destructive font-medium flex items-center gap-1">
-                          <AlertTriangle className="h-3 w-3" />{row.pending.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES
+                          <AlertTriangle className="h-3 w-3" />{formatAmount(row.pending, currency)}
                         </span>
                       ) : (
                         <span className="text-green-600 font-medium">Al día</span>

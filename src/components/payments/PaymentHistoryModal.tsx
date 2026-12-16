@@ -11,6 +11,8 @@ import { useToast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { formatDateOnly } from "@/lib/dateUtils";
 import { getPaymentCoverage } from "@/lib/paymentStatus";
+import { RateCell } from "@/components/payments/RateCell";
+import { formatAmount, invoiceUsdRate, sumKnown, vesToUsd } from "@/lib/displayCurrency";
 import { itemCoverageVes } from "@/lib/paymentItemDiscount";
 
 interface Props {
@@ -109,6 +111,9 @@ export function PaymentHistoryModal({ open, onOpenChange, studentId, studentName
   const toggle = (id: string) => setExpanded((p) => ({ ...p, [id]: !p[id] }));
 
   const totalGlobal = payments.reduce((s: number, p: any) => s + (Number(p.total_amount_ves) || 0), 0);
+  // Each invoice in dollars at the BCV rate of the day it was charged.
+  const usdOf = (p: any) => vesToUsd(Number(p.total_amount_ves) || 0, invoiceUsdRate(p).rate);
+  const totalUsd = sumKnown(payments.map(usdOf));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -128,7 +133,7 @@ export function PaymentHistoryModal({ open, onOpenChange, studentId, studentName
           <>
             <div className="flex justify-between items-center mb-2 text-sm">
               <span className="text-muted-foreground">{payments.length} pago(s) registrado(s)</span>
-              <Badge variant="outline" className="text-base">Total: {totalGlobal.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES</Badge>
+              <Badge variant="outline" className="text-base">Total: {totalGlobal.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES · {formatAmount(totalUsd.total, "USD")}{totalUsd.missing > 0 ? "*" : ""}</Badge>
             </div>
             <Table>
               <TableHeader>
@@ -138,6 +143,8 @@ export function PaymentHistoryModal({ open, onOpenChange, studentId, studentName
                   <TableHead>Factura</TableHead>
                   <TableHead>Conceptos</TableHead>
                   <TableHead>Total VES</TableHead>
+                  <TableHead className="text-right">Tasa BCV</TableHead>
+                  <TableHead className="text-right">Total USD</TableHead>
                   <TableHead>Pago</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead className="w-20">Acción</TableHead>
@@ -161,6 +168,8 @@ export function PaymentHistoryModal({ open, onOpenChange, studentId, studentName
                       </TableCell>
                       <TableCell className="text-xs whitespace-nowrap">{(p.payment_items || []).length} concepto(s)</TableCell>
                       <TableCell className="font-medium whitespace-nowrap">{Number(p.total_amount_ves).toLocaleString("es-VE", { minimumFractionDigits: 2 })}</TableCell>
+                      <TableCell className="text-xs text-right whitespace-nowrap"><RateCell rate={invoiceUsdRate(p).rate} estimated={invoiceUsdRate(p).estimated} /></TableCell>
+                      <TableCell className="whitespace-nowrap text-right">{formatAmount(usdOf(p), "USD")}</TableCell>
                       <TableCell>
                         {(() => {
                           const cov = getPaymentCoverage(p);
@@ -178,7 +187,7 @@ export function PaymentHistoryModal({ open, onOpenChange, studentId, studentName
                     </TableRow>
                     {expanded[p.id] && (
                       <TableRow key={p.id + "-detail"} className="bg-muted/30">
-                        <TableCell colSpan={8} className="p-3">
+                        <TableCell colSpan={10} className="p-3">
                           <div className="grid md:grid-cols-2 gap-4 text-xs">
                             <div>
                               <p className="font-semibold mb-1">Conceptos pagados</p>

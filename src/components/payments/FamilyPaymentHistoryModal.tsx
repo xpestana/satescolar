@@ -13,6 +13,8 @@ import { formatDateOnly } from "@/lib/dateUtils";
 import { getPaymentCoverage } from "@/lib/paymentStatus";
 import { itemCoverageVes } from "@/lib/paymentItemDiscount";
 import { useFamilyCredits } from "@/hooks/payments/useFamilyCredits";
+import { RateCell } from "@/components/payments/RateCell";
+import { formatAmount, invoiceUsdRate, sumKnown, vesToUsd } from "@/lib/displayCurrency";
 import { EditPaymentModal } from "@/components/payments/EditPaymentModal";
 
 interface Props {
@@ -121,6 +123,9 @@ export function FamilyPaymentHistoryModal({ open, onOpenChange, familyId, family
   const toggle = (id: string) => setExpanded((p) => ({ ...p, [id]: !p[id] }));
 
   const totalGlobal = payments.reduce((s: number, p: any) => s + (Number(p.total_amount_ves) || 0), 0);
+  // Each invoice in dollars at the BCV rate of the day it was charged.
+  const usdOf = (p: any) => vesToUsd(Number(p.total_amount_ves) || 0, invoiceUsdRate(p).rate);
+  const totalUsd = sumKnown(payments.map(usdOf));
 
   const { entries: creditEntries, balance: creditBalance } = useFamilyCredits(open ? familyId : null);
 
@@ -173,7 +178,7 @@ export function FamilyPaymentHistoryModal({ open, onOpenChange, familyId, family
           <>
             <div className="flex justify-between items-center mb-2 text-sm">
               <span className="text-muted-foreground">{payments.length} pago(s) registrado(s)</span>
-              <Badge variant="outline" className="text-base">Total: {totalGlobal.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES</Badge>
+              <Badge variant="outline" className="text-base">Total: {totalGlobal.toLocaleString("es-VE", { minimumFractionDigits: 2 })} VES · {formatAmount(totalUsd.total, "USD")}{totalUsd.missing > 0 ? "*" : ""}</Badge>
             </div>
             <Table>
               <TableHeader>
@@ -184,6 +189,8 @@ export function FamilyPaymentHistoryModal({ open, onOpenChange, familyId, family
                   <TableHead>Tipo</TableHead>
                   <TableHead>Conceptos</TableHead>
                   <TableHead>Total VES</TableHead>
+                  <TableHead className="text-right">Tasa BCV</TableHead>
+                  <TableHead className="text-right">Total USD</TableHead>
                   <TableHead>Pago</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead className="w-20">Acción</TableHead>
@@ -214,6 +221,8 @@ export function FamilyPaymentHistoryModal({ open, onOpenChange, familyId, family
                       </TableCell>
                       <TableCell className="text-xs whitespace-nowrap">{(p.payment_items || []).length} concepto(s)</TableCell>
                       <TableCell className="font-medium whitespace-nowrap">{Number(p.total_amount_ves).toLocaleString("es-VE", { minimumFractionDigits: 2 })}</TableCell>
+                      <TableCell className="text-xs text-right whitespace-nowrap"><RateCell rate={invoiceUsdRate(p).rate} estimated={invoiceUsdRate(p).estimated} /></TableCell>
+                      <TableCell className="whitespace-nowrap text-right">{formatAmount(usdOf(p), "USD")}</TableCell>
                       <TableCell>
                         {(() => {
                           const cov = getPaymentCoverage(p);
@@ -236,7 +245,7 @@ export function FamilyPaymentHistoryModal({ open, onOpenChange, familyId, family
                     </TableRow>
                     {expanded[p.id] && (
                       <TableRow key={p.id + "-detail"} className="bg-muted/30">
-                        <TableCell colSpan={9} className="p-3">
+                        <TableCell colSpan={11} className="p-3">
                           <div className="grid md:grid-cols-2 gap-4 text-xs">
                             <div>
                               <p className="font-semibold mb-1">Conceptos pagados</p>
