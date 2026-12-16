@@ -171,7 +171,18 @@ describe("summarizePaymentRows", () => {
       row({ amountVes: 1500, discountVes: 100, lines: [line({ amountVes: 1000, discountVes: 100 }), line({ amountVes: 500 })] }),
       row({ amountVes: 250, exoneratedVes: 800, lines: [line({ amountVes: 250 }), line({ kind: "exoneracion", amountVes: 0, exoneratedVes: 800 })] }),
     ]);
-    expect(totals).toEqual({ payments: 2, lines: 4, amountVes: 1750, discountVes: 100, exoneratedVes: 800 });
+    expect(totals).toMatchObject({ payments: 2, lines: 4, amountVes: 1750, discountVes: 100, exoneratedVes: 800 });
+    // Without a rate the invoices are not counted in dollars.
+    expect(totals).toMatchObject({ amountUsd: 0, withoutRate: 2 });
+  });
+
+  it("suma en dólares cada factura a la tasa de su día", () => {
+    const totals = summarizePaymentRows([
+      row({ amountVes: 1500, discountVes: 150, usdRate: 150 }),
+      row({ amountVes: 4000, exoneratedVes: 800, usdRate: 400 }),
+      row({ amountVes: 999, usdRate: null }),
+    ]);
+    expect(totals).toMatchObject({ amountUsd: 20, discountUsd: 1, exoneratedUsd: 2, withoutRate: 1 });
   });
 });
 
@@ -229,7 +240,18 @@ describe("buildPaymentReportRows", () => {
     },
   };
 
-  it("una factura familiar con 3 hijos es UNA fila con 3 líneas", () => {
+  it("lleva la tasa de la factura, la calculada de las viejas, y ninguna si no hay", () => {
+    const rows = buildPaymentReportRows({
+      payments: [
+        { ...familyPayment, id: "a", concept_rates: { USD: 156.37 } },
+        { ...familyPayment, id: "b", concept_rates: null, usd_rate_estimated: 122.84 },
+        { ...familyPayment, id: "c", concept_rates: null },
+      ],
+    }, context);
+    expect(rows.map((r) => [r.usdRate, r.usdRateEstimated])).toEqual([[156.37, false], [122.84, true], [null, false]]);
+  });
+
+    it("una factura familiar con 3 hijos es UNA fila con 3 líneas", () => {
     const rows = buildPaymentReportRows({ payments: [familyPayment], items, methodEntries }, context);
     expect(rows).toHaveLength(1);
     const invoice = rows[0];

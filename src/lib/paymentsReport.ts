@@ -63,6 +63,9 @@ export interface PaymentReportRow {
   amountVes: number;
   /** `payments.total_amount_ves`, el total emitido. */
   paymentTotalVes: number;
+  /** USD rate of the invoice's day (frozen, or calculated for old invoices); null if unknown. */
+  usdRate?: number | null;
+  usdRateEstimated?: boolean;
   discountVes: number;
   exoneratedVes: number;
   /** Sobrante de esta factura guardado como saldo a favor de la familia. */
@@ -215,6 +218,12 @@ export interface PaymentsReportTotals {
   amountVes: number;
   discountVes: number;
   exoneratedVes: number;
+  /** The same in dollars, each invoice at its own rate. */
+  amountUsd?: number;
+  discountUsd?: number;
+  exoneratedUsd?: number;
+  /** Invoices left out of the dollar totals for lack of a rate. */
+  withoutRate?: number;
 }
 
 export function summarizePaymentRows(rows: PaymentReportRow[]): PaymentsReportTotals {
@@ -222,11 +231,23 @@ export function summarizePaymentRows(rows: PaymentReportRow[]): PaymentsReportTo
   let amountVes = 0;
   let discountVes = 0;
   let exoneratedVes = 0;
+  let amountUsd = 0;
+  let discountUsd = 0;
+  let exoneratedUsd = 0;
+  let withoutRate = 0;
   rows.forEach((row) => {
     lines += row.lines.length;
     amountVes += row.amountVes;
     discountVes += row.discountVes;
     exoneratedVes += row.exoneratedVes;
+    const rate = row.usdRate ?? null;
+    if (rate && rate > 0) {
+      amountUsd += row.amountVes / rate;
+      discountUsd += row.discountVes / rate;
+      exoneratedUsd += row.exoneratedVes / rate;
+    } else if (row.amountVes || row.discountVes || row.exoneratedVes) {
+      withoutRate += 1;
+    }
   });
   return {
     payments: rows.length,
@@ -234,6 +255,10 @@ export function summarizePaymentRows(rows: PaymentReportRow[]): PaymentsReportTo
     amountVes: parseFloat(amountVes.toFixed(2)),
     discountVes: parseFloat(discountVes.toFixed(2)),
     exoneratedVes: parseFloat(exoneratedVes.toFixed(2)),
+    amountUsd: parseFloat(amountUsd.toFixed(2)),
+    discountUsd: parseFloat(discountUsd.toFixed(2)),
+    exoneratedUsd: parseFloat(exoneratedUsd.toFixed(2)),
+    withoutRate,
   };
 }
 

@@ -17,6 +17,9 @@ export interface IncomeExcelRow {
   inscripcion: number;
   seguro: number;
   otros: number;
+  /** USD rate of the invoice's day; null for an old invoice without one. */
+  tasa?: number | null;
+  totalUsd?: number | null;
 }
 
 export interface IncomeTotals {
@@ -25,6 +28,10 @@ export interface IncomeTotals {
   inscripcion: number;
   seguro: number;
   otros: number;
+  /** Sum in dollars of the invoices that have a rate. */
+  totalUsd?: number;
+  /** Invoices left out of totalUsd for lack of a rate. */
+  sinTasa?: number;
 }
 
 export interface IncomeExcelMeta {
@@ -36,10 +43,14 @@ export interface IncomeExcelMeta {
 const HEADERS = [
   "N°", "Fecha", "RIF", "Nombre / Razón Social", "N° Factura", "N° Control",
   "Total Ingresos", "Mensualidad", "Inscripción", "Seguro Escolar", "Otros",
+  // Added at the end so the fiscal columns keep their place.
+  "Tasa BCV (Bs/USD)", "Total USD",
 ];
 const COL_COUNT = HEADERS.length;
-const NUM_COLS = [6, 7, 8, 9, 10];
+const NUM_COLS = [6, 7, 8, 9, 10, 11, 12];
 const NUM_FMT = "#,##0.00";
+const RATE_COL = 11;
+const RATE_FMT = "#,##0.00##";
 
 // Palette (Excel-friendly hex RGB).
 const COLORS = {
@@ -97,6 +108,8 @@ export function exportIncomesExcel(
       r.inscripcion || 0,
       r.seguro || 0,
       r.otros || 0,
+      r.tasa ?? "sin tasa",
+      r.totalUsd ?? "—",
     ]);
   });
 
@@ -109,6 +122,7 @@ export function exportIncomesExcel(
   totalsRow[8] = totals.inscripcion;
   totalsRow[9] = totals.seguro;
   totalsRow[10] = totals.otros;
+  totalsRow[12] = totals.totalUsd ?? 0;
   aoa.push(totalsRow);
 
   // Blank separator
@@ -123,6 +137,7 @@ export function exportIncomesExcel(
     ["Inscripción", totals.inscripcion],
     ["Seguro Escolar", totals.seguro],
     ["Otros", totals.otros],
+    [totals.sinTasa ? `Total Ingresos USD (sin ${totals.sinTasa} sin tasa)` : "Total Ingresos USD", totals.totalUsd ?? 0],
   ];
   const sumStartIdx = aoa.length;
   sumConcepts.forEach(([label, value]) => {
@@ -136,7 +151,7 @@ export function exportIncomesExcel(
 
   ws["!cols"] = [
     { wch: 5 }, { wch: 12 }, { wch: 13 }, { wch: 30 }, { wch: 12 }, { wch: 12 },
-    { wch: 16 }, { wch: 14 }, { wch: 13 }, { wch: 15 }, { wch: 12 },
+    { wch: 16 }, { wch: 14 }, { wch: 13 }, { wch: 15 }, { wch: 12 }, { wch: 14 }, { wch: 13 },
   ];
 
   const setStyle = (r: number, c: number, s: Style) => {
@@ -194,7 +209,7 @@ export function exportIncomesExcel(
         alignment: { horizontal: isNum ? "right" : c === 0 ? "center" : "left", vertical: "center" },
         border: box(COLORS.gridLight),
       };
-      if (isNum) (s as any).numFmt = NUM_FMT;
+      if (isNum) (s as any).numFmt = c === RATE_COL ? RATE_FMT : NUM_FMT;
       setStyle(r, c, s);
     }
   }

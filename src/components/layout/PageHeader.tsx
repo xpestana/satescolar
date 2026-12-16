@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import networkImage from "@/assets/network-tech.png";
@@ -12,6 +13,8 @@ interface PageHeaderProps {
   breadcrumbs: Breadcrumb[];
   imageUrl?: string;
   description?: string;
+  /** Controls shown in the top-right corner (e.g. the USD | Bs switch of the payment screens). */
+  actions?: ReactNode;
 }
 
 // Diccionario de descripciones persuasivas por título.
@@ -118,7 +121,7 @@ function getDescription(title: string, custom?: string) {
   return lookupDescription(title);
 }
 
-export function PageHeader({ title, breadcrumbs, imageUrl, description }: PageHeaderProps) {
+export function PageHeader({ title, breadcrumbs, imageUrl, description, actions }: PageHeaderProps) {
   const desc = getDescription(title, description);
   return (
     <div className="relative overflow-hidden rounded-xl bg-primary mb-6">
@@ -145,6 +148,7 @@ export function PageHeader({ title, breadcrumbs, imageUrl, description }: PageHe
             </p>
           )}
         </div>
+        {actions && <div className="shrink-0 self-start">{actions}</div>}
         <div className="hidden md:block shrink-0">
           <img
             src={imageUrl || networkImage}

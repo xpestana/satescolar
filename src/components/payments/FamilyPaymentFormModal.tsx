@@ -252,6 +252,10 @@ export function FamilyPaymentFormModal({ open, onOpenChange, family, familyStude
       const r = getRate(cur);
       if (r > 0) map[cur] = r;
     });
+    // The USD rate always goes too (even for EUR-only invoices): the screens show every invoice
+    // in dollars at the rate of its day.
+    const usd = getRate("USD");
+    if (usd > 0 && !map.USD) map.USD = usd;
     return Object.keys(map).length > 0 ? map : null;
   };
 

@@ -18,6 +18,8 @@ import { printInvoiceOverlay } from "@/components/payments/InvoiceOverlayPrint";
 import { buildInvoiceData } from "@/lib/buildInvoiceData";
 import { downloadPaymentReceiptPdf } from "@/lib/paymentReceiptPdf";
 import { useToast } from "@/hooks/use-toast";
+import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
+import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
 import type { InvoiceTemplate } from "@/pages/school/InvoiceTemplateConfig";
 import { Download, ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -34,7 +36,7 @@ import {
   type SortDirection,
 } from "@/lib/paymentsReport";
 
-const fmt = (n: number) => n.toLocaleString("es-VE", { minimumFractionDigits: 2 });
+const fmt = (n: number | undefined) => (n ?? 0).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
  * Reporte de Pagos (`/pagos/reporte`): consulta transversal de todo lo cobrado, descontado y
@@ -43,6 +45,8 @@ const fmt = (n: number) => n.toLocaleString("es-VE", { minimumFractionDigits: 2 
  */
 export default function PaymentsReport() {
   const { schoolId, isLoading: schoolLoading } = useSchoolId();
+  const [currency] = useDisplayCurrency(schoolId);
+  const inUsd = currency === "USD";
   const { schoolYears, selectedYearId, setSelectedYearId, selectedYear, isLoading: yearsLoading } =
     useSchoolYearSelection(schoolId);
 
@@ -192,6 +196,7 @@ export default function PaymentsReport() {
       <PageHeader
         title="Reporte de Pagos"
         breadcrumbs={[{ label: "Pagos", href: "/pagos" }, { label: "Reporte de Pagos" }]}
+        actions={<CurrencySwitch schoolId={schoolId} variant="header" />}
       />
 
       <SchoolYearSelect
@@ -217,10 +222,16 @@ export default function PaymentsReport() {
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Facturas</p><p className="text-lg font-bold">{totals.payments}</p></CardContent></Card>
         <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Conceptos</p><p className="text-lg font-bold">{totals.lines}</p></CardContent></Card>
-        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Cobrado (VES)</p><p className="text-lg font-bold">{fmt(totals.amountVes)}</p></CardContent></Card>
-        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Descuentos</p><p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{fmt(totals.discountVes)}</p></CardContent></Card>
-        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Exonerado</p><p className="text-lg font-bold text-purple-700 dark:text-purple-400">{fmt(totals.exoneratedVes)}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Cobrado ({currency})</p><p className="text-lg font-bold">{fmt(inUsd ? totals.amountUsd : totals.amountVes)}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Descuentos ({currency})</p><p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{fmt(inUsd ? totals.discountUsd : totals.discountVes)}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Exonerado ({currency})</p><p className="text-lg font-bold text-purple-700 dark:text-purple-400">{fmt(inUsd ? totals.exoneratedUsd : totals.exoneratedVes)}</p></CardContent></Card>
       </div>
+      {inUsd && (
+        <p className="-mt-2 mb-4 text-xs text-muted-foreground">
+          Cada factura se pasa a dólares con la tasa BCV del día en que se cobró.
+          {(totals.withoutRate ?? 0) > 0 && ` ${totals.withoutRate} factura(s) antigua(s) sin tasa no se cuentan.`}
+        </p>
+      )}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
@@ -249,6 +260,7 @@ export default function PaymentsReport() {
               onSort={handleSort}
               onPrintInvoice={handlePrintInvoice}
               onDownloadReceipt={handleDownloadReceipt}
+              currency={currency}
             />
           )}
         </CardContent>

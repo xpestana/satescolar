@@ -3298,6 +3298,7 @@ export type Database = {
           student_id: string | null
           total_amount_ves: number
           updated_at: string
+          usd_rate_estimated: number | null
           void_reason: string | null
           voided_at: string | null
           voided_by: string | null
@@ -3322,6 +3323,7 @@ export type Database = {
           student_id?: string | null
           total_amount_ves?: number
           updated_at?: string
+          usd_rate_estimated?: number | null
           void_reason?: string | null
           voided_at?: string | null
           voided_by?: string | null
@@ -3346,6 +3348,7 @@ export type Database = {
           student_id?: string | null
           total_amount_ves?: number
           updated_at?: string
+          usd_rate_estimated?: number | null
           void_reason?: string | null
           voided_at?: string | null
           voided_by?: string | null

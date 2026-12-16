@@ -16,6 +16,10 @@ import { BarChart3, Download } from "lucide-react";
 import { exportIncomesExcel } from "@/lib/incomesExcel";
 import { SchoolYearSelect } from "@/components/payments/SchoolYearSelect";
 import { useSchoolYearSelection } from "@/hooks/useSchoolYearSelection";
+import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
+import { RateCell } from "@/components/payments/RateCell";
+import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
+import { formatNumber, inCurrency, invoiceUsdRate, sumKnown, vesToUsd } from "@/lib/displayCurrency";
 
 interface IncomeRow {
   id: string;
@@ -31,6 +35,10 @@ interface IncomeRow {
   inscripcion: number;
   seguro: number;
   otros: number;
+  /** USD rate of the invoice's day (frozen, or calculated for old invoices); null if unknown. */
+  tasa: number | null;
+  tasaEstimada: boolean;
+  totalUsd: number | null;
 }
 
 const MONTH_NAMES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -43,6 +51,7 @@ const formatMonthLabel = (yyyymm: string) => {
 
 export default function IncomesReport() {
   const { schoolId, isLoading: schoolLoading } = useSchoolId();
+  const [currency] = useDisplayCurrency(schoolId);
   const [filterMonth, setFilterMonth] = useState<string>("");
   const [filters, setFilters] = useState({
     fecha: "", rif: "", nombre: "",
@@ -71,7 +80,7 @@ export default function IncomesReport() {
     queryFn: async () => {
       const { data } = (await supabase.from("payments").select(`
         id, payment_date, invoice_number, control_number,
-        invoice_rif, invoice_name, total_amount_ves,
+        invoice_rif, invoice_name, total_amount_ves, concept_rates, usd_rate_estimated,
         payment_method_entries(reference_code, method, amount_ves),
         payment_items(
           amount_ves,
@@ -116,6 +125,7 @@ export default function IncomesReport() {
           .filter((i) => i.payment_plan_concepts?.payment_concepts?.concept_type === type)
           .reduce((s: number, i: any) => s + (i.amount_ves || 0), 0);
 
+      const { rate, estimated } = invoiceUsdRate(p);
       return {
         id: p.id,
         operacion: monthCounters[mes],
@@ -130,14 +140,25 @@ export default function IncomesReport() {
         inscripcion: byType("inscripcion"),
         seguro: byType("seguro_escolar"),
         otros: others.reduce((s: number, o: any) => s + (o.amount_ves || 0), 0),
+        tasa: rate,
+        tasaEstimada: estimated,
+        totalUsd: vesToUsd(p.total_amount_ves || 0, rate),
       };
     });
   }, [rawPayments]);
 
+  // An amount of the row in the chosen currency (dollars at the rate of the invoice's day).
+  const shown = (r: IncomeRow, ves: number) => inCurrency(ves, r.tasa, currency);
+
   const filtered = useMemo(() => rows.filter((r) => {
     if (filterMonth && r.mes !== filterMonth) return false;
     const matchText = (val: string, fil: string) => !fil || val.toLowerCase().includes(fil.toLowerCase());
-    const matchNum = (val: number, fil: string) => !fil || val >= parseFloat(fil);
+    // The "≥ monto" filters compare in the currency on screen.
+    const matchNum = (ves: number, fil: string) => {
+      if (!fil) return true;
+      const v = inCurrency(ves, r.tasa, currency);
+      return v !== null && v >= parseFloat(fil);
+    };
     return (
       matchText(r.fecha, filters.fecha) &&
       matchText(r.rif, filters.rif) &&
@@ -150,7 +171,7 @@ export default function IncomesReport() {
       matchNum(r.seguro, filters.seguro) &&
       matchNum(r.otros, filters.otros)
     );
-  }), [rows, filters, filterMonth]);
+  }), [rows, filters, filterMonth, currency]);
 
   const totals = useMemo(() => filtered.reduce(
     (acc, r) => ({
@@ -163,7 +184,23 @@ export default function IncomesReport() {
     { total: 0, mensualidad: 0, inscripcion: 0, seguro: 0, otros: 0 }
   ), [filtered]);
 
-  const fmt = (n: number) => n.toLocaleString("es-VE", { minimumFractionDigits: 2 });
+  // The same totals in dollars, each invoice at its own rate; invoices without a rate are counted apart.
+  const usdTotals = useMemo(() => {
+    const sum = (pick: (r: IncomeRow) => number) => sumKnown(filtered.map((r) => vesToUsd(pick(r), r.tasa)));
+    const total = sum((r) => r.total);
+    return {
+      total: total.total,
+      mensualidad: sum((r) => r.mensualidad).total,
+      inscripcion: sum((r) => r.inscripcion).total,
+      seguro: sum((r) => r.seguro).total,
+      otros: sum((r) => r.otros).total,
+      sinTasa: total.missing,
+    };
+  }, [filtered]);
+  const shownTotals = currency === "USD" ? usdTotals : totals;
+
+  const fmt = (n: number | null) => (n === null ? "—" : formatNumber(n));
+  const unit = currency === "USD" ? "USD" : "VES";
   const setFilter = (k: keyof typeof filters) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setFilters((prev) => ({ ...prev, [k]: e.target.value }));
 
@@ -172,14 +209,23 @@ export default function IncomesReport() {
     const monthLabel = filterMonth ? formatMonthLabel(filterMonth) : "Todos los meses";
     const safe = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
     const parts = ["Ingresos", safe(yearLabel), safe(filterMonth || "todos")].filter(Boolean);
-    exportIncomesExcel(filtered, totals, { schoolName, yearLabel, monthLabel }, parts.join("_"));
+    exportIncomesExcel(
+      filtered,
+      { ...totals, totalUsd: usdTotals.total, sinTasa: usdTotals.sinTasa },
+      { schoolName, yearLabel, monthLabel },
+      parts.join("_"),
+    );
   };
 
   if (schoolLoading || !schoolId) return <DashboardLayout><DashboardSkeleton /></DashboardLayout>;
 
   return (
     <DashboardLayout>
-      <PageHeader title="Ingresos" breadcrumbs={[{ label: "Pagos" }, { label: "Ingresos" }]} />
+      <PageHeader
+        title="Ingresos"
+        breadcrumbs={[{ label: "Pagos" }, { label: "Ingresos" }]}
+        actions={<CurrencySwitch schoolId={schoolId} variant="header" />}
+      />
 
       <SchoolYearSelect
         years={years}
@@ -221,20 +267,30 @@ export default function IncomesReport() {
       {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
         {[
-          { label: "Total Ingresos", value: totals.total },
-          { label: "Mensualidad", value: totals.mensualidad },
-          { label: "Inscripción", value: totals.inscripcion },
-          { label: "Seguro Escolar", value: totals.seguro },
-          { label: "Otros", value: totals.otros },
+          { label: "Total Ingresos", value: shownTotals.total },
+          { label: "Mensualidad", value: shownTotals.mensualidad },
+          { label: "Inscripción", value: shownTotals.inscripcion },
+          { label: "Seguro Escolar", value: shownTotals.seguro },
+          { label: "Otros", value: shownTotals.otros },
         ].map(({ label, value }) => (
           <Card key={label}>
             <CardContent className="pt-4 pb-3">
               <p className="text-xs text-muted-foreground mb-1">{label}</p>
-              <p className="text-base font-bold font-mono">{fmt(value)}</p>
+              <p className="text-base font-bold font-mono">{fmt(value)} <span className="text-xs font-normal text-muted-foreground">{unit}</span></p>
             </CardContent>
           </Card>
         ))}
       </div>
+      {currency === "USD" && usdTotals.sinTasa > 0 && (
+        <p className="text-xs text-amber-700 dark:text-amber-400 -mt-2 mb-4">
+          {usdTotals.sinTasa} factura(s) antigua(s) sin tasa guardada no se cuentan en dólares.
+        </p>
+      )}
+      {currency === "USD" && (
+        <p className="text-xs text-muted-foreground -mt-2 mb-4">
+          Cada factura se pasa a dólares con la tasa BCV del día en que se cobró.
+        </p>
+      )}
 
       {/* Table */}
       <Card>
@@ -262,7 +318,9 @@ export default function IncomesReport() {
                     <TableHead className="min-w-[160px]">Nombre / Razón Social</TableHead>
                     <TableHead className="min-w-[110px]">N° Factura</TableHead>
                     <TableHead className="min-w-[110px]">N° Control</TableHead>
-                    <TableHead className="min-w-[130px] text-right">Total Ingresos</TableHead>
+                    <TableHead className="min-w-[130px] text-right">Total Ingresos ({unit})</TableHead>
+                    <TableHead className="min-w-[110px] text-right">Tasa BCV</TableHead>
+                    <TableHead className="min-w-[120px] text-right">{currency === "USD" ? "Total Bs" : "Total USD"}</TableHead>
                     <TableHead className="min-w-[110px] text-right">Mensualidad</TableHead>
                     <TableHead className="min-w-[110px] text-right">Inscripción</TableHead>
                     <TableHead className="min-w-[120px] text-right">Seguro Escolar</TableHead>
@@ -288,6 +346,8 @@ export default function IncomesReport() {
                     <TableHead className="py-1 font-normal">
                       <Input placeholder="≥ monto" type="number" className="h-7 text-xs" value={filters.total} onChange={setFilter("total")} />
                     </TableHead>
+                    <TableHead className="py-1 font-normal" />
+                    <TableHead className="py-1 font-normal" />
                     <TableHead className="py-1 font-normal">
                       <Input placeholder="≥ monto" type="number" className="h-7 text-xs" value={filters.mensualidad} onChange={setFilter("mensualidad")} />
                     </TableHead>
@@ -305,7 +365,7 @@ export default function IncomesReport() {
                 <TableBody>
                   {filtered.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={11} className="text-center text-muted-foreground py-12">
+                      <TableCell colSpan={13} className="text-center text-muted-foreground py-12">
                         No hay pagos registrados para este período
                       </TableCell>
                     </TableRow>
@@ -320,11 +380,13 @@ export default function IncomesReport() {
                         <TableCell className="text-sm">{r.nombre || "—"}</TableCell>
                         <TableCell className="text-xs font-mono">{r.factura || "—"}</TableCell>
                         <TableCell className="text-xs font-mono">{r.control || "—"}</TableCell>
-                        <TableCell className="text-sm text-right font-medium">{fmt(r.total)}</TableCell>
-                        <TableCell className="text-xs text-right">{r.mensualidad > 0 ? fmt(r.mensualidad) : "—"}</TableCell>
-                        <TableCell className="text-xs text-right">{r.inscripcion > 0 ? fmt(r.inscripcion) : "—"}</TableCell>
-                        <TableCell className="text-xs text-right">{r.seguro > 0 ? fmt(r.seguro) : "—"}</TableCell>
-                        <TableCell className="text-xs text-right">{r.otros > 0 ? fmt(r.otros) : "—"}</TableCell>
+                        <TableCell className="text-sm text-right font-medium">{fmt(shown(r, r.total))}</TableCell>
+                        <TableCell className="text-xs text-right"><RateCell rate={r.tasa} estimated={r.tasaEstimada} /></TableCell>
+                        <TableCell className="text-xs text-right text-muted-foreground">{fmt(currency === "USD" ? r.total : r.totalUsd)}</TableCell>
+                        <TableCell className="text-xs text-right">{r.mensualidad > 0 ? fmt(shown(r, r.mensualidad)) : "—"}</TableCell>
+                        <TableCell className="text-xs text-right">{r.inscripcion > 0 ? fmt(shown(r, r.inscripcion)) : "—"}</TableCell>
+                        <TableCell className="text-xs text-right">{r.seguro > 0 ? fmt(shown(r, r.seguro)) : "—"}</TableCell>
+                        <TableCell className="text-xs text-right">{r.otros > 0 ? fmt(shown(r, r.otros)) : "—"}</TableCell>
                       </TableRow>
                     ))
                   )}

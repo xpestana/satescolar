@@ -1,3 +1,4 @@
+import { invoiceUsdRate } from "@/lib/displayCurrency";
 import type { PaymentReportLine, PaymentReportRow } from "@/lib/paymentsReport";
 
 /**
@@ -61,6 +62,10 @@ export interface RawPayment {
   observations?: string | null;
   total_amount_ves?: number | null;
   student_id?: string | null;
+  /** Rates the invoice froze ({"USD": 156.37}). */
+  concept_rates?: unknown;
+  /** Calculated USD rate of old invoices without concept_rates. */
+  usd_rate_estimated?: number | null;
 }
 
 export interface RawExoneration {
@@ -72,6 +77,7 @@ export interface RawExoneration {
   original_amount?: number | null;
   currency?: string | null;
   reason?: string | null;
+  exchange_rate?: number | null;
   created_at?: string | null;
 }
 
@@ -168,6 +174,11 @@ function summarizeLines(lines: PaymentReportLine[], ctx: PaymentsReportContext) 
     exoneratedVes: round(lines.reduce((s, l) => s + l.exoneratedVes, 0)),
     hasPartial: lines.some((l) => l.isPartial),
   };
+}
+
+function usdRateOf(payment: RawPayment) {
+  const { rate, estimated } = invoiceUsdRate(payment);
+  return { usdRate: rate, usdRateEstimated: estimated };
 }
 
 export function buildPaymentReportRows(
@@ -290,6 +301,7 @@ export function buildPaymentReportRows(
       holderDocument: text(payment.invoice_rif),
       observations: text(payment.observations),
       paymentTotalVes: num(payment.total_amount_ves),
+      ...usdRateOf(payment),
       creditGeneratedVes: round(creditGenerated.get(paymentId) || 0),
       creditUsedVes: round(creditUsed.get(paymentId) || 0),
       ...methodSummary(methodsByPayment.get(paymentId) || [], ctx.methodLabels),
@@ -316,6 +328,9 @@ export function buildPaymentReportRows(
       holderDocument: "",
       observations: "",
       paymentTotalVes: 0,
+      // An exoneration without invoice: its own rate, when the fee was in dollars.
+      usdRate: text(exoneration.currency) === "USD" && num(exoneration.exchange_rate) > 0 ? num(exoneration.exchange_rate) : null,
+      usdRateEstimated: false,
       creditGeneratedVes: 0,
       creditUsedVes: 0,
       methodIds: [],

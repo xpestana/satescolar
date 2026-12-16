@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateOnly } from "@/lib/dateUtils";
+import { RateCell } from "@/components/payments/RateCell";
+import { formatNumber, vesToUsd, type DisplayCurrency } from "@/lib/displayCurrency";
 import {
   ROW_KIND_LABELS,
   type PaymentReportRow,
@@ -13,7 +15,7 @@ import {
   type SortDirection,
 } from "@/lib/paymentsReport";
 
-const fmt = (n: number) => n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (n: number | null) => (n === null ? "—" : formatNumber(n));
 
 interface Column {
   key: PaymentsReportSortKey | null;
@@ -22,7 +24,7 @@ interface Column {
 }
 
 /** Columnas de la tabla; `key` no nulo = se puede ordenar por ella. */
-const COLUMNS: Column[] = [
+const columnsFor = (currency: DisplayCurrency): Column[] => [
   // Las acciones van primero: imprimir la factura es lo que más se hace desde este reporte
   { key: null, label: "Acciones" },
   { key: null, label: "" },
@@ -32,7 +34,8 @@ const COLUMNS: Column[] = [
   { key: "studentsLabel", label: "Estudiantes" },
   { key: "conceptsLabel", label: "Conceptos" },
   { key: "plansLabel", label: "Plan" },
-  { key: "paymentTotalVes", label: "Total (VES)", className: "text-right" },
+  { key: "paymentTotalVes", label: `Total (${currency})`, className: "text-right" },
+  { key: null, label: "Tasa BCV", className: "text-right" },
   { key: null, label: "Descuento", className: "text-right" },
   { key: null, label: "Exonerado", className: "text-right" },
   { key: null, label: "Métodos" },
@@ -54,6 +57,8 @@ interface Props {
   onPrintInvoice: (paymentId: string) => void;
   /** Descarga el recibo propio del sistema en PDF. */
   onDownloadReceipt: (paymentId: string) => void;
+  /** Currency of the amounts (USD at the rate of each invoice's day). */
+  currency?: DisplayCurrency;
 }
 
 /**
@@ -61,8 +66,13 @@ interface Props {
  * y formas de pago desplegable.
  */
 export function PaymentsReportTable({
-  rows, sortKey, sortDirection, onSort, onPrintInvoice, onDownloadReceipt,
+  rows, sortKey, sortDirection, onSort, onPrintInvoice, onDownloadReceipt, currency = "VES",
 }: Props) {
+  const COLUMNS = columnsFor(currency);
+  // An amount of the invoice in the chosen currency.
+  const shown = (row: PaymentReportRow, ves: number) => (currency === "USD" ? vesToUsd(ves, row.usdRate) : ves);
+  const other = (row: PaymentReportRow, ves: number) =>
+    currency === "USD" ? `${fmt(ves)} VES` : `${fmt(vesToUsd(ves, row.usdRate))} USD`;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const toggle = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
 
@@ -167,16 +177,24 @@ export function PaymentsReportTable({
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{row.plansLabel || "—"}</TableCell>
                 <TableCell className="whitespace-nowrap text-right font-medium">
-                  {row.paymentId ? fmt(row.paymentTotalVes) : "—"}
+                  {row.paymentId ? (
+                    <>
+                      <div>{fmt(shown(row, row.paymentTotalVes))}</div>
+                      <div className="text-xs font-normal text-muted-foreground">{other(row, row.paymentTotalVes)}</div>
+                    </>
+                  ) : "—"}
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right text-xs">
+                  {row.paymentId || row.usdRate ? <RateCell rate={row.usdRate ?? null} estimated={row.usdRateEstimated} /> : "—"}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-right">
                   {row.discountVes > 0
-                    ? <span className="text-emerald-700 dark:text-emerald-400">−{fmt(row.discountVes)}</span>
+                    ? <span className="text-emerald-700 dark:text-emerald-400">−{fmt(shown(row, row.discountVes))}</span>
                     : "—"}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-right">
                   {row.exoneratedVes > 0
-                    ? <span className="text-purple-700 dark:text-purple-400">{fmt(row.exoneratedVes)}</span>
+                    ? <span className="text-purple-700 dark:text-purple-400">{fmt(shown(row, row.exoneratedVes))}</span>
                     : "—"}
                 </TableCell>
                 <TableCell className="min-w-[150px] text-xs">
@@ -208,18 +226,18 @@ export function PaymentsReportTable({
                               {line.gradeLabel && <span className="text-muted-foreground"> · {line.gradeLabel}</span>}
                               {line.discountVes > 0 && (
                                 <span className="text-emerald-700 dark:text-emerald-400" title={line.discountReason}>
-                                  {" "}· desc. −{fmt(line.discountVes)}
+                                  {" "}· desc. −{fmt(shown(row, line.discountVes))}
                                 </span>
                               )}
                               {line.exoneratedVes > 0 && (
                                 <span className="text-purple-700 dark:text-purple-400" title={line.exonerationReason}>
-                                  {" "}· exonerado {fmt(line.exoneratedVes)}
+                                  {" "}· exonerado {fmt(shown(row, line.exoneratedVes))}
                                 </span>
                               )}
                             </span>
                             <span className="whitespace-nowrap font-medium">
-                              {fmt(line.amountVes)} VES
-                              {line.conceptCurrency !== "VES" && line.originalAmount != null && (
+                              {fmt(shown(row, line.amountVes))} {currency}
+                              {currency === "VES" && line.conceptCurrency !== "VES" && line.originalAmount != null && (
                                 <span className="ml-1 font-normal text-muted-foreground">
                                   ({fmt(line.originalAmount)} {line.conceptCurrency})
                                 </span>
@@ -236,12 +254,12 @@ export function PaymentsReportTable({
                         {row.paymentCurrencies && <p className="text-xs text-muted-foreground">Moneda: {row.paymentCurrencies}</p>}
                         {row.creditUsedVes > 0 && (
                           <p className="text-xs text-blue-700 dark:text-blue-400">
-                            Saldo a favor aplicado: {fmt(row.creditUsedVes)} VES
+                            Saldo a favor aplicado: {fmt(shown(row, row.creditUsedVes))} {currency}
                           </p>
                         )}
                         {row.creditGeneratedVes > 0 && (
                           <p className="text-xs text-blue-700 dark:text-blue-400">
-                            Sobrante guardado como saldo a favor: {fmt(row.creditGeneratedVes)} VES
+                            Sobrante guardado como saldo a favor: {fmt(shown(row, row.creditGeneratedVes))} {currency}
                           </p>
                         )}
                         {row.holderDocument && <p className="mt-2 text-xs text-muted-foreground">Facturado a: {row.holderName} · {row.holderDocument}</p>}

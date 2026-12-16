@@ -23,16 +23,19 @@ const INVOICE_HEADERS = [
   "Cobrado (VES)", "Total factura (VES)", "Descuento (VES)", "Exonerado (VES)",
   "Saldo a favor usado (VES)", "Saldo a favor generado (VES)",
   "Métodos", "Banco", "Referencia", "Moneda del pago", "Observaciones",
+  // At the end, so the columns above keep their place.
+  "Tasa BCV (Bs/USD)", "Cobrado (USD)", "Total factura (USD)",
 ];
-const INVOICE_NUM_COLS = [12, 13, 14, 15, 16, 17];
+const INVOICE_NUM_COLS = [12, 13, 14, 15, 16, 17, 23, 24, 25];
 
 const DETAIL_HEADERS = [
   "N° Factura", "Fecha", "Tipo", "Estudiante", "Grado / Sección", "Plan",
   "Concepto", "Tipo de concepto", "Moneda", "Monto original",
   "Monto (VES)", "Descuento (VES)", "Motivo del descuento",
   "Exonerado (VES)", "Motivo de la exoneración", "Cobertura",
+  "Tasa BCV (Bs/USD)", "Monto (USD)",
 ];
-const DETAIL_NUM_COLS = [9, 10, 11, 13];
+const DETAIL_NUM_COLS = [9, 10, 11, 13, 16, 17];
 
 const NUM_FMT = "#,##0.00";
 
@@ -51,6 +54,10 @@ const box = (rgb: string) => ({ top: thin(rgb), bottom: thin(rgb), left: thin(rg
 
 type Style = Record<string, unknown>;
 type Cell = string | number;
+
+/** Bolívares in dollars at the invoice's rate, or "—" without one. */
+const usd = (ves: number, rate: number | null | undefined): Cell =>
+  rate && rate > 0 ? Math.round(((ves || 0) / rate) * 100) / 100 : "—";
 
 const statusLabel = (status: string) => (status === "voided" ? "Anulado" : "Completado");
 
@@ -148,6 +155,9 @@ function buildInvoicesSheet(rows: PaymentReportRow[], totals: PaymentsReportTota
       r.references || "—",
       r.paymentCurrencies || "—",
       r.observations || "",
+      r.usdRate ?? "sin tasa",
+      usd(r.amountVes, r.usdRate),
+      r.paymentId ? usd(r.paymentTotalVes, r.usdRate) : "—",
     ]);
   });
 
@@ -157,6 +167,7 @@ function buildInvoicesSheet(rows: PaymentReportRow[], totals: PaymentsReportTota
   totalsRow[12] = totals.amountVes;
   totalsRow[14] = totals.discountVes;
   totalsRow[15] = totals.exoneratedVes;
+  totalsRow[24] = totals.amountUsd ?? 0;
   aoa.push(totalsRow);
 
   const ws = XLSX.utils.aoa_to_sheet(aoa);
@@ -165,6 +176,7 @@ function buildInvoicesSheet(rows: PaymentReportRow[], totals: PaymentsReportTota
     { wch: 34 }, { wch: 22 }, { wch: 18 }, { wch: 40 }, { wch: 8 },
     { wch: 15 }, { wch: 17 }, { wch: 15 }, { wch: 15 }, { wch: 17 }, { wch: 19 },
     { wch: 24 }, { wch: 22 }, { wch: 16 }, { wch: 14 }, { wch: 30 },
+    { wch: 14 }, { wch: 14 }, { wch: 16 },
   ];
   styleSheet(ws, { colCount, headerRowIdx, dataStartIdx, dataEndIdx: totalsRowIdx, numCols: INVOICE_NUM_COLS, totalsRowIdx });
   return ws;
@@ -203,6 +215,8 @@ function buildDetailSheet(rows: PaymentReportRow[], meta: PaymentsReportExcelMet
         line.exoneratedVes || 0,
         line.exonerationReason || "",
         line.kind === "cuota" ? (line.isPartial ? "Parcial" : "Completo") : "—",
+        r.usdRate ?? "sin tasa",
+        usd(line.amountVes, r.usdRate),
       ]);
     });
   });
@@ -212,6 +226,7 @@ function buildDetailSheet(rows: PaymentReportRow[], meta: PaymentsReportExcelMet
     { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 28 }, { wch: 18 }, { wch: 18 },
     { wch: 24 }, { wch: 16 }, { wch: 9 }, { wch: 14 },
     { wch: 15 }, { wch: 15 }, { wch: 26 }, { wch: 15 }, { wch: 26 }, { wch: 11 },
+    { wch: 14 }, { wch: 13 },
   ];
   styleSheet(ws, { colCount, headerRowIdx, dataStartIdx, dataEndIdx: aoa.length, numCols: DETAIL_NUM_COLS });
   return ws;

@@ -77,7 +77,7 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
     queryKey: ["payments-report", schoolId, schoolYearId],
     queryFn: async () => {
       const { data, error } = await supabase.from("payments")
-        .select("id, payment_date, created_at, status, invoice_number, control_number, invoice_name, invoice_rif, observations, total_amount_ves, student_id")
+        .select("id, payment_date, created_at, status, invoice_number, control_number, invoice_name, invoice_rif, observations, total_amount_ves, student_id, concept_rates, usd_rate_estimated")
         .eq("school_id", schoolId!)
         .eq("school_year_id", schoolYearId!)
         .order("payment_date", { ascending: false });
@@ -133,7 +133,7 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
     queryKey: ["payments-report-exonerations", schoolId, schoolYearId],
     queryFn: async () => {
       const { data, error } = await supabase.from("concept_exonerations")
-        .select("id, payment_id, student_id, plan_concept_id, amount_ves, original_amount, currency, reason, created_at")
+        .select("id, payment_id, student_id, plan_concept_id, amount_ves, original_amount, currency, exchange_rate, reason, created_at")
         .eq("school_id", schoolId!)
         .eq("school_year_id", schoolYearId!)
         .is("reverted_at", null);
