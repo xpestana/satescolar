@@ -314,6 +314,42 @@ llamando directo a `fetch-bcv-rates` aunque ya sea la fecha de hoy.
 encima de la tasa de `exchange_rates`. `PaymentReportModal` (representante) NO lo usa: las
 familias siempre convierten con la tasa oficial.
 
+## Ver en USD o Bs (switch, desde el 16/12/2026)
+Las cuotas se fijan en USD (o EUR) y se cobran en bolívares a la tasa BCV del día; cada factura
+congela esa tasa en `payments.concept_rates` (`{"USD": 156.37}`). En la esquina del encabezado de
+Dashboard, Registro, Estado de cuenta, Morosos, Ingresos, Reporte de Pagos y Dashboard de Nómina
+hay un switch **USD | Bs** (`CurrencySwitch`), recordado por colegio en `localStorage`
+(`payments-display-currency:<school_id>`) y compartido por todas esas pantallas. Arranca en Bs.
+COP no se ofrece: el BCV no lo publica y en la base no hay tasa real de pesos.
+
+**Reglas (`src/lib/displayCurrency.ts`, con pruebas):**
+- **Lo cobrado o pagado** se pasa a USD con la **tasa del día de la operación**, nunca la de hoy
+  (`invoiceUsdRate`: `concept_rates.USD`, o la calculada de las facturas viejas). Las tablas
+  muestran siempre la **Tasa BCV** de cada factura y el total en la otra moneda.
+- **Lo que se debe** va en sus **dólares reales** (`balance / exchange_rate_snapshot`) y, en Bs,
+  a la **tasa de hoy** (`useTodayRates`, misma fuente y override que el formulario de pago).
+  > Cambio de comportamiento: antes "Deuda total"/"Saldo pendiente" sumaban `balance`, que son
+  > bolívares a la tasa del último movimiento de cada cuota (en el Demo, 15,21 M Bs guardados
+  > contra 15,89 M Bs a la tasa del 16/12/2026 por los mismos 16.915 $).
+- **Estado de cuenta:** Pagado = lo cubierto tal como se cobró (Bs) o en sus dólares; Cargos =
+  Pagado + Pendiente; lo exonerado sigue fuera de Pagado. El saldo a favor (en Bs) se pasa a USD
+  con la tasa de hoy.
+- **Morosos:** los RPC devuelven el pendiente en Bs guardados; `useOwedInCurrency` lo convierte
+  con la moneda y la tasa de cada cuota del ledger.
+- **Nómina:** un pago en USD usa su `exchange_rate` y su neto exacto en dólares; uno hecho en Bs
+  no tiene tasa propia y no se cuenta en dólares (se avisa).
+- **Excel** de Ingresos y Reporte de Pagos: las columnas de siempre quedan en su lugar y se
+  agregan **al final** Tasa BCV y los montos en USD.
+
+**Facturas viejas sin tasa** (anteriores a `concept_rates`; 66, jul 2025 – jul 2026):
+`payments.usd_rate_estimated` (migración `20261216140000_payments_usd_rate_estimated.sql`) guarda
+una tasa **calculada**, solo para mostrar (editar un pago sigue usando `concept_rates`). En orden:
+los bolívares cobrados (+ descuento) entre el monto en USD de sus cuotas completas; la tasa de su
+propio método en dólares; la tasa BCV de esa fecha (hasta 4 días antes); la más usada ese día. 65 de
+66 quedaron con tasa; la que no, sale como "sin tasa" y no se suma en dólares. En pantalla la tasa
+calculada lleva un asterisco con su explicación (`RateCell`). Las facturas nuevas guardan siempre
+la tasa USD, aunque el concepto sea en euros.
+
 ## Dashboard de Pagos (`/pagos`)
 
 ### Tarjetas (KPIs)

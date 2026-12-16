@@ -6,6 +6,8 @@ import {
   ledgerSummary,
   pendingByStudent,
   pendingIn,
+  payrollNetIn,
+  payrollUsdRate,
   formatAmount,
   inCurrency,
   invoiceUsdRate,
@@ -131,3 +133,16 @@ describe("estado de cuenta y morosos", () => {
     expect(ledgerSummary([fee], [exonerated], rates, "VES")).toEqual({ total: 22500, paid: 1500, pending: 20000 });
   });
 });
+
+describe("nómina", () => {
+  it("un pago en dólares lleva su tasa y su neto exacto; uno en Bs no tiene tasa", () => {
+    const usd = { currency: "USD", exchange_rate: 400, net_amount: 120, net_amount_ves: 48000 };
+    const ves = { currency: "VES", exchange_rate: 1, net_amount: 3000, net_amount_ves: 3000 };
+    expect(payrollUsdRate(usd)).toBe(400);
+    expect(payrollUsdRate(ves)).toBeNull();
+    expect(payrollNetIn(usd, "USD")).toBe(120);
+    expect(payrollNetIn(usd, "VES")).toBe(48000);
+    expect(payrollNetIn(ves, "USD")).toBeNull();
+  });
+});
+

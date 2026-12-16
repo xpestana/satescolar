@@ -19,6 +19,8 @@ import { PayrollPaymentFormModal } from "@/components/payroll/PayrollPaymentForm
 import { todayCaracasIso } from "@/lib/dateUtils";
 import { CATEGORY_LABELS, STATUS_LABELS, type PayrollBeneficiary, type PayrollCategory, type PayrollPaymentStatus } from "@/lib/payroll/types";
 import { missingBeneficiaryData } from "@/lib/payroll/withholdings/beneficiaryRules";
+import { formatNumber, payrollNetIn, payrollUsdRate } from "@/lib/displayCurrency";
+import { RateCell } from "@/components/payments/RateCell";
 import { resolveRateVersion } from "@/lib/payroll/withholdings/resolveRateVersion";
 
 interface PayrollStaffTabProps {
@@ -151,7 +153,16 @@ export function PayrollStaffTab({ schoolId, periodId, beneficiaries, canRegister
                         )}
                       </TableCell>
                       <TableCell>
-                        {isLive ? payment.net_amount_ves.toLocaleString("es-VE", { minimumFractionDigits: 2 }) : "—"}
+                        {isLive ? (
+                          <>
+                            <div>{payment.net_amount_ves.toLocaleString("es-VE", { minimumFractionDigits: 2 })}</div>
+                            {payrollUsdRate(payment) !== null && (
+                              <div className="text-xs text-muted-foreground whitespace-nowrap">
+                                {formatNumber(payrollNetIn(payment, "USD") ?? 0)} USD · Tasa <RateCell rate={payrollUsdRate(payment)} className="" />
+                              </div>
+                            )}
+                          </>
+                        ) : "—"}
                       </TableCell>
                       <TableCell>
                         {isLive ? (

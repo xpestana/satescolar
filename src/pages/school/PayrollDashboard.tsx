@@ -22,6 +22,9 @@ import { PayrollGuide } from "@/components/payroll/PayrollGuide";
 import { overviewGuide } from "@/components/payroll/payrollGuides";
 import { exportPayrollExcel, type PayrollExcelRow } from "@/lib/payroll/payrollExcel";
 import { CATEGORY_LABELS, METHOD_LABELS, type PayrollCategory } from "@/lib/payroll/types";
+import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
+import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
+import { payrollNetIn } from "@/lib/displayCurrency";
 
 export default function PayrollDashboard() {
   const { schoolId, isLoading: schoolLoading } = useSchoolId();
@@ -35,20 +38,24 @@ export default function PayrollDashboard() {
 
   const [periodId, setPeriodId] = useState<string>("all");
   const { payments } = usePayrollPayments(schoolId, periodId !== "all" ? { periodId } : {});
+  // Bs, or USD at the rate each payment was paid at (switch of the header).
+  const [currency] = useDisplayCurrency(schoolId);
 
   const stats = useMemo(() => {
     const live = payments.filter((p) => p.status !== "voided");
     const paid = live.filter((p) => p.status === "paid");
-    const totalPaidVes = paid.reduce((s, p) => s + (p.net_amount_ves || 0), 0);
+    // In USD a payment made in Bs has no rate of its own: it is counted apart.
+    const totalPaidVes = paid.reduce((s, p) => s + (payrollNetIn(p, currency) ?? 0), 0);
+    const withoutRate = paid.filter((p) => payrollNetIn(p, currency) === null).length;
     const pendingCount = live.filter((p) => p.status !== "paid").length;
 
     const byCategory: Record<string, number> = {};
     for (const p of paid) {
       const cat = p.payroll_beneficiaries?.category ?? "other";
-      byCategory[cat] = (byCategory[cat] ?? 0) + (p.net_amount_ves || 0);
+      byCategory[cat] = (byCategory[cat] ?? 0) + (payrollNetIn(p, currency) ?? 0);
     }
-    return { totalPaidVes, paidCount: paid.length, pendingCount, byCategory };
-  }, [payments]);
+    return { totalPaidVes, paidCount: paid.length, pendingCount, byCategory, withoutRate };
+  }, [payments, currency]);
 
   const handleExport = () => {
     const rows: PayrollExcelRow[] = payments.map((p) => ({
@@ -103,7 +110,13 @@ export default function PayrollDashboard() {
         title="Dashboard de Nómina"
         breadcrumbs={[{ label: "Nómina" }]}
         description="Indicadores de la nómina del colegio y exportación de los datos a Excel."
+        actions={<CurrencySwitch schoolId={schoolId} variant="header" />}
       />
+      {currency === "USD" && stats.withoutRate > 0 && (
+        <p className="-mt-3 mb-4 text-xs text-muted-foreground">
+          {stats.withoutRate} pago(s) hecho(s) en bolívares no tienen tasa propia y no se cuentan en dólares.
+        </p>
+      )}
 
       <PayrollGuide guide={overviewGuide({ vatEnabled, islrEnabled })} />
 
@@ -141,7 +154,7 @@ export default function PayrollDashboard() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard icon={<Wallet className="h-5 w-5" />} label="Total pagado (VES)" value={money(stats.totalPaidVes)} />
+        <StatCard icon={<Wallet className="h-5 w-5" />} label={`Total pagado (${currency})`} value={money(stats.totalPaidVes)} />
         <StatCard icon={<CreditCard className="h-5 w-5" />} label="Pagos realizados" value={String(stats.paidCount)} />
         <StatCard icon={<CreditCard className="h-5 w-5" />} label="Pendientes (borrador/aprobado)" value={String(stats.pendingCount)} />
         <StatCard icon={<Users className="h-5 w-5" />} label="Beneficiarios activos" value={String(beneficiaries.filter((b) => b.is_active).length)} />
@@ -149,7 +162,7 @@ export default function PayrollDashboard() {
 
       <Card>
         <CardContent className="p-4">
-          <h3 className="text-sm font-semibold mb-3">Total pagado por categoría (VES)</h3>
+          <h3 className="text-sm font-semibold mb-3">Total pagado por categoría ({currency})</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {(Object.keys(CATEGORY_LABELS) as PayrollCategory[]).map((c) => (
               <div key={c} className="rounded-md border p-3">

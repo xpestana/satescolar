@@ -14,6 +14,8 @@ import { PayrollPaymentActions } from "@/components/payroll/PayrollPaymentAction
 import { SupplierPaymentFormModal } from "@/components/payroll/SupplierPaymentFormModal";
 import { PayrollGuide } from "@/components/payroll/PayrollGuide";
 import { supplierGuide } from "@/components/payroll/payrollGuides";
+import { formatNumber, payrollNetIn, payrollUsdRate } from "@/lib/displayCurrency";
+import { RateCell } from "@/components/payments/RateCell";
 import { CATEGORY_LABELS, STATUS_LABELS, type PayrollBeneficiary, type PayrollPaymentStatus } from "@/lib/payroll/types";
 
 interface PayrollSupplierTabProps {
@@ -142,7 +144,14 @@ export function PayrollSupplierTab({ schoolId, periodId, beneficiaries, canRegis
                     </TableCell>
                     <TableCell className="text-right whitespace-nowrap">{p.currency} {money(p.gross_amount)}</TableCell>
                     <TableCell className="text-right whitespace-nowrap">{p.currency} {money(p.deductions_amount)}</TableCell>
-                    <TableCell className="text-right whitespace-nowrap">{money(p.net_amount_ves)}</TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      <div>{money(p.net_amount_ves)}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {payrollUsdRate(p) !== null
+                          ? <>{formatNumber(payrollNetIn(p, "USD") ?? 0)} USD · Tasa <RateCell rate={payrollUsdRate(p)} className="" /></>
+                          : "Pagado en Bs"}
+                      </div>
+                    </TableCell>
                     <TableCell>
                       <PayrollPaymentActions
                         schoolId={schoolId}

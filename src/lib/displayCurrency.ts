@@ -287,3 +287,24 @@ export function sumKnown(values: Array<number | null | undefined>): { total: num
   }
   return { total: round2(total), missing };
 }
+
+/** A payroll payment: its currency, the rate it was paid at, and its amounts. */
+export interface PayrollPaymentLike {
+  currency?: string | null;
+  exchange_rate?: number | null;
+  net_amount?: number | null;
+  net_amount_ves?: number | null;
+}
+
+/** USD rate of a payroll payment (paid in dollars at that rate); null for one paid in Bs. */
+export function payrollUsdRate(p: PayrollPaymentLike): number | null {
+  if ((p.currency || "VES").toUpperCase() !== "USD") return null;
+  return positive(p.exchange_rate);
+}
+
+/** Net of a payroll payment in the chosen currency; null in USD for one paid in Bs (no rate). */
+export function payrollNetIn(p: PayrollPaymentLike, currency: DisplayCurrency): number | null {
+  if (currency === "VES") return Number(p.net_amount_ves) || 0;
+  if ((p.currency || "VES").toUpperCase() === "USD") return Number(p.net_amount) || 0;
+  return null;
+}
