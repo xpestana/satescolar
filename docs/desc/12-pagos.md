@@ -886,7 +886,8 @@ apagadas, un colegio sigue registrando, aprobando y pagando como siempre.
 
 **Cómo se le paga** se separa de la categoría (`payroll_beneficiaries.payment_regime`):
 - **Nómina** (`payroll`): personal. Un pago por período y, con ISLR activo, retención por % de AR-I.
-  El AR-I es **opcional** en la ficha (desde el 16/12/2026): sin AR-I vigente el pago se registra con
+  El RIF y el AR-I son **opcionales** en la ficha del personal (desde el 16/12/2026; el comprobante
+  anual también lleva la cédula). Sin AR-I vigente el pago se registra con
   la retención de ISLR en 0 % (`no_withholding_reason` "Sin % de AR-I registrado", `ari_rate_id` nulo)
   en vez de bloquearse. Si se carga el AR-I después de registrar el pago, hay que recalcularlo a mano:
   `mark_payroll_payment_paid` solo detecta cambios cuando el pago ya tenía un AR-I.

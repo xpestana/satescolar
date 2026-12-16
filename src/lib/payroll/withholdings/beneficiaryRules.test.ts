@@ -13,9 +13,9 @@ describe("getBeneficiaryFieldRules", () => {
     expect(rules.fiscalAddress).toBe("hidden");
   });
 
-  it("asks staff for RIF when ISLR is on, and AR-I only if they have one", () => {
+  it("leaves staff RIF and AR-I optional when ISLR is on", () => {
     const rules = getBeneficiaryFieldRules({ category: "worker", regime: "payroll", personType: null, ...on });
-    expect(rules.taxId).toBe("required");
+    expect(rules.taxId).toBe("optional");
     expect(rules.ariRate).toBe("optional");
   });
 
@@ -65,8 +65,8 @@ describe("missingBeneficiaryData", () => {
     expect(missingBeneficiaryData(legacyStaff, { ...off, hasAriRate: false })).toEqual([]);
   });
 
-  it("flags what ISLR needs once it's on", () => {
-    expect(missingBeneficiaryData(legacyStaff, { ...on, hasAriRate: false })).toEqual(["RIF"]);
+  it("doesn't flag staff without RIF or AR-I once ISLR is on", () => {
+    expect(missingBeneficiaryData(legacyStaff, { ...on, hasAriRate: false })).toEqual([]);
   });
 
   it("lists everything missing on a supplier", () => {

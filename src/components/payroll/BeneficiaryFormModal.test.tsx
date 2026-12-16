@@ -53,10 +53,11 @@ describe("BeneficiaryFormModal", () => {
     expect(screen.queryByText(/AR-I/)).not.toBeInTheDocument();
   });
 
-  it("asks staff for RIF when ISLR is on, and offers AR-I as optional", () => {
+  it("offers staff RIF and AR-I as optional when ISLR is on", () => {
     taxConfig = { vatEnabled: true, islrEnabled: true, concepts: [] };
     renderForm("worker");
-    expect(screen.getByText("RIF *")).toBeInTheDocument();
+    expect(screen.getByText("RIF")).toBeInTheDocument();
+    expect(screen.queryByText("RIF *")).not.toBeInTheDocument();
     expect(screen.getByText("% AR-I")).toBeInTheDocument();
     expect(screen.getByText(/Sin AR-I se le paga sin retención/)).toBeInTheDocument();
   });

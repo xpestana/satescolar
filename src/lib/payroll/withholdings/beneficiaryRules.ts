@@ -42,7 +42,8 @@ export function getBeneficiaryFieldRules(ctx: BeneficiaryRuleContext): Beneficia
   if (ctx.regime === "payroll" && !isSupplier) {
     return {
       document: "required",
-      taxId: ctx.islrEnabled ? "required" : "optional",
+      // Optional: the annual certificate also carries the worker's cédula.
+      taxId: "optional",
       personType: "hidden",
       fiscalAddress: "hidden",
       email: "optional",
