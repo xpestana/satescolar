@@ -473,47 +473,46 @@ export function buildSalaryPaymentDraft(input: SalaryDraftInput): PaymentDraft {
 
   if (input.islrEnabled) {
     const parameters = resolveRateVersion(input.parameters, input.date);
+    // Without an AR-I on file the worker is paid at 0 %, and the record says why.
     const ari = resolveRateVersion(input.ariRates, input.date);
-    if (!ari) {
-      errors.push("Este trabajador no tiene un % de AR-I vigente. Regístrelo en su ficha.");
-    } else {
-      const result = calculateAriWithholding({ taxableEarningsVes: islrBaseVes, ariPct: ari.rate_pct });
-      const withheldAmount = currencyAmount(result.withheldVes, currency, rate);
-      withholdings.push({
-        key: "salary:islr",
-        document_key: null,
-        tax_type: "islr",
-        source: "salary",
-        base_ves: result.baseVes,
-        base_pct: 100,
-        rate_pct: result.appliedPct,
-        tax_amount_ves: 0,
-        subtrahend_ves: 0,
-        minimum_ves: 0,
-        tax_unit_value: parameters?.tax_unit_value ?? null,
-        withheld_ves: result.withheldVes,
-        withheld_amount: withheldAmount,
-        no_withholding_reason: result.noWithholdingReason,
-        islr_concept_id: null,
-        islr_concept_name: "Sueldos y salarios",
-        islr_seniat_code: null,
-        person_type: "natural_resident",
-        parameters_version_id: null,
-        islr_rate_version_id: null,
-        ari_rate_id: ari.id,
-        is_override: false,
-        override_reason: null,
+    const computed = calculateAriWithholding({ taxableEarningsVes: islrBaseVes, ariPct: ari?.rate_pct ?? 0 });
+    const result =
+      !ari && computed.baseVes > 0 ? { ...computed, noWithholdingReason: "Sin % de AR-I registrado (0 %)" } : computed;
+    const withheldAmount = currencyAmount(result.withheldVes, currency, rate);
+    withholdings.push({
+      key: "salary:islr",
+      document_key: null,
+      tax_type: "islr",
+      source: "salary",
+      base_ves: result.baseVes,
+      base_pct: 100,
+      rate_pct: result.appliedPct,
+      tax_amount_ves: 0,
+      subtrahend_ves: 0,
+      minimum_ves: 0,
+      tax_unit_value: parameters?.tax_unit_value ?? null,
+      withheld_ves: result.withheldVes,
+      withheld_amount: withheldAmount,
+      no_withholding_reason: result.noWithholdingReason,
+      islr_concept_id: null,
+      islr_concept_name: "Sueldos y salarios",
+      islr_seniat_code: null,
+      person_type: "natural_resident",
+      parameters_version_id: null,
+      islr_rate_version_id: null,
+      ari_rate_id: ari?.id ?? null,
+      is_override: false,
+      override_reason: null,
+    });
+    if (withheldAmount > 0) {
+      items.push({
+        concept_id: null,
+        concept_kind: "deduction",
+        description: `Retención ISLR (AR-I ${pctLabel(result.appliedPct)})`,
+        amount: withheldAmount,
+        amount_ves: result.withheldVes,
+        withholding_key: "salary:islr",
       });
-      if (withheldAmount > 0) {
-        items.push({
-          concept_id: null,
-          concept_kind: "deduction",
-          description: `Retención ISLR (AR-I ${pctLabel(result.appliedPct)})`,
-          amount: withheldAmount,
-          amount_ves: result.withheldVes,
-          withholding_key: "salary:islr",
-        });
-      }
     }
   }
 

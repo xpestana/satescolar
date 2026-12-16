@@ -46,7 +46,8 @@ export function getBeneficiaryFieldRules(ctx: BeneficiaryRuleContext): Beneficia
       personType: "hidden",
       fiscalAddress: "hidden",
       email: "optional",
-      ariRate: ctx.islrEnabled ? "required" : "hidden",
+      // Optional: a worker without an AR-I is paid at 0 % (most earn under the AR-I threshold).
+      ariRate: ctx.islrEnabled ? "optional" : "hidden",
       vatMode: "hidden",
       islrConcept: "hidden",
       regimeLocked,

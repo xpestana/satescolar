@@ -47,7 +47,7 @@ export function beneficiariesGuide(options: GuideOptions): PayrollGuideContent {
       <>Pulsa <B>Nuevo beneficiario</B> y elige la <B>Categoría</B>.</>,
       <>En <B>Cómo se le paga</B>, elige <B>Nómina</B> para quien cobra sueldo o <B>Factura u honorarios</B> para quien te factura. Un proveedor siempre va por factura.</>,
       <>Completa los campos marcados con *. El formulario pide solo lo que corresponde a cada tipo.</>,
-      ...when(options.islrEnabled, <>Al personal por nómina, indica su RIF y su <B>% AR-I</B> con la fecha desde la que aplica.</>),
+      ...when(options.islrEnabled, <>Al personal por nómina, indica su RIF y, si entregó su AR-I, su <B>% AR-I</B> con la fecha desde la que aplica (sin AR-I se le retiene 0 %).</>),
       <>
         Al proveedor, indica su RIF, domicilio fiscal y correo.
         {withholds && " Salen en su comprobante, y a ese correo se le envía."}

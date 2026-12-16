@@ -372,6 +372,11 @@ export function BeneficiaryFormModal({
                   porcentaje solo si cambió; los pagos anteriores conservan el suyo.
                 </p>
               )}
+              {!currentAri && (
+                <p className="text-xs text-muted-foreground">
+                  Opcional. Sin AR-I se le paga sin retención de ISLR (0 %).
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs">{currentAri ? "Nuevo % AR-I" : `% AR-I${mark(rules.ariRate)}`}</Label>

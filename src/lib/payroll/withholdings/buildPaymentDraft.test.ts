@@ -211,8 +211,12 @@ describe("buildSalaryPaymentDraft", () => {
     expect(buildSalaryPaymentDraft(salaryInput).items[0]).not.toHaveProperty("isTaxable");
   });
 
-  it("asks for the AR-I when it's missing", () => {
-    expect(buildSalaryPaymentDraft({ ...salaryInput, ariRates: [] }).errors[0]).toMatch(/AR-I/);
+  it("pays at 0 % when the worker has no AR-I", () => {
+    const draft = buildSalaryPaymentDraft({ ...salaryInput, ariRates: [] });
+    expect(draft.errors).toEqual([]);
+    expect(draft.withholdings[0]).toMatchObject({ source: "salary", base_ves: 10000, rate_pct: 0, withheld_ves: 0, ari_rate_id: null });
+    expect(draft.withholdings[0].no_withholding_reason).toMatch(/Sin % de AR-I/);
+    expect(draft.totals.net).toBe(11500);
   });
 
   it("leaves payroll exactly as today when ISLR is off", () => {

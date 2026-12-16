@@ -48,9 +48,10 @@ describe("beneficiary form validation", () => {
     expect(errorsOf({ ...empty, fullName: "Ana", documentNumber: "12345678" })).toEqual([]);
   });
 
-  it("requires RIF and AR-I for staff when ISLR is on", () => {
+  it("requires RIF for staff when ISLR is on, and leaves AR-I optional", () => {
     const staff = { ...empty, fullName: "Ana", documentNumber: "12345678" };
-    expect(errorsOf(staff, on)).toEqual(["taxId", "ariRate"]);
+    expect(errorsOf(staff, on)).toEqual(["taxId"]);
+    expect(errorsOf({ ...staff, taxId: "V-12345678-9" }, on)).toEqual([]);
     expect(errorsOf({ ...staff, taxId: "V-12345678-9", ariRate: "2", ariValidFrom: "2026-11-01" }, on)).toEqual([]);
   });
 

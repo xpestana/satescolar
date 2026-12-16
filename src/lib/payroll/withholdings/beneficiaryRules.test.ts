@@ -13,10 +13,10 @@ describe("getBeneficiaryFieldRules", () => {
     expect(rules.fiscalAddress).toBe("hidden");
   });
 
-  it("asks staff for RIF and AR-I when ISLR is on", () => {
+  it("asks staff for RIF when ISLR is on, and AR-I only if they have one", () => {
     const rules = getBeneficiaryFieldRules({ category: "worker", regime: "payroll", personType: null, ...on });
     expect(rules.taxId).toBe("required");
-    expect(rules.ariRate).toBe("required");
+    expect(rules.ariRate).toBe("optional");
   });
 
   it("always asks a supplier for fiscal data, even with withholdings off", () => {
@@ -66,7 +66,7 @@ describe("missingBeneficiaryData", () => {
   });
 
   it("flags what ISLR needs once it's on", () => {
-    expect(missingBeneficiaryData(legacyStaff, { ...on, hasAriRate: false })).toEqual(["RIF", "% AR-I"]);
+    expect(missingBeneficiaryData(legacyStaff, { ...on, hasAriRate: false })).toEqual(["RIF"]);
   });
 
   it("lists everything missing on a supplier", () => {
