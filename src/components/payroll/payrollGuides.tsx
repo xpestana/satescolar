@@ -208,7 +208,7 @@ export function withholdingsPeriodGuide(taxType: "vat" | "islr"): PayrollGuideCo
       <>Cuando hagas el pago, selecciónalas de nuevo, pulsa <B>Marcar enteradas</B> y escribe la referencia.</>,
     ],
     notes: [
-      <>Una retención declarada ya no se puede anular. Revisa bien antes de marcarla.</>,
+      <>Una retención declarada o enterada no se puede anular, editar ni eliminar. Si la marcaste por error, selecciónala y pulsa <B>Deshacer estado</B>: vuelve un paso atrás.</>,
       ...when(!isVat, <>Las retenciones de sueldos no llevan comprobante aquí: salen en la pestaña <B>Comprobante anual</B>.</>),
     ],
   };

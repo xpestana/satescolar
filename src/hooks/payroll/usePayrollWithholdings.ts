@@ -52,6 +52,20 @@ export function usePayrollWithholdings(schoolId: string | null | undefined, filt
     onSuccess: invalidate,
   });
 
+  // One step back for what was marked by mistake: remitted → declared, declared → issued.
+  const undoStatus = useMutation({
+    mutationFn: async (input: { ids: string[]; reason: string }) => {
+      const { data, error } = await supabase.rpc("undo_payroll_withholdings_status", {
+        _school_id: schoolId as string,
+        _withholding_ids: input.ids,
+        _reason: input.reason,
+      });
+      if (error) throw toPayrollError(error);
+      return data as number;
+    },
+    onSuccess: invalidate,
+  });
+
   const sendVoucher = useMutation({
     mutationFn: async (withholdingId: string) => {
       // Shows the function's own message (e.g. "El proveedor no tiene correo registrado").
@@ -64,7 +78,7 @@ export function usePayrollWithholdings(schoolId: string | null | undefined, filt
     onSuccess: invalidate,
   });
 
-  return { rows: query.data ?? [], isLoading: query.isLoading, setStatus, sendVoucher };
+  return { rows: query.data ?? [], isLoading: query.isLoading, setStatus, undoStatus, sendVoucher };
 }
 
 /** Salary withholdings of a year, for the yearly certificates (ARC). */

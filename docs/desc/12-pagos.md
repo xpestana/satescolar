@@ -930,6 +930,13 @@ tocar los datos del beneficiario.
   trigger `trg_check_payroll_requested_voucher`, error `VOUCHER_NUMBER_TAKEN`). El consecutivo sigue
   después del número elegido, el automático salta los ocupados, y recalcular conserva los números.
   Migración `20261208120000_payroll_manual_voucher_number.sql`.
+- **Deshacer estado (desde el 16/12/2026):** en Retenciones se seleccionan declaradas o enteradas y
+  "Deshacer estado" las vuelve un paso atrás (enterada → declarada, declarada → emitida), borrando la
+  fecha y referencia de ese paso. Pide un motivo; `undo_payroll_withholdings_status(_school_id,
+  _withholding_ids, _reason)` con `payroll.withholdings`, y deja `withholdings_status_undone` en
+  `payroll_audit_log` con lo que tenía cada una. Al volver a emitida, su pago se puede editar o eliminar.
+  Solo cambia el registro aquí, no lo presentado en el SENIAT. Migración
+  `20261216130000_payroll_undo_withholding_status.sql`.
 - **Anular:** bloqueado si la retención ya se declaró o enteró. Un comprobante anulado no reutiliza
   su número. El trigger `guard_payroll_withholding` impide cambiar una retención emitida.
 - **Permisos:** `payroll.withholdings` para la pantalla Retenciones; los ajustes siguen en

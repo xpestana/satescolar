@@ -7048,6 +7048,10 @@ export type Database = {
         }
         Returns: number
       }
+      undo_payroll_withholdings_status: {
+        Args: { _reason: string; _school_id: string; _withholding_ids: string[] }
+        Returns: number
+      }
       sign: {
         Args: { algorithm?: string; payload: Json; secret: string }
         Returns: string

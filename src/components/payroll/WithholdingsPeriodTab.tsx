@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Download, FileSpreadsheet, Loader2, Mail } from "lucide-react";
+import { Download, FileSpreadsheet, Loader2, Mail, Undo2 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { PayrollGuide } from "@/components/payroll/PayrollGuide";
 import { withholdingsPeriodGuide } from "@/components/payroll/payrollGuides";
@@ -41,7 +42,7 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
   const [periodStart, setPeriodStart] = useState(fiscalPeriodOf(taxType, today).start);
   const period = periods.find((p) => p.start === periodStart);
 
-  const { rows, isLoading, setStatus, sendVoucher } = usePayrollWithholdings(schoolId, { taxType, periodStart });
+  const { rows, isLoading, setStatus, undoStatus, sendVoucher } = usePayrollWithholdings(schoolId, { taxType, periodStart });
   const { settings } = usePayrollTaxConfig(schoolId);
   // Fixing a voucher means editing or deleting its payment, which takes the approve permission.
   const canFix = usePermissions().has("payroll.approve");
@@ -49,15 +50,21 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
   const [dialog, setDialog] = useState<"declared" | "remitted" | null>(null);
   const [date, setDate] = useState(today);
   const [reference, setReference] = useState("");
+  const [undoOpen, setUndoOpen] = useState(false);
+  const [undoReason, setUndoReason] = useState("");
 
   const total = totalWithheld(rows);
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => (on ? [...prev, id] : prev.filter((x) => x !== id)));
 
-  const canSelect = (r: WithholdingRow) => r.withheld_ves > 0 && (r.status === "issued" || r.status === "declared");
+  const canSelect = (r: WithholdingRow) =>
+    r.withheld_ves > 0 && (r.status === "issued" || r.status === "declared" || r.status === "remitted");
   const selectedRows = rows.filter((r) => selected.includes(r.id));
   const canDeclare = selectedRows.length > 0 && selectedRows.every((r) => r.status === "issued");
   const canRemit = selectedRows.length > 0 && selectedRows.every((r) => r.status === "declared");
+  const canUndo = selectedRows.length > 0 && selectedRows.every((r) => r.status === "declared" || r.status === "remitted");
+  const undoDeclared = selectedRows.filter((r) => r.status === "declared").length;
+  const undoRemitted = selectedRows.filter((r) => r.status === "remitted").length;
 
   const downloadVoucher = async (row: WithholdingRow) => {
     // The school's signature and stamp, if uploaded; without it the voucher is signed by hand.
@@ -81,6 +88,22 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
           setDialog(null);
           setSelected([]);
           setReference("");
+        },
+        onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+      }
+    );
+  };
+
+  const confirmUndo = () => {
+    if (!undoReason.trim()) return;
+    undoStatus.mutate(
+      { ids: selected, reason: undoReason.trim() },
+      {
+        onSuccess: (count) => {
+          toast({ title: `Se deshizo el estado de ${count} retención(es)` });
+          setUndoOpen(false);
+          setUndoReason("");
+          setSelected([]);
         },
         onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
       }
@@ -115,6 +138,9 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
           </Button>
           <Button variant="outline" disabled={!canDeclare} onClick={() => setDialog("declared")}>Marcar declaradas</Button>
           <Button variant="outline" disabled={!canRemit} onClick={() => setDialog("remitted")}>Marcar enteradas</Button>
+          <Button variant="outline" disabled={!canUndo} onClick={() => setUndoOpen(true)}>
+            <Undo2 className="h-4 w-4 mr-1" />Deshacer estado
+          </Button>
         </div>
       </div>
 
@@ -214,13 +240,48 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
         </CardContent>
       </Card>
 
+      <Dialog open={undoOpen} onOpenChange={(v) => { if (!undoStatus.isPending) { setUndoOpen(v); if (!v) setUndoReason(""); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Deshacer estado</DialogTitle>
+            <DialogDescription>
+              Para corregir lo que se marcó por error. Cada retención vuelve un paso atrás.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1 text-sm">
+            <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
+              {undoRemitted > 0 && <li>{undoRemitted} enterada(s) vuelven a declarada(s); se borran su fecha y referencia de pago.</li>}
+              {undoDeclared > 0 && (
+                <li>
+                  {undoDeclared} declarada(s) vuelven a emitida(s); se borran su fecha y N° de declaración, y su pago se puede
+                  editar o eliminar de nuevo.
+                </li>
+              )}
+            </ul>
+            <p className="text-xs text-muted-foreground">
+              Esto solo cambia el registro aquí. Si ya se declaró o pagó en el portal del SENIAT, allá no cambia nada.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="undo-reason">Motivo *</Label>
+              <Textarea id="undo-reason" rows={2} value={undoReason} onChange={(e) => setUndoReason(e.target.value)} placeholder="Ej.: se marcó la quincena equivocada" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUndoOpen(false)} disabled={undoStatus.isPending}>Cancelar</Button>
+            <Button onClick={confirmUndo} disabled={!undoReason.trim() || undoStatus.isPending}>
+              {undoStatus.isPending && <Loader2 className="animate-spin h-4 w-4 mr-1" />}Deshacer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!dialog} onOpenChange={(v) => !v && setDialog(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{dialog === "declared" ? "Marcar como declaradas" : "Marcar como enteradas"}</DialogTitle>
             <DialogDescription>
               {selected.length} retención(es){period ? ` del ${formatDateOnly(period.start)} al ${formatDateOnly(period.end)}` : ""}.
-              {dialog === "declared" && " Una retención declarada ya no se puede anular."}
+              {dialog === "declared" && " Una retención declarada no se puede anular, editar ni eliminar (se puede deshacer con Deshacer estado)."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
