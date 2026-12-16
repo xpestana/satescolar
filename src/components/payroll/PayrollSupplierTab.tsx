@@ -38,6 +38,7 @@ export function PayrollSupplierTab({ schoolId, periodId, beneficiaries, canRegis
   const [pickerOpen, setPickerOpen] = useState(false);
   const [newSupplierOpen, setNewSupplierOpen] = useState(false);
   const [registerFor, setRegisterFor] = useState<PayrollBeneficiary | null>(null);
+  const [editFor, setEditFor] = useState<{ supplier: PayrollBeneficiary; paymentId: string } | null>(null);
   const [pendingSupplierId, setPendingSupplierId] = useState<string | null>(null);
 
   const suppliers = useMemo(
@@ -143,7 +144,17 @@ export function PayrollSupplierTab({ schoolId, periodId, beneficiaries, canRegis
                     <TableCell className="text-right whitespace-nowrap">{p.currency} {money(p.deductions_amount)}</TableCell>
                     <TableCell className="text-right whitespace-nowrap">{money(p.net_amount_ves)}</TableCell>
                     <TableCell>
-                      <PayrollPaymentActions schoolId={schoolId} payment={p} canApprove={canApprove} allowVoidPaid />
+                      <PayrollPaymentActions
+                        schoolId={schoolId}
+                        payment={p}
+                        canApprove={canApprove}
+                        allowVoidPaid
+                        onEdit={(() => {
+                          // An inactive supplier keeps its payments editable.
+                          const supplier = beneficiaries.find((b) => b.id === p.beneficiary_id);
+                          return supplier ? () => setEditFor({ supplier, paymentId: p.id }) : undefined;
+                        })()}
+                      />
                     </TableCell>
                   </TableRow>
                 ))
@@ -171,6 +182,17 @@ export function PayrollSupplierTab({ schoolId, periodId, beneficiaries, canRegis
           schoolId={schoolId}
           periodId={periodId}
           supplier={registerFor}
+        />
+      )}
+
+      {editFor && (
+        <SupplierPaymentFormModal
+          open={!!editFor}
+          onOpenChange={(v) => !v && setEditFor(null)}
+          schoolId={schoolId}
+          periodId={periodId}
+          supplier={editFor.supplier}
+          editPaymentId={editFor.paymentId}
         />
       )}
     </>

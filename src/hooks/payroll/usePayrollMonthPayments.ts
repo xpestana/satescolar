@@ -52,11 +52,13 @@ export async function fetchMonthPayments(
 export function usePayrollMonthPayments(
   beneficiaryId: string | null | undefined,
   periodEndDate: string | null | undefined,
-  enabled = true
+  enabled = true,
+  /** A payment being edited is left out of its own month. */
+  excludePaymentId?: string | null
 ) {
   return useQuery({
-    queryKey: ["payroll-month-payments", beneficiaryId, periodEndDate],
+    queryKey: ["payroll-month-payments", beneficiaryId, periodEndDate, excludePaymentId ?? null],
     enabled: enabled && !!beneficiaryId && !!periodEndDate,
-    queryFn: () => fetchMonthPayments(beneficiaryId as string, periodEndDate as string),
+    queryFn: () => fetchMonthPayments(beneficiaryId as string, periodEndDate as string, excludePaymentId ?? undefined),
   });
 }

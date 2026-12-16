@@ -16,8 +16,13 @@ vi.mock("@/hooks/payroll/usePayrollBeneficiaryConcepts", () => ({
 }));
 vi.mock("@/hooks/payroll/usePayrollMethods", () => ({ usePayrollMethods: () => ({ methods: [] }) }));
 vi.mock("@/hooks/payroll/usePayrollUsdRate", () => ({ usePayrollUsdRate: () => ({ data: 0 }) }));
+const edit = vi.fn();
+let editData: unknown = undefined;
 vi.mock("@/hooks/payroll/usePayrollPayments", () => ({
-  usePayrollPayments: () => ({ registerPayment: { mutate: register, isPending: false } }),
+  usePayrollPayments: () => ({ registerPayment: { mutate: register, isPending: false }, editPayment: { mutate: edit, isPending: false } }),
+}));
+vi.mock("@/hooks/payroll/usePayrollPaymentForEdit", () => ({
+  usePayrollPaymentForEdit: (id: string | null | undefined) => ({ data: id ? editData : undefined, isError: false }),
 }));
 vi.mock("@/hooks/payroll/usePayrollTaxConfig", () => ({
   usePayrollTaxConfig: () => ({ islrEnabled: true, vatEnabled: false, parameters: [] }),
@@ -158,5 +163,66 @@ describe("PayrollPaymentFormModal: conceptos por defecto", () => {
       "Sueldo base",
       "Cesta ticket",
     ]);
+  });
+});
+
+describe("PayrollPaymentFormModal: editar un pago pagado", () => {
+  beforeEach(() => {
+    edit.mockReset();
+    register.mockReset();
+    monthRows = [];
+    concepts = [];
+    own = [];
+    periodApplies = false;
+    editData = {
+      id: "pay1",
+      status: "paid",
+      currency: "VES",
+      exchange_rate: 1,
+      payment_method_id: null,
+      payment_date: "2026-11-24",
+      payment_reference: "0215412145221",
+      notes: "alguna observacion",
+      items: [
+        { id: "i1", concept_id: null, concept_kind: "earning", description: "Sueldo base", amount: 1500, receipt_text: null, unpaid_hours: null, withholding_id: null, contribution_id: null },
+        { id: "i2", concept_id: null, concept_kind: "deduction", description: "Retención ISLR (AR-I 2 %)", amount: 30, receipt_text: null, unpaid_hours: null, withholding_id: "w1", contribution_id: null },
+        { id: "i3", concept_id: null, concept_kind: "deduction", description: "Préstamo", amount: 100, receipt_text: null, unpaid_hours: null, withholding_id: null, contribution_id: null },
+      ],
+      documents: [],
+      withholdings: [],
+    };
+  });
+
+  it("abre con lo guardado y guarda los cambios sin registrar otro pago", () => {
+    render(
+      <PayrollPaymentFormModal open onOpenChange={vi.fn()} schoolId="s1" periodId="q2" editPaymentId="pay1" beneficiary={{ id: "b1", full_name: "Marli", monthly_hours: 160 }} />
+    );
+    expect(screen.getByText(/Editar pago/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Sueldo base")).toBeInTheDocument();
+    // The automatic line is calculated again, not shown as a typed line.
+    expect(screen.queryByDisplayValue("Retención ISLR (AR-I 2 %)")).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("Préstamo")).toBeInTheDocument();
+    expect(screen.getByLabelText("Referencia del pago *")).toHaveValue("0215412145221");
+
+    fireEvent.change(screen.getByDisplayValue("1500"), { target: { value: "1600" } });
+    fireEvent.change(screen.getByLabelText("Referencia del pago *"), { target: { value: "999" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(register).not.toHaveBeenCalled();
+    const { paymentId, input } = edit.mock.calls[0][0];
+    expect(paymentId).toBe("pay1");
+    expect(input).toMatchObject({ payment_reference: "999", payment_date: "2026-11-24", notes: "alguna observacion" });
+    expect(input.items.map((i: { description: string; amount: number }) => [i.description, i.amount])).toEqual([
+      ["Sueldo base", 1600],
+      ["Préstamo", 100],
+    ]);
+  });
+
+  it("no guarda un pago pagado sin referencia", () => {
+    render(
+      <PayrollPaymentFormModal open onOpenChange={vi.fn()} schoolId="s1" periodId="q2" editPaymentId="pay1" beneficiary={{ id: "b1", full_name: "Marli", monthly_hours: 160 }} />
+    );
+    fireEvent.change(screen.getByLabelText("Referencia del pago *"), { target: { value: " " } });
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
   });
 });

@@ -12,6 +12,9 @@ import { usePayrollPayments } from "@/hooks/payroll/usePayrollPayments";
 import { usePayrollTaxConfig } from "@/hooks/payroll/usePayrollTaxConfig";
 import { usePayrollUsdRate } from "@/hooks/payroll/usePayrollUsdRate";
 import { usePayrollTakenVoucherNumbers } from "@/hooks/payroll/usePayrollTakenVoucherNumbers";
+import { usePayrollPaymentForEdit } from "@/hooks/payroll/usePayrollPaymentForEdit";
+import { PaidEditFields } from "@/components/payroll/PaidEditFields";
+import { documentsFromPayment, paidEditProblem } from "@/lib/payroll/paymentEditForm";
 import { MethodDetails } from "@/components/payroll/MethodDetails";
 import { PurchaseDocumentFields, type EditableDocument } from "@/components/payroll/PurchaseDocumentFields";
 import { todayCaracasIso } from "@/lib/dateUtils";
@@ -34,19 +37,29 @@ interface SupplierPaymentFormModalProps {
   schoolId: string;
   periodId: string;
   supplier: PayrollBeneficiary;
+  /** Opens this payment to edit it instead of registering a new one. */
+  editPaymentId?: string | null;
 }
 
 let documentCounter = 0;
 
-export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodId, supplier }: SupplierPaymentFormModalProps) {
+export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodId, supplier, editPaymentId }: SupplierPaymentFormModalProps) {
   const { toast } = useToast();
-  const { registerPayment } = usePayrollPayments(schoolId);
+  const { registerPayment, editPayment } = usePayrollPayments(schoolId);
+  const isEdit = !!editPaymentId;
+  const editQuery = usePayrollPaymentForEdit(open ? editPaymentId : null);
+  const editing = editQuery.data;
+  const isPaidEdit = editing?.status === "paid";
   const { methods } = usePayrollMethods(schoolId, supplier.id);
   const { data: usdRate = 0 } = usePayrollUsdRate(schoolId);
   const { vatEnabled, islrEnabled, parameters, concepts, rates, settings } = usePayrollTaxConfig(schoolId);
-  const { data: takenNumbers } = usePayrollTakenVoucherNumbers(schoolId, open && (vatEnabled || islrEnabled));
+  const { data: takenNumbers } = usePayrollTakenVoucherNumbers(schoolId, open && (vatEnabled || islrEnabled), editPaymentId);
 
   const today = todayCaracasIso();
+  const [payReference, setPayReference] = useState("");
+  const [payDate, setPayDate] = useState(today);
+  // A paid payment is calculated with the percentages in force on its payment date.
+  const draftDate = isPaidEdit && payDate ? payDate : today;
   const currentParameters = resolveRateVersion(parameters, today);
 
   const newDocument = (): EditableDocument => ({
@@ -80,6 +93,7 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
   const [documents, setDocuments] = useState<EditableDocument[]>([]);
   // Voucher fields already prefilled once: if the user empties one, it stays empty (assigned when paid).
   const prefilled = useRef(new Set<string>());
+  const loadedEdit = useRef<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -87,15 +101,41 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
     setExchangeRate("1");
     setMethodId("");
     setNotes("");
-    setDocuments([newDocument()]);
+    setDocuments(isEdit ? [] : [newDocument()]);
+    setPayReference("");
+    setPayDate(todayCaracasIso());
     prefilled.current = new Set();
+    loadedEdit.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, supplier.id]);
+  }, [open, supplier.id, editPaymentId]);
 
+  // Fill the form with the saved payment, once.
   useEffect(() => {
-    if (currency === "USD") setExchangeRate(usdRate > 0 ? String(usdRate) : "0");
-    else setExchangeRate("1");
-  }, [currency, usdRate]);
+    if (!open || !editing || loadedEdit.current === editing.id) return;
+    loadedEdit.current = editing.id;
+    const loaded = documentsFromPayment(editing, () => `doc${documentCounter++}`);
+    loaded.forEach((d) => {
+      prefilled.current.add(`${d.key}:vat`);
+      prefilled.current.add(`${d.key}:islr`);
+    });
+    setCurrency(editing.currency);
+    setExchangeRate(String(editing.exchange_rate || (editing.currency === "VES" ? 1 : 0)));
+    setMethodId(editing.payment_method_id ?? "");
+    setNotes(editing.notes ?? "");
+    setDocuments(loaded.length > 0 ? loaded : [newDocument()]);
+    setPayReference(editing.payment_reference ?? "");
+    setPayDate(editing.payment_date ?? todayCaracasIso());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editing]);
+
+  const changeCurrency = (next: PayrollCurrency) => {
+    setCurrency(next);
+    setExchangeRate(next === "USD" ? (usdRate > 0 ? String(usdRate) : "0") : "1");
+  };
+  // The dollar rate may arrive after the user picked USD.
+  useEffect(() => {
+    if (currency === "USD" && exchangeRate === "0" && usdRate > 0) setExchangeRate(String(usdRate));
+  }, [currency, exchangeRate, usdRate]);
 
   const rate = Number(exchangeRate) || 0;
   const selectedMethod = methods.find((m) => m.id === methodId);
@@ -124,7 +164,7 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
     return buildSupplierPaymentDraft({
       vatEnabled,
       islrEnabled,
-      date: today,
+      date: draftDate,
       parameters,
       currency,
       exchangeRate: rate,
@@ -135,7 +175,7 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
       rates,
       documents: inputs,
     });
-  }, [documents, vatEnabled, islrEnabled, today, parameters, currency, rate, supplier, concepts, rates]);
+  }, [documents, vatEnabled, islrEnabled, draftDate, parameters, currency, rate, supplier, concepts, rates]);
 
   // Prefill each voucher number with the next free one, once per invoice and tax, as soon as the
   // invoice withholds something. Numbers typed on other invoices of this payment count as taken.
@@ -182,7 +222,11 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
 
   const missing = vatEnabled || islrEnabled ? missingBeneficiaryData(supplier, { vatEnabled, islrEnabled, hasAriRate: true }) : [];
 
+  const paidProblem = isPaidEdit ? paidEditProblem(payReference, payDate, today) : null;
+
   const problems = [
+    ...(isEdit && editQuery.isError ? ["No se pudo leer el pago a editar."] : []),
+    ...(paidProblem ? [paidProblem] : []),
     ...missing.map((m) => `Falta en el proveedor: ${m}.`),
     ...draft.errors,
     ...numberProblems,
@@ -197,13 +241,41 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
     }),
   ];
 
-  const canSubmit = problems.length === 0 && draft.totals.gross > 0 && draft.totals.net > 0 && (currency === "VES" || rate > 0);
+  const canSubmit = (!isEdit || !!editing) && problems.length === 0 && draft.totals.gross > 0 && draft.totals.net > 0 && (currency === "VES" || rate > 0);
 
   const updateDocument = (key: string, patch: Partial<EditableDocument>) =>
     setDocuments((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
   const handleSubmit = () => {
     if (!canSubmit) return;
+    if (isEdit && editPaymentId) {
+      editPayment.mutate(
+        {
+          paymentId: editPaymentId,
+          input: {
+            currency,
+            exchange_rate: rate,
+            payment_method_id: methodId || null,
+            notes: notes.trim() || null,
+            items: draft.items,
+            documents: draft.documents,
+            withholdings: draft.withholdings,
+            ...(isPaidEdit ? { payment_reference: payReference.trim(), payment_date: payDate } : {}),
+          },
+        },
+        {
+          onSuccess: () => {
+            toast({
+              title: "Pago actualizado",
+              description: isPaidEdit ? "Sigue pagado. El recibo no se envió de nuevo." : undefined,
+            });
+            onOpenChange(false);
+          },
+          onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+        }
+      );
+      return;
+    }
     registerPayment.mutate(
       {
         period_id: periodId,
@@ -231,14 +303,28 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
-          <DialogTitle className="truncate">Registrar factura — {supplier.full_name}</DialogTitle>
+          <DialogTitle className="truncate">{isEdit ? "Editar pago" : "Registrar factura"} — {supplier.full_name}</DialogTitle>
         </DialogHeader>
 
+        {isEdit && !editing && !editQuery.isError ? (
+          <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+        ) : (
         <div className="space-y-4 py-1 min-w-0">
+          {isPaidEdit && (
+            <PaidEditFields
+              idPrefix={`supplier-${editPaymentId}`}
+              reference={payReference}
+              date={payDate}
+              today={today}
+              onReference={setPayReference}
+              onDate={setPayDate}
+              withVouchers
+            />
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs">Moneda</Label>
-              <Select value={currency} onValueChange={(v) => setCurrency(v as PayrollCurrency)}>
+              <Select value={currency} onValueChange={(v) => changeCurrency(v as PayrollCurrency)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="VES">VES (Bs)</SelectItem>
@@ -314,12 +400,13 @@ export function SupplierPaymentFormModal({ open, onOpenChange, schoolId, periodI
             <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={handleSubmit} disabled={!canSubmit || registerPayment.isPending}>
-            {registerPayment.isPending && <Loader2 className="animate-spin h-4 w-4 mr-1" />}
-            Registrar pago
+          <Button onClick={handleSubmit} disabled={!canSubmit || registerPayment.isPending || editPayment.isPending}>
+            {(registerPayment.isPending || editPayment.isPending) && <Loader2 className="animate-spin h-4 w-4 mr-1" />}
+            {isEdit ? "Guardar cambios" : "Registrar pago"}
           </Button>
         </DialogFooter>
       </DialogContent>

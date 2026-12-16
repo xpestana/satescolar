@@ -83,3 +83,22 @@ describe("PayrollPaymentActions: pagar", () => {
     });
   });
 });
+
+describe("PayrollPaymentActions: editar y eliminar", () => {
+  it("edita con el permiso de aprobar", () => {
+    const onEdit = vi.fn();
+    render(<PayrollPaymentActions schoolId="s1" payment={{ ...payment, status: "paid" } as PayrollPaymentRow} canApprove onEdit={onEdit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar pago" }));
+    expect(onEdit).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Eliminar pago" })).toBeEnabled();
+  });
+
+  it("sin permiso de aprobar no edita ni elimina, y un anulado no se edita", () => {
+    const { unmount } = render(<PayrollPaymentActions schoolId="s1" payment={payment} canApprove={false} onEdit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Editar pago" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Eliminar pago" })).toBeDisabled();
+    unmount();
+    render(<PayrollPaymentActions schoolId="s1" payment={{ ...payment, status: "voided" } as PayrollPaymentRow} canApprove onEdit={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Editar pago" })).not.toBeInTheDocument();
+  });
+});

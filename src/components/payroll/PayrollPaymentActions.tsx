@@ -4,13 +4,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Ban, CheckCircle2, DollarSign, Loader2 } from "lucide-react";
+import { Ban, CheckCircle2, DollarSign, Loader2, Pencil, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { usePayrollPayments, type PayrollPaymentRow } from "@/hooks/payroll/usePayrollPayments";
 import { usePayrollRecalculate } from "@/hooks/payroll/usePayrollRecalculate";
 import { formatDateOnly, todayCaracasIso } from "@/lib/dateUtils";
 import { formatMoney } from "@/lib/payroll/buildPayrollReceiptData";
 import { receiptNotice } from "@/lib/payroll/receiptNotice";
+import { DeletePaymentDialog } from "@/components/payroll/DeletePaymentDialog";
 
 interface PayrollPaymentActionsProps {
   schoolId: string;
@@ -18,15 +19,18 @@ interface PayrollPaymentActionsProps {
   canApprove: boolean;
   /** Suppliers may void a paid payment, as long as its withholdings weren't declared. */
   allowVoidPaid?: boolean;
+  /** Opens the payment in its form to correct it. Needs the approve permission, like deleting. */
+  onEdit?: () => void;
 }
 
 /** Approve → pay → void of a payment, shared by the staff and supplier lists. */
-export function PayrollPaymentActions({ schoolId, payment, canApprove, allowVoidPaid = false }: PayrollPaymentActionsProps) {
+export function PayrollPaymentActions({ schoolId, payment, canApprove, allowVoidPaid = false, onEdit }: PayrollPaymentActionsProps) {
   const { toast } = useToast();
   const { approvePayment, markPaid, voidPayment } = usePayrollPayments(schoolId);
   const recalculate = usePayrollRecalculate(schoolId);
 
   const [voidOpen, setVoidOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [recalculateOpen, setRecalculateOpen] = useState(false);
   const [recalculateReason, setRecalculateReason] = useState("");
@@ -130,12 +134,22 @@ export function PayrollPaymentActions({ schoolId, payment, canApprove, allowVoid
             Pagar
           </Button>
         )}
+        {onEdit && payment.status !== "voided" && (
+          <Button size="sm" variant="ghost" disabled={!canApprove} title="Editar" aria-label="Editar pago" onClick={onEdit}>
+            <Pencil className="h-3 w-3" />
+          </Button>
+        )}
         {canVoid && (
           <Button size="sm" variant="ghost" disabled={!canApprove} title="Anular" onClick={() => setVoidOpen(true)}>
             <Ban className="h-3 w-3 text-destructive" />
           </Button>
         )}
+        <Button size="sm" variant="ghost" disabled={!canApprove} title="Eliminar" aria-label="Eliminar pago" onClick={() => setDeleteOpen(true)}>
+          <Trash2 className="h-3 w-3 text-destructive" />
+        </Button>
       </div>
+
+      {deleteOpen && <DeletePaymentDialog open onOpenChange={setDeleteOpen} schoolId={schoolId} payment={payment} />}
 
       <Dialog open={payOpen} onOpenChange={(v) => !markPaid.isPending && setPayOpen(v)}>
         <DialogContent className="max-w-md">

@@ -38,6 +38,13 @@ export interface RegisterPaymentInput {
   month_base_payment_ids?: string[] | null;
 }
 
+/** What an edit sends: the same as registering, plus the reference and date of a paid payment. */
+export interface EditPaymentInput
+  extends Omit<RegisterPaymentInput, "period_id" | "beneficiary_id" | "payment_kind" | "payment_date"> {
+  payment_reference?: string | null;
+  payment_date?: string | null;
+}
+
 /** Payment row with the embedded beneficiary / period / method used by the tables. */
 export interface PayrollPaymentRow {
   id: string;
@@ -79,6 +86,20 @@ const SELECT =
   "payroll_periods(id, name, period_type), " +
   "payroll_payment_methods(id, method_type, label), " +
   "payroll_purchase_documents(document_number)";
+
+/** One payment with what the tables show, read when it is about to be edited or deleted elsewhere. */
+export function usePayrollPaymentRow(paymentId: string | null | undefined) {
+  return useQuery({
+    queryKey: [KEY, "row", paymentId],
+    enabled: !!paymentId,
+    staleTime: 0,
+    queryFn: async (): Promise<PayrollPaymentRow> => {
+      const { data, error } = await supabase.from("payroll_payments").select(SELECT).eq("id", paymentId as string).single();
+      if (error) throw toPayrollError(error);
+      return data as unknown as PayrollPaymentRow;
+    },
+  });
+}
 
 export function usePayrollPayments(
   schoolId: string | null | undefined,
@@ -194,6 +215,37 @@ export function usePayrollPayments(
     onSuccess: invalidate,
   });
 
+  // Replaces the payment's lines, invoices and withholdings in one transaction. A paid payment stays
+  // paid, with the voucher numbers, reference and date given; no receipt email is sent.
+  const editPayment = useMutation({
+    mutationFn: async ({ paymentId, input }: { paymentId: string; input: EditPaymentInput }) => {
+      if (!schoolId) throw new Error("Colegio no resuelto");
+      const { error } = await supabase.rpc("edit_payroll_payment", {
+        _payment_id: paymentId,
+        _payload: input as unknown as Json,
+      });
+      if (error) throw toPayrollError(error);
+    },
+    onSuccess: () => {
+      invalidate();
+      qc.invalidateQueries({ queryKey: ["payroll-payment-edit"] });
+      qc.invalidateQueries({ queryKey: ["payroll-payment-items"] });
+    },
+  });
+
+  // Deleted for good, withholdings and vouchers included; the database asks for the same "ELIMINAR".
+  const deletePayment = useMutation({
+    mutationFn: async ({ paymentId, confirmation }: { paymentId: string; confirmation: string }) => {
+      if (!schoolId) throw new Error("Colegio no resuelto");
+      const { error } = await supabase.rpc("delete_payroll_payment", {
+        _payment_id: paymentId,
+        _confirmation: confirmation,
+      });
+      if (error) throw toPayrollError(error);
+    },
+    onSuccess: invalidate,
+  });
+
   return {
     payments: query.data ?? [],
     isLoading: query.isLoading,
@@ -201,5 +253,7 @@ export function usePayrollPayments(
     approvePayment,
     markPaid,
     voidPayment,
+    editPayment,
+    deletePayment,
   };
 }

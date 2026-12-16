@@ -14,6 +14,8 @@ import { PayrollGuide } from "@/components/payroll/PayrollGuide";
 import { withholdingsPeriodGuide } from "@/components/payroll/payrollGuides";
 import { usePayrollWithholdings } from "@/hooks/payroll/usePayrollWithholdings";
 import { usePayrollTaxConfig } from "@/hooks/payroll/usePayrollTaxConfig";
+import { usePermissions } from "@/hooks/usePermissions";
+import { WithholdingPaymentActions } from "@/components/payroll/WithholdingPaymentActions";
 import { resolveImageToPngDataUrl } from "@/lib/image-resolve";
 import { formatDateOnly, todayCaracasIso } from "@/lib/dateUtils";
 import { formatMoney } from "@/lib/payroll/buildPayrollReceiptData";
@@ -41,6 +43,8 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
 
   const { rows, isLoading, setStatus, sendVoucher } = usePayrollWithholdings(schoolId, { taxType, periodStart });
   const { settings } = usePayrollTaxConfig(schoolId);
+  // Fixing a voucher means editing or deleting its payment, which takes the approve permission.
+  const canFix = usePermissions().has("payroll.approve");
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<"declared" | "remitted" | null>(null);
   const [date, setDate] = useState(today);
@@ -170,8 +174,9 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
                       {r.status === "remitted" && r.remittance_ref && <div className="text-xs text-muted-foreground">{r.remittance_ref}</div>}
                     </TableCell>
                     <TableCell>
+                      <div className="flex gap-1">
                       {r.voucher_number && (
-                        <div className="flex gap-1">
+                        <>
                           <Button size="icon" variant="ghost" className="h-8 w-8" title="Descargar comprobante" onClick={() => downloadVoucher(r)}>
                             <Download className="h-3.5 w-3.5" />
                           </Button>
@@ -193,8 +198,13 @@ export function WithholdingsPeriodTab({ schoolId, taxType }: WithholdingsPeriodT
                               <Mail className={r.delivered_at ? "h-3.5 w-3.5 text-primary" : "h-3.5 w-3.5"} />
                             </Button>
                           )}
-                        </div>
+                        </>
                       )}
+                      {/* Declared or remitted vouchers stay as they are. */}
+                      {canFix && r.payment_id && (r.status === "issued" || r.status === "voided") && (
+                        <WithholdingPaymentActions schoolId={schoolId} paymentId={r.payment_id} canEdit={r.status === "issued"} />
+                      )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))

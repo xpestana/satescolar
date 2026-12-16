@@ -45,6 +45,7 @@ export function PayrollStaffTab({ schoolId, periodId, beneficiaries, canRegister
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [registerFor, setRegisterFor] = useState<PayrollBeneficiary | null>(null);
+  const [editFor, setEditFor] = useState<{ beneficiary: PayrollBeneficiary; paymentId: string } | null>(null);
 
   const paymentByBeneficiary = useMemo(() => {
     const map: Record<string, PayrollPaymentRow> = {};
@@ -154,7 +155,12 @@ export function PayrollStaffTab({ schoolId, periodId, beneficiaries, canRegister
                       </TableCell>
                       <TableCell>
                         {isLive ? (
-                          <PayrollPaymentActions schoolId={schoolId} payment={payment} canApprove={canApprove} />
+                          <PayrollPaymentActions
+                            schoolId={schoolId}
+                            payment={payment}
+                            canApprove={canApprove}
+                            onEdit={() => setEditFor({ beneficiary: b, paymentId: payment.id })}
+                          />
                         ) : (
                           <div className="space-y-1">
                             <Button size="sm" variant="outline" disabled={!canRegister || missing.length > 0} onClick={() => setRegisterFor(b)}>
@@ -182,6 +188,22 @@ export function PayrollStaffTab({ schoolId, periodId, beneficiaries, canRegister
           schoolId={schoolId}
           periodId={periodId}
           beneficiary={{ id: registerFor.id, full_name: registerFor.full_name, monthly_hours: registerFor.monthly_hours, category: registerFor.category }}
+        />
+      )}
+
+      {editFor && (
+        <PayrollPaymentFormModal
+          open={!!editFor}
+          onOpenChange={(v) => !v && setEditFor(null)}
+          schoolId={schoolId}
+          periodId={periodId}
+          editPaymentId={editFor.paymentId}
+          beneficiary={{
+            id: editFor.beneficiary.id,
+            full_name: editFor.beneficiary.full_name,
+            monthly_hours: editFor.beneficiary.monthly_hours,
+            category: editFor.beneficiary.category,
+          }}
         />
       )}
     </>

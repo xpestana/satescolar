@@ -6786,6 +6786,14 @@ export type Database = {
         Args: { _student_payment_plan_id: string }
         Returns: undefined
       }
+      delete_payroll_payment: {
+        Args: { _confirmation: string; _payment_id: string }
+        Returns: undefined
+      }
+      edit_payroll_payment: {
+        Args: { _payload: Json; _payment_id: string }
+        Returns: undefined
+      }
       create_missing_student_concept_balances_for_plan_concept: {
         Args: { _plan_concept_id: string }
         Returns: undefined

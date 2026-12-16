@@ -748,7 +748,7 @@ permisos existente; **no** cuelga de `student_id` (tiene su propio esquema `payr
 |---|---|
 | `payroll.view` | Ver dashboard, beneficiarios y consultas de nómina + export Excel. |
 | `payroll.register` | Elaborar pagos, beneficiarios y métodos (quien **elabora**). |
-| `payroll.approve` | Aprobar / marcar pagado / anular (quien **aprueba** → segregación de funciones). |
+| `payroll.approve` | Aprobar / marcar pagado / anular, y editar o eliminar pagos (quien **aprueba** → segregación de funciones). |
 | `payroll.config` | Configurar conceptos, períodos y retenciones de nómina. |
 | `payroll.withholdings` | Gestionar comprobantes, declaraciones y enteramientos de retenciones. |
 
@@ -945,6 +945,28 @@ tocar los datos del beneficiario.
   línea "FIRMA Y SELLO DEL AGENTE DE RETENCIÓN"; sin imagen, sale para firmar a mano.
 - **Correo del proveedor opcional:** sin correo, la pestaña no ofrece "Enviar por correo" y
   `send-withholding-voucher` lee el correo actual del beneficiario (no la copia del comprobante).
+
+**Editar y eliminar pagos (desde el 16/12/2026).** Quien tiene `payroll.approve` puede corregir o
+borrar cualquier pago (sueldos y facturas con sus retenciones), en Registro de Nómina (lápiz y papelera
+de cada fila) y en Retenciones (en cada comprobante emitido o anulado). Migración
+`20261216120000_payroll_edit_delete_payments.sql`.
+- **Editar** (`edit_payroll_payment(_payment_id, _payload)`): abre el mismo formulario con lo guardado
+  (líneas escritas, horas, facturas, excepciones de %, N° de comprobante). Al guardar se reemplazan
+  líneas, facturas, retenciones y parafiscales en una transacción. Un pago **pagado sigue pagado**: pasa
+  un instante por aprobado y lo vuelve a pagar `mark_payroll_payment_paid` con la referencia y fecha del
+  formulario (mismas comprobaciones y numeración), y se le devuelven sus sellos de aprobación y pago.
+  Se calcula con los porcentajes vigentes en la fecha del pago. No reenvía el recibo. Los anulados no se
+  editan.
+- **Eliminar** (`delete_payroll_payment(_payment_id, _confirmation)`): dos pasos en pantalla (qué se
+  borra, con los N° de comprobante; luego escribir ELIMINAR), y la base vuelve a exigir `ELIMINAR`.
+  Borra el pago con sus líneas, facturas, retenciones y parafiscales; los números quedan libres y, si el
+  borrado era el último del consecutivo, el consecutivo retrocede. Sirve también para pagos anulados.
+- **Bloqueo:** ninguno de los dos se permite si alguna retención del pago está declarada o enterada.
+- **Rastro:** cada edición deja en `payroll_audit_log` la acción `edited` con `detail.before` y cada
+  borrado la acción `deleted` (sin `payment_id`, que ya no existe) con `detail.payment_id` y
+  `detail.snapshot`: la copia completa (`payroll_payment_snapshot`) para restaurarlo si hiciera falta.
+- **Guardia:** `guard_payroll_withholding` sigue impidiendo borrar una retención emitida, salvo dentro de
+  estas dos funciones (variable de transacción `payroll.unlock_withholdings`).
 
 **Pagar exige referencia.** Al pulsar Pagar se piden la referencia de la transferencia (obligatoria,
 hasta 100 caracteres) y la fecha del pago (hoy por defecto, nunca futura). Lo valida también

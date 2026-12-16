@@ -25,6 +25,9 @@ import { METHOD_LABELS, type ConceptKind, type PayrollCategory, type PayrollCurr
 import { buildSalaryPaymentDraft, type MonthBaseSummary } from "@/lib/payroll/withholdings/buildPaymentDraft";
 import { todayCaracasIso } from "@/lib/dateUtils";
 import { MethodDetails } from "@/components/payroll/MethodDetails";
+import { usePayrollPaymentForEdit } from "@/hooks/payroll/usePayrollPaymentForEdit";
+import { PaidEditFields } from "@/components/payroll/PaidEditFields";
+import { linesFromPayment, paidEditProblem } from "@/lib/payroll/paymentEditForm";
 
 interface PayrollPaymentFormModalProps {
   open: boolean;
@@ -32,6 +35,8 @@ interface PayrollPaymentFormModalProps {
   schoolId: string;
   periodId: string;
   beneficiary: { id: string; full_name: string; monthly_hours?: number | null; category?: PayrollCategory };
+  /** Opens this payment to edit it instead of registering a new one. */
+  editPaymentId?: string | null;
 }
 
 interface EditableLine {
@@ -61,20 +66,30 @@ export function PayrollPaymentFormModal({
   schoolId,
   periodId,
   beneficiary,
+  editPaymentId,
 }: PayrollPaymentFormModalProps) {
   const { toast } = useToast();
+  const isEdit = !!editPaymentId;
+  const editQuery = usePayrollPaymentForEdit(open ? editPaymentId : null);
+  const editing = editQuery.data;
+  const isPaidEdit = editing?.status === "paid";
+  const today = todayCaracasIso();
+  const [payReference, setPayReference] = useState("");
+  const [payDate, setPayDate] = useState(today);
+  // A paid payment is calculated with the percentages in force on its payment date.
+  const draftDate = isPaidEdit && payDate ? payDate : today;
   const { concepts, isLoading: conceptsLoading } = usePayrollConcepts(schoolId);
   const { own, isFetched: ownFetched } = usePayrollBeneficiaryConcepts(schoolId, beneficiary.id);
   const { methods } = usePayrollMethods(schoolId, beneficiary.id);
   const { data: usdRate = 0 } = usePayrollUsdRate(schoolId);
-  const { registerPayment } = usePayrollPayments(schoolId);
+  const { registerPayment, editPayment } = usePayrollPayments(schoolId);
   const { islrEnabled, vatEnabled, parameters } = usePayrollTaxConfig(schoolId);
   const { ratesByBeneficiary } = usePayrollAriRates(schoolId);
   const { periods } = usePayrollPeriods(schoolId);
   const { enabled: contributionsEnabled, parameters: contributionParameters } = usePayrollContributionConfig(schoolId);
   const period = periods.find((p) => p.id === periodId);
   const applyDeductions = period?.apply_deductions ?? true;
-  const monthQuery = usePayrollMonthPayments(beneficiary.id, period?.end_date, open);
+  const monthQuery = usePayrollMonthPayments(beneficiary.id, period?.end_date, open, editPaymentId);
   const month = useMemo(
     () => splitMonthPayments(monthQuery.data ?? [], period?.end_date ?? "", concepts),
     [monthQuery.data, period?.end_date, concepts]
@@ -88,6 +103,7 @@ export function PayrollPaymentFormModal({
   const [lines, setLines] = useState<EditableLine[]>([newLine()]);
   const [prefilledCount, setPrefilledCount] = useState(0);
   const prefilled = useRef(false);
+  const loadedEdit = useRef<string | null>(null);
 
   const selectedMethod = methods.find((m) => m.id === methodId);
 
@@ -100,8 +116,27 @@ export function PayrollPaymentFormModal({
     setUnpaidHours("");
     setLines([newLine()]);
     setPrefilledCount(0);
-    prefilled.current = false;
-  }, [open]);
+    setPayReference("");
+    setPayDate(todayCaracasIso());
+    // An edit opens with what was saved, never with the worker's usual concepts.
+    prefilled.current = isEdit;
+    loadedEdit.current = null;
+  }, [open, isEdit]);
+
+  // Fill the form with the saved payment, once.
+  useEffect(() => {
+    if (!open || !editing || loadedEdit.current === editing.id) return;
+    loadedEdit.current = editing.id;
+    const form = linesFromPayment(editing);
+    setCurrency(editing.currency);
+    setExchangeRate(String(editing.exchange_rate || (editing.currency === "VES" ? 1 : 0)));
+    setMethodId(editing.payment_method_id ?? "");
+    setNotes(editing.notes ?? "");
+    setUnpaidHours(form.unpaidHours);
+    setLines(form.lines.length > 0 ? form.lines.map((l) => ({ ...newLine(), ...l })) : [newLine()]);
+    setPayReference(editing.payment_reference ?? "");
+    setPayDate(editing.payment_date ?? todayCaracasIso());
+  }, [open, editing]);
 
   // Once its data is loaded, fill in the concepts this worker usually gets, in the currency they
   // share (so a salary in dollars opens the payment in dollars).
@@ -111,7 +146,7 @@ export function PayrollPaymentFormModal({
     const defaults = defaultConceptLines(concepts, beneficiary.category ?? "other", own);
     if (defaults.length === 0) return;
     const paymentCurrency = sharedCurrency(defaults) ?? "VES";
-    setCurrency(paymentCurrency);
+    changeCurrency(paymentCurrency);
     setLines(
       defaults.map(({ concept, amount }) => {
         const converted = amountInPaymentCurrency(amount, concept.currency, paymentCurrency, usdRate);
@@ -126,13 +161,18 @@ export function PayrollPaymentFormModal({
       })
     );
     setPrefilledCount(defaults.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, conceptsLoading, ownFetched, concepts, own, beneficiary.category, usdRate]);
 
   // When switching to USD, prefill the current rate.
+  function changeCurrency(next: PayrollCurrency) {
+    setCurrency(next);
+    setExchangeRate(next === "USD" ? (usdRate > 0 ? String(usdRate) : "0") : "1");
+  }
+  // The dollar rate may arrive after USD was picked.
   useEffect(() => {
-    if (currency === "USD") setExchangeRate(usdRate > 0 ? String(usdRate) : "0");
-    else setExchangeRate("1");
-  }, [currency, usdRate]);
+    if (currency === "USD" && exchangeRate === "0" && usdRate > 0) setExchangeRate(String(usdRate));
+  }, [currency, exchangeRate, usdRate]);
 
   const rate = Number(exchangeRate) || 0;
 
@@ -143,7 +183,7 @@ export function PayrollPaymentFormModal({
       buildSalaryPaymentDraft({
         vatEnabled,
         islrEnabled,
-        date: todayCaracasIso(),
+        date: draftDate,
         parameters,
         currency,
         exchangeRate: rate,
@@ -170,7 +210,7 @@ export function PayrollPaymentFormModal({
     [
       lines, concepts, vatEnabled, islrEnabled, parameters, currency, rate, ratesByBeneficiary, beneficiary.id,
       applyDeductions, period?.end_date, month.prior, contributionsEnabled, contributionParameters,
-      unpaidHours, beneficiary.monthly_hours, period?.period_type,
+      unpaidHours, beneficiary.monthly_hours, period?.period_type, draftDate,
     ]
   );
 
@@ -203,7 +243,11 @@ export function PayrollPaymentFormModal({
     });
   };
 
+  const paidProblem = isPaidEdit ? paidEditProblem(payReference, payDate, today) : null;
+
   const canSubmit =
+    (!isEdit || !!editing) &&
+    !paidProblem &&
     items.length > 0 &&
     totals.net > 0 &&
     !invalidDeductions &&
@@ -214,7 +258,39 @@ export function PayrollPaymentFormModal({
 
   const handleSubmit = () => {
     if (!canSubmit) {
-      toast({ title: "Revise los montos del pago", variant: "destructive" });
+      toast({ title: paidProblem ?? "Revise los montos del pago", variant: "destructive" });
+      return;
+    }
+    if (isEdit && editPaymentId) {
+      editPayment.mutate(
+        {
+          paymentId: editPaymentId,
+          input: {
+            currency,
+            exchange_rate: rate,
+            payment_method_id: methodId || null,
+            notes: notes.trim() || null,
+            items,
+            withholdings: draft.withholdings,
+            contributions: draft.contributions,
+            month_base_payment_ids: draft.monthBasePaymentIds,
+            ...(isPaidEdit ? { payment_reference: payReference.trim(), payment_date: payDate } : {}),
+          },
+        },
+        {
+          onSuccess: () => {
+            toast({
+              title: "Pago actualizado",
+              description: isPaidEdit ? "Sigue pagado. El recibo no se envió de nuevo." : undefined,
+            });
+            onOpenChange(false);
+          },
+          onError: (e: Error) => {
+            monthQuery.refetch();
+            toast({ title: "Error", description: e.message, variant: "destructive" });
+          },
+        }
+      );
       return;
     }
     registerPayment.mutate(
@@ -248,15 +324,34 @@ export function PayrollPaymentFormModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
-          <DialogTitle className="truncate">Registrar Pago — {beneficiary.full_name}</DialogTitle>
+          <DialogTitle className="truncate">{isEdit ? "Editar pago" : "Registrar Pago"} — {beneficiary.full_name}</DialogTitle>
         </DialogHeader>
 
+        {isEdit && !editing ? (
+          <div className="flex justify-center py-10">
+            {editQuery.isError ? (
+              <p className="text-sm text-destructive">No se pudo leer el pago a editar.</p>
+            ) : (
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            )}
+          </div>
+        ) : (
         <div className="space-y-4 py-1 min-w-0">
+          {isPaidEdit && (
+            <PaidEditFields
+              idPrefix={`salary-${editPaymentId}`}
+              reference={payReference}
+              date={payDate}
+              today={today}
+              onReference={setPayReference}
+              onDate={setPayDate}
+            />
+          )}
           {/* Currency + rate + method */}
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs">Moneda</Label>
-              <Select value={currency} onValueChange={(v) => setCurrency(v as PayrollCurrency)}>
+              <Select value={currency} onValueChange={(v) => changeCurrency(v as PayrollCurrency)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="VES">VES (Bs)</SelectItem>
@@ -458,12 +553,13 @@ export function PayrollPaymentFormModal({
             <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={handleSubmit} disabled={!canSubmit || registerPayment.isPending}>
-            {registerPayment.isPending && <Loader2 className="animate-spin h-4 w-4 mr-1" />}
-            Registrar pago
+          <Button onClick={handleSubmit} disabled={!canSubmit || registerPayment.isPending || editPayment.isPending}>
+            {(registerPayment.isPending || editPayment.isPending) && <Loader2 className="animate-spin h-4 w-4 mr-1" />}
+            {isEdit ? "Guardar cambios" : "Registrar pago"}
           </Button>
         </DialogFooter>
       </DialogContent>
