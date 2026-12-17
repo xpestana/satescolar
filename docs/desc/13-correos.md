@@ -47,6 +47,9 @@ reporte de nómina, comprobante de retención, recibo de pago a la familia):
 | `welcome.ts`, `delinquency.ts`, `attendance.ts`, `batch.ts` | Variables y destinatarios de cada caso; envío en lotes con tiempo límite. |
 
 - `src/lib/email-preview.ts` y el editor importan `templates.ts` y `render.ts` directamente.
+- **Nombre del remitente por correo:** `OutgoingEmail.fromName` cambia solo el nombre visible (p. ej.
+  el colegio en el recibo de pago); la dirección es siempre `SMTP_FROM_EMAIL`. Se pasa a ASCII y se
+  le quitan `"<>,;:@()[]\` (`senderDisplayName`). Sin `fromName` sale `SMTP_FROM_NAME`.
 - **Asuntos en ASCII:** el cliente SMTP compartido + denomailer codifican dos veces los asuntos con
   acentos (RFC 2047) y Gmail muestra `=?utf-8?b?...?=`; el mailer quita acentos a todos los asuntos.
 

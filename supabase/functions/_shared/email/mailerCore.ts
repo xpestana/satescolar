@@ -18,6 +18,8 @@ export interface OutgoingEmail {
   html?: string;
   text?: string;
   attachments?: EmailAttachment[];
+  /** Display name of the sender for this email (e.g. the school); the address never changes. */
+  fromName?: string;
 }
 
 export interface SendResult {
@@ -72,6 +74,15 @@ export function asciiSubject(value: string): string {
     .trim();
 }
 
+/**
+ * Sender display name: ASCII only (same double-encoding problem as subjects) and without the
+ * characters that could break or inject into the From header. Falls back when nothing is left.
+ */
+export function senderDisplayName(value: string | null | undefined, fallback: string): string {
+  const clean = asciiSubject(value ?? "").replace(/["<>\\,;:@()[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 70);
+  return clean || fallback;
+}
+
 export function isMailerConfigured(config: MailerConfig): boolean {
   return !!(config.host && config.user && config.pass && config.fromEmail);
 }
@@ -94,7 +105,7 @@ export function stripTrailingWhitespace(html: string): string {
 
 export function buildTransportMessage(email: OutgoingEmail, config: MailerConfig): TransportMessage {
   return {
-    from: `${config.fromName || "SAT Escolar"} <${config.fromEmail}>`,
+    from: `${senderDisplayName(email.fromName, config.fromName || "SAT Escolar")} <${config.fromEmail}>`,
     to: email.to,
     ...(email.bcc && email.bcc.length ? { bcc: email.bcc } : {}),
     subject: asciiSubject(email.subject),

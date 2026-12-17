@@ -136,6 +136,9 @@ colegios por ahora; los datos (logo, nombre, RIF, dirección, correo) son los de
   colegio del pago** con `payments.register` (el dueño los tiene todos), con el módulo `payments`
   activo. Los destinatarios salen siempre de la base, nunca de la petición. El PDF debe empezar por
   `%PDF` y pesar menos de ~3 MB; el nombre del adjunto se limpia. Un pago anulado responde 409.
+- **Remitente:** el correo llega con el **nombre del colegio** como remitente (`fromName` del
+  mailer, `senderDisplayName`: sin acentos ni caracteres que rompan la cabecera From). La
+  dirección sigue siendo la de la plataforma (`SMTP_FROM_EMAIL`), para no romper SPF/DKIM.
   No hay bitácora de estos correos todavía (la de nómina es solo de nómina).
 
 > ⚠️ Regla clave: cualquier cambio en la generación/impresión de la factura debe leer y

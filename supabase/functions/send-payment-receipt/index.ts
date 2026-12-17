@@ -139,6 +139,8 @@ export default async function handler(req: Request): Promise<Response> {
     };
 
     const result = await mailer.send({
+      // The family sees the school as sender; the address stays the platform's (SPF/DKIM).
+      fromName: input.schoolName,
       to: recipients,
       subject: receiptEmailSubject(input),
       html: buildReceiptEmailHtml(input),

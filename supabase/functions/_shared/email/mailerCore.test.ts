@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   asciiSubject,
   buildTransportMessage,
+  senderDisplayName,
   createMailer,
   stripTrailingWhitespace,
   type MailerConfig,
@@ -33,7 +34,24 @@ describe("stripTrailingWhitespace", () => {
   });
 });
 
+describe("senderDisplayName", () => {
+  it("uses the given name in ASCII, without header-breaking characters", () => {
+    expect(senderDisplayName("U. E. Colegio Pastor Cortés Vásquez", "SAT Escolar")).toBe("U. E. Colegio Pastor Cortes Vasquez");
+    expect(senderDisplayName('Evil" <x@y.com>\r\nBcc: z@w.com', "SAT Escolar")).toBe("Evil xy.comBcc zw.com");
+  });
+
+  it("falls back when the name is empty", () => {
+    expect(senderDisplayName("  ", "SAT Escolar")).toBe("SAT Escolar");
+    expect(senderDisplayName(null, "SAT Escolar")).toBe("SAT Escolar");
+  });
+});
+
 describe("buildTransportMessage", () => {
+  it("shows the email's own sender name with the platform address", () => {
+    const msg = buildTransportMessage({ to: ["a@example.com"], subject: "S", text: "x", fromName: "U. E. Colegio Demo" }, config);
+    expect(msg.from).toBe("U. E. Colegio Demo <no-reply@satescolar.com>");
+  });
+
   it("sets sender, anti-tracking headers, ASCII subject, BCC and attachments", () => {
     const msg = buildTransportMessage(
       {
