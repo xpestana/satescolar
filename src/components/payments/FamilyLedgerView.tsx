@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Search, Download, Ban, Eye, Printer, Users } from "lucide-react";
 import { printInvoiceOverlay } from "@/components/payments/InvoiceOverlayPrint";
 import { buildInvoiceData } from "@/lib/buildInvoiceData";
-import { downloadPaymentReceiptPdf } from "@/lib/paymentReceiptPdf";
+import { downloadPaymentReceiptWithNotice } from "@/hooks/payments/paymentReceiptActions";
 import { itemCoverageVes } from "@/lib/paymentItemDiscount";
 import { conceptStatusLabel, conceptStatusVariant } from "@/lib/paymentStatus";
 import { useConceptExonerations } from "@/hooks/payments/useConceptExonerations";
@@ -325,14 +325,7 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
     onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
   // Recibo propio del sistema (distinto de la factura impresa sobre el formato de /formatos)
-  const generateReceipt = (payment: any) =>
-    downloadPaymentReceiptPdf(payment, {
-      headerName: paymentDisplayName(payment),
-      headerLabel: "Estudiante(s)",
-      subtitle: `Familia: ${familyName(selectedFamily)}`,
-      methodLabel,
-      studentNameById: studentNameMap,
-    });
+  const generateReceipt = (payment: any) => void downloadPaymentReceiptWithNotice(payment.id);
 
   if (!selectedFamilyId) {
     return (

@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import {
-  ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, Download, Printer,
+  ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, Download, Loader2, Mail, Printer,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,10 @@ interface Props {
   onPrintInvoice: (paymentId: string) => void;
   /** Descarga el recibo propio del sistema en PDF. */
   onDownloadReceipt: (paymentId: string) => void;
+  /** Reenvía el recibo por correo a la familia; sin esta prop no se muestra el botón. */
+  onEmailReceipt?: (paymentId: string) => void;
+  /** Pago cuyo recibo se está enviando (muestra el botón ocupado). */
+  emailingReceiptId?: string | null;
   /** Currency of the amounts (USD at the rate of each invoice's day). */
   currency?: DisplayCurrency;
 }
@@ -66,7 +70,7 @@ interface Props {
  * y formas de pago desplegable.
  */
 export function PaymentsReportTable({
-  rows, sortKey, sortDirection, onSort, onPrintInvoice, onDownloadReceipt, currency = "VES",
+  rows, sortKey, sortDirection, onSort, onPrintInvoice, onDownloadReceipt, onEmailReceipt, emailingReceiptId, currency = "VES",
 }: Props) {
   const COLUMNS = columnsFor(currency);
   // An amount of the invoice in the chosen currency.
@@ -136,6 +140,20 @@ export function PaymentsReportTable({
                       >
                         <Download className="h-4 w-4" />
                       </Button>
+                      {onEmailReceipt && row.status !== "voided" && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7"
+                          title="Enviar recibo por correo a la familia"
+                          disabled={emailingReceiptId === row.paymentId}
+                          onClick={() => onEmailReceipt(row.paymentId!)}
+                        >
+                          {emailingReceiptId === row.paymentId
+                            ? <Loader2 className="h-4 w-4 animate-spin" />
+                            : <Mail className="h-4 w-4" />}
+                        </Button>
+                      )}
                     </div>
                   ) : (
                     <span className="text-xs text-muted-foreground">—</span>

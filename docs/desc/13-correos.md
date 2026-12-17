@@ -35,7 +35,7 @@ ningún proceso lo envía todavía. La vista previa usa el mismo render que el e
 
 ## Arquitectura de envío (`supabase/functions/_shared/email/`)
 Un solo camino para todos los correos (bienvenidas, masivo, prueba, morosidad, asistencia, recibo y
-reporte de nómina, comprobante de retención):
+reporte de nómina, comprobante de retención, recibo de pago a la familia):
 
 | Archivo | Responsabilidad |
 |---|---|
@@ -60,6 +60,9 @@ reporte de nómina, comprobante de retención):
 - `send-email` — envío de correos.
 - `send-test-email` — correo de prueba.
 - `resend-welcome-email` — reenvío de bienvenida.
+- `send-payment-receipt` — recibo de pago (PDF adjunto) a la familia al registrar un pago o desde el
+  Reporte de Pagos. Destinatarios: cuenta de la familia + representantes con correo, como morosidad.
+  Ver [12-pagos](12-pagos.md#recibo-de-pago-pdf-y-correo).
 
 ## Datos / Tablas (Supabase)
 - `email_templates` — plantillas de correo del colegio (por tipo; CHECK con los 5 tipos del catálogo,

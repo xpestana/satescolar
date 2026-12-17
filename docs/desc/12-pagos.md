@@ -95,8 +95,46 @@ y **debe respetarse al generar/imprimir la factura**.
     > 🐞 Corregido: el PDF ignoraba `width_mm`, así que un valor largo —los tres hermanos en el
     > campo "todos en una línea"— se imprimía **por encima** de los campos vecinos (grado,
     > sección). El overlay HTML sí lo contenía con `overflow: hidden`.
-- El **recibo PDF** (A4, comprobante propio del sistema, con sus rótulos) es otra cosa y vive en
-  `src/lib/paymentReceiptPdf.ts`, compartido por esas mismas tres pantallas.
+- El **recibo de pago PDF** (comprobante propio del sistema, con sus rótulos) es otra cosa: ver
+  **Recibo de pago (PDF y correo)** abajo. Lo comparten esas mismas tres pantallas y el correo que
+  sale al registrar el pago.
+
+## Recibo de pago (PDF y correo)
+Desde el 18/12/2026 el recibo sigue el modelo que pidieron los colegios (Go For English):
+**Carta vertical**, logo arriba a la izquierda, título **RECIBO DE PAGO** azul oscuro con sombra
+celeste, nombre y RIF del colegio debajo, **marca de agua** con el logo (16 % de opacidad) y el
+nombre del colegio en gris azulado, campos *Estudiante (s)*, *Fecha*, *Representante*, *C.I / RIF*
+(y *Factura N°* / *Control N°* si los hay), tabla **Concepto · Monto · Descuento** (con la fila
+*Total pagado*) y tabla **Método de Pago · Tasa · Referencia**, ambas con encabezado celeste
+(`#8DB4E2`), y al pie *Dirección* y *Correo* (+ teléfono) del colegio. Mismos colores para todos los
+colegios por ahora; los datos (logo, nombre, RIF, dirección, correo) son los de cada colegio
+(`schools`). Si el pago está anulado lleva el sello **ANULADO**.
+
+- **Qué imprime:** *Representante* y *C.I / RIF* son el titular de la factura (`invoice_name` /
+  `invoice_rif`); si no hay titular, el representante principal de la familia. Con varios hijos,
+  cada concepto lleva el nombre del estudiante; los abonos dicen *(abono)*; las líneas de "Otros"
+  salen como *Otros — nota*. En la tabla de métodos, el método lleva su monto; la **Tasa** es la del
+  método si es en divisas, o la tasa USD de la factura (`concept_rates.USD` / `usd_rate_estimated`)
+  si es en bolívares. Debajo: el equivalente en USD a la tasa del día del pago y el motivo de los
+  descuentos.
+- **Piezas:** `src/lib/paymentReceipt/receiptData.ts` (arma los textos, puro y con pruebas),
+  `src/lib/paymentReceipt/receiptPdf.ts` (dibuja el PDF; pagina con marca de agua y pie en cada
+  hoja), `src/hooks/payments/fetchPaymentReceipt.ts` (lee el pago, sus líneas, métodos, estudiantes,
+  representante y el colegio) y `src/hooks/payments/paymentReceiptActions.ts` (descargar / enviar).
+- **Envío por correo al registrar el pago:** al guardar en `PaymentFormModal` o
+  `FamilyPaymentFormModal` la app arma el PDF y llama a la Edge Function **`send-payment-receipt`**,
+  que lo **adjunta** y lo manda a la cuenta de la familia y a cada representante con correo (misma
+  regla que morosidad, `collectFamilyEmails`). El pago ya quedó guardado: el correo nunca lo deshace;
+  un segundo aviso dice a quién se envió, que la familia no tiene correo, o el error.
+  > 🐞 "Registraron un pago y nunca llegó el recibo": el envío **no existía** (en el código ni en
+  > producción solo había recibo por correo para nómina). Se agregó el 18/12/2026.
+- **Reenviar:** en el **Reporte de Pagos**, botón ✉ de la columna *Acciones* (solo con
+  `payments.register` y en pagos no anulados).
+- **`send-payment-receipt` (seguridad):** valida el JWT; solo admin o personal `school` **del
+  colegio del pago** con `payments.register` (el dueño los tiene todos), con el módulo `payments`
+  activo. Los destinatarios salen siempre de la base, nunca de la petición. El PDF debe empezar por
+  `%PDF` y pesar menos de ~3 MB; el nombre del adjunto se limpia. Un pago anulado responde 409.
+  No hay bitácora de estos correos todavía (la de nómina es solo de nómina).
 
 > ⚠️ Regla clave: cualquier cambio en la generación/impresión de la factura debe leer y
 > respetar la configuración de `/formatos` (tabla `invoice_templates`), no valores fijos.
@@ -140,6 +178,8 @@ y **debe respetarse al generar/imprimir la factura**.
   > Verificado end-to-end: la función responde `{success:true, sent:0, errors:0}` en un día que no
   > coincide con ninguna config (no envía correos de más).
 - `fetch-bcv-rates` — tasa de cambio BCV para conversión de montos.
+- `send-payment-receipt` — envía el recibo PDF de un pago a la familia (ver **Recibo de pago
+  (PDF y correo)**).
 
 ## Configuración de Pagos (`/pagos/configuracion`)
 Pantalla `PaymentConfig` ("Configuración de Pagos") con **4 pestañas**:
@@ -471,8 +511,10 @@ limpiarlos.
   y cada dato en las coordenadas `x_mm`/`y_mm`, `font_size_pt` y `bold` configuradas, para que
   **calce** sobre la factura física — es lo mismo que muestra la vista previa del editor de
   formatos. Si el colegio no tiene plantilla activa, avisa y no imprime nada.
-- ⬇ **Descargar recibo PDF** — el comprobante **propio del sistema** (A4, con sus rótulos), no la
-  factura fiscal: encabezado, conceptos con descuento, métodos, total y descuentos otorgados.
+- ⬇ **Descargar recibo PDF** — el comprobante **propio del sistema**, no la factura fiscal (ver
+  **Recibo de pago (PDF y correo)**).
+- ✉ **Enviar recibo por correo** — lo reenvía a la familia (solo con `payments.register`, no en
+  pagos anulados).
 Las exoneraciones sin factura no tienen botones (no hay factura que imprimir).
 
 **Excel:** el botón *Descargar Excel* exporta **lo que esté filtrado en ese momento**; si no hay
@@ -766,7 +808,8 @@ y `payment_concepts` (existían solo índices únicos sobre `id`), e índices po
 - `src/lib/paymentItemDiscount.ts` (descuento ad-hoc por cuota) y
   `src/lib/conceptExonerationMath.ts` (aritmética pura, con pruebas) +
   `src/lib/conceptExonerations.ts` + `src/hooks/payments/useConceptExonerations.ts` (exoneraciones)
-- `src/lib/paymentReceiptPdf.ts` (recibo PDF compartido) y
+- `src/lib/paymentReceipt/*` + `src/hooks/payments/fetchPaymentReceipt.ts` /
+  `paymentReceiptActions.ts` (recibo PDF compartido y su envío por correo) y
   `src/components/payments/InvoiceOverlayPrint.tsx` (factura sobre el formato preimpreso)
 - **Reporte de Pagos:** `src/pages/school/PaymentsReport.tsx`,
   `src/lib/paymentsReport.ts` + `src/lib/paymentsReportRows.ts` (lógica pura, con pruebas),

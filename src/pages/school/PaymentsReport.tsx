@@ -16,7 +16,8 @@ import { PaymentsReportTable } from "@/components/payments/PaymentsReportTable";
 import { exportPaymentsReportExcel } from "@/lib/paymentsReportExcel";
 import { printInvoiceOverlay } from "@/components/payments/InvoiceOverlayPrint";
 import { buildInvoiceData } from "@/lib/buildInvoiceData";
-import { downloadPaymentReceiptPdf } from "@/lib/paymentReceiptPdf";
+import { downloadPaymentReceiptWithNotice, emailPaymentReceiptWithNotice } from "@/hooks/payments/paymentReceiptActions";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useToast } from "@/hooks/use-toast";
 import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
 import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
@@ -126,15 +127,18 @@ export default function PaymentsReport() {
     printInvoiceOverlay(activeTemplate, data);
   };
 
-  const handleDownloadReceipt = (paymentId: string) => {
-    const payment = paymentsById.get(paymentId);
-    if (!payment) return;
-    downloadPaymentReceiptPdf(payment, {
-      headerName: paymentStudentNames(payment) || payment.invoice_name || "—",
-      headerLabel: "Estudiante(s)",
-      methodLabel,
-      studentNameById: context.studentNames,
-    });
+  const handleDownloadReceipt = (paymentId: string) => void downloadPaymentReceiptWithNotice(paymentId);
+
+  // Reenvío del recibo por correo (el registro ya lo envía solo al guardar el pago)
+  const { has: hasPermission } = usePermissions();
+  const [emailingReceiptId, setEmailingReceiptId] = useState<string | null>(null);
+  const handleEmailReceipt = async (paymentId: string) => {
+    setEmailingReceiptId(paymentId);
+    try {
+      await emailPaymentReceiptWithNotice(paymentId);
+    } finally {
+      setEmailingReceiptId(null);
+    }
   };
 
   // Catálogos derivados de los propios datos, para no ofrecer filtros vacíos
@@ -260,6 +264,8 @@ export default function PaymentsReport() {
               onSort={handleSort}
               onPrintInvoice={handlePrintInvoice}
               onDownloadReceipt={handleDownloadReceipt}
+              onEmailReceipt={hasPermission("payments.register") ? handleEmailReceipt : undefined}
+              emailingReceiptId={emailingReceiptId}
               currency={currency}
             />
           )}

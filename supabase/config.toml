@@ -6,6 +6,10 @@ verify_jwt = false
 [functions.send-payroll-receipt]
 verify_jwt = false
 
+# The function validates the caller's JWT and checks payments.register on the payment's school.
+[functions.send-payment-receipt]
+verify_jwt = false
+
 [functions.send-payroll-monthly-report]
 verify_jwt = false
 

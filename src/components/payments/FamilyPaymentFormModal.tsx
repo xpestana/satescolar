@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { emailPaymentReceiptWithNotice } from "@/hooks/payments/paymentReceiptActions";
 import { Plus, Trash2, Loader2, Receipt, AlertTriangle, Users, Pencil, Tag } from "lucide-react";
 import { formatGradeLevel } from "@/lib/utils";
 import { METHOD_TYPE_LABELS } from "@/lib/venezuelan-banks";
@@ -680,7 +681,9 @@ export function FamilyPaymentFormModal({ open, onOpenChange, family, familyStude
         onOpenChange(false);
         return;
       }
-      toast({ title: "Pago registrado exitosamente" });
+      toast({ title: "Pago registrado exitosamente", description: "Enviando el recibo por correo a la familia…" });
+      // The payment is saved: the receipt email runs on its own and reports in a second toast.
+      void emailPaymentReceiptWithNotice(paymentId);
       onSaved?.(paymentId);
       onOpenChange(false);
     },
