@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { FAMILY_CREDIT_METHOD } from "@/lib/familyCredit";
 import { resolveImageToPngDataUrl } from "@/lib/image-resolve";
 import { buildPaymentReceiptData, type PaymentReceiptData } from "@/lib/paymentReceipt/receiptData";
+import { shrinkLogoDataUrl } from "@/lib/paymentReceipt/receiptLogo";
 import { studentFullName, type PersonFormData } from "@/lib/studentName";
 
 export interface PaymentReceiptBundle {
@@ -123,6 +124,7 @@ export async function fetchPaymentReceipt(paymentId: string): Promise<PaymentRec
     representative,
   });
 
-  const logo = s?.logo_url ? await resolveImageToPngDataUrl(s.logo_url).catch(() => null) : null;
+  const fullLogo = s?.logo_url ? await resolveImageToPngDataUrl(s.logo_url).catch(() => null) : null;
+  const logo = fullLogo ? await shrinkLogoDataUrl(fullLogo) : null;
   return { data, logo };
 }

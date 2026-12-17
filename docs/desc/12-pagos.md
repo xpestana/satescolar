@@ -121,6 +121,8 @@ colegios por ahora; los datos (logo, nombre, RIF, dirección, correo) son los de
   `src/lib/paymentReceipt/receiptPdf.ts` (dibuja el PDF; pagina con marca de agua y pie en cada
   hoja), `src/hooks/payments/fetchPaymentReceipt.ts` (lee el pago, sus líneas, métodos, estudiantes,
   representante y el colegio) y `src/hooks/payments/paymentReceiptActions.ts` (descargar / enviar).
+  El logo se reduce a 600 px por lado (`receiptLogo.ts`) antes de ir al PDF: a tamaño completo el
+  recibo del Demo pesaba ~1 MB; reducido, ~280 KB.
 - **Envío por correo al registrar el pago:** al guardar en `PaymentFormModal` o
   `FamilyPaymentFormModal` la app arma el PDF y llama a la Edge Function **`send-payment-receipt`**,
   que lo **adjunta** y lo manda a la cuenta de la familia y a cada representante con correo (misma
