@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { mailer } from "../_shared/email/mailer.ts";
+import { schoolSenderName } from "../_shared/email/schoolSender.ts";
 import { isSchoolModuleActive } from "../_shared/schoolModules.ts";
 import { getCallerRole } from "../_shared/callerRole.ts";
 import { hasSchoolPermission } from "../_shared/schoolPermissions.ts";
@@ -80,6 +81,9 @@ export default async function handler(req: Request): Promise<Response> {
       return json({ error: "El envío de correos no está configurado en el servidor" }, 503);
     }
 
+    // School staff send on the school's behalf; the platform admin sends as SAT Escolar.
+    const fromName = callerRole.role === "school" ? await schoolSenderName(supabaseAdmin, callerRole.school_id) : undefined;
+
     let sent = 0;
     const failed: string[] = [];
     let lastError = "";
@@ -87,6 +91,7 @@ export default async function handler(req: Request): Promise<Response> {
     for (const envelope of buildBulkEnvelopes(recipients, mailer.senderAddress())) {
       const batch = envelope.bcc ?? envelope.to;
       const result = await mailer.send({
+        fromName,
         to: envelope.to,
         bcc: envelope.bcc,
         subject,

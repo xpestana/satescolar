@@ -1,4 +1,5 @@
 import { mailer, type OutgoingEmail, type SendResult } from "../email/mailer.ts";
+import { schoolSenderName } from "../email/schoolSender.ts";
 import { buildPayrollEmailLogRow, type PayrollEmailContext } from "./emailLogCore.ts";
 
 export type { PayrollEmailContext } from "./emailLogCore.ts";
@@ -23,7 +24,9 @@ export async function sendAndLogPayrollEmail(
   email: OutgoingEmail,
 ): Promise<SendResult> {
   const started = Date.now();
-  const result = await mailer.send(email);
+  // Sent on the school's behalf: its name as sender unless the caller chose one.
+  const fromName = email.fromName ?? (await schoolSenderName(admin, context.schoolId));
+  const result = await mailer.send({ ...email, fromName });
   await insertRow(
     admin,
     buildPayrollEmailLogRow({ context, email, result, sender: mailer.senderAddress(), durationMs: Date.now() - started }),

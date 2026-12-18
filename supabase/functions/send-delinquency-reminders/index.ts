@@ -182,7 +182,7 @@ export default async function handler(req: Request): Promise<Response> {
           { branding, template },
         );
 
-        const result = await mailer.send({ to, subject, html });
+        const result = await mailer.send({ fromName: school?.name, to, subject, html });
         if (result.sent) totalSent++;
         else totalErrors++;
 

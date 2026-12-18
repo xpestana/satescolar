@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { mailer } from "./email/mailer.ts";
-import { loadEmailTemplate, renderSchoolEmail } from "./email/schoolTemplates.ts";
+import { loadEmailTemplate, loadSchoolBranding, renderSchoolEmail } from "./email/schoolTemplates.ts";
 import { buildWelcomeVariables, WELCOME_TEMPLATE_BY_ROLE, type WelcomeRole } from "./email/welcome.ts";
 
 export { type WelcomeRole } from "./email/welcome.ts";
@@ -39,11 +39,15 @@ export async function sendWelcomeEmail(
     const type = WELCOME_TEMPLATE_BY_ROLE[opts.role];
     const { template, isCustom } = await loadEmailTemplate(admin, opts.schoolId, type);
     const effective = !isCustom && opts.defaultSubject ? { ...template, subject: opts.defaultSubject } : template;
+    const branding = await loadSchoolBranding(admin, opts.schoolId);
     const { subject, html } = await renderSchoolEmail(admin, opts.schoolId, type, buildWelcomeVariables(opts), {
+      branding,
       template: effective,
     });
 
-    const result = await mailer.send({ to: [opts.email], subject, html });
+    // Sent on the school's behalf: its name as sender (without a school it stays SAT Escolar).
+    const fromName = opts.schoolId ? branding.name : undefined;
+    const result = await mailer.send({ fromName, to: [opts.email], subject, html });
     if (result.sent) console.log(`[welcome-email] enviado a ${opts.email} (${opts.role})`);
     else console.error(`[welcome-email] no enviado a ${opts.email}:`, result.error);
     return result;

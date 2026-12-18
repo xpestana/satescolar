@@ -205,7 +205,7 @@ export default async function handler(req: Request): Promise<Response> {
           dateLabel: now.toLocaleDateString("es-VE", { year: "numeric", month: "long", day: "numeric" }),
           timeLabel: now.toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit" }),
         });
-        const result = await mailer.send({ to: [notificationEmail], subject, html });
+        const result = await mailer.send({ fromName: school?.name, to: [notificationEmail], subject, html });
 
         if (result.sent) {
           await supabase

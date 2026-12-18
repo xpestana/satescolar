@@ -50,6 +50,12 @@ reporte de nómina, comprobante de retención, recibo de pago a la familia):
 - **Nombre del remitente por correo:** `OutgoingEmail.fromName` cambia solo el nombre visible (p. ej.
   el colegio en el recibo de pago); la dirección es siempre `SMTP_FROM_EMAIL`. Se pasa a ASCII y se
   le quitan `"<>,;:@()[]\` (`senderDisplayName`). Sin `fromName` sale `SMTP_FROM_NAME`.
+- **Correos en nombre del colegio:** todo correo de un colegio sale con **su nombre** como remitente
+  (la dirección sigue siendo la de la plataforma, por SPF/DKIM): bienvenida/credenciales
+  (`welcome-email.ts`, si hay `schoolId`), asistencia, morosidad, mensajes masivos enviados por el
+  personal del colegio, recibo de pago a la familia y todos los de nómina (`sendAndLogPayrollEmail`
+  lo pone solo con `schoolSenderName`). Siguen como **SAT Escolar**: la facturación de SAT Escolar a
+  los colegios (`client-billing`), el correo de prueba y los mensajes masivos del administrador.
 - **Asuntos en ASCII:** el cliente SMTP compartido + denomailer codifican dos veces los asuntos con
   acentos (RFC 2047) y Gmail muestra `=?utf-8?b?...?=`; el mailer quita acentos a todos los asuntos.
 
