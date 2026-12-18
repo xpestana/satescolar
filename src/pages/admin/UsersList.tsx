@@ -49,6 +49,7 @@ import { invokeEdgeFunction } from "@/lib/invokeEdgeFunction";
 import {
   ROLE_LABELS,
   countActiveFilters,
+  countBySchool,
   filterUsers,
   type ActivityFilter,
   type StatusFilter,
@@ -59,11 +60,18 @@ import { toAdminUserRow, type AdminUserEntry, type AdminUserRow } from "@/lib/ad
 
 /** The admin list functions are newer than the generated Supabase types. */
 const adminRpc = supabase.rpc.bind(supabase) as unknown as <T>(
-  fn: "admin_users_list" | "admin_user_role_counts",
-  args?: { _role: UserRoleKey },
+  fn: "admin_users_list",
+  args: { _role: UserRoleKey },
 ) => PromiseLike<{ data: T | null; error: Error | null }>;
 
 const ITEMS_PER_PAGE = 10;
+
+const ALL_ROLES: UserRoleKey[] = ["school", "teacher", "representative"];
+const ROLE_PLURAL: Record<UserRoleKey, string> = {
+  school: "usuarios de colegio",
+  teacher: "docentes",
+  representative: "representantes",
+};
 
 type UserRole = UserRoleKey;
 type SchoolUser = AdminUserRow;
@@ -82,20 +90,27 @@ interface UserFormData {
 
 export default function UsersList() {
   const navigate = useNavigate();
-  const [users, setUsers] = useState<SchoolUser[]>([]);
   const [schools, setSchools] = useState<School[]>([]);
-  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
-  // The list loads one role at a time (all representatives alone are over a thousand accounts):
-  // staff by default, and the selector has no "all roles" option.
+  // The list shows one role at a time: staff by default, no "all roles" option. Each role is
+  // loaded once (the chosen one first, the others right after) so the selector can count every
+  // role under the current filters and switching role is instant.
   const [roleFilter, setRoleFilter] = useState<UserRoleKey>("school");
-  const [roleTotals, setRoleTotals] = useState<Record<UserRoleKey, number | null>>({
+  const [usersByRole, setUsersByRole] = useState<Record<UserRoleKey, SchoolUser[] | null>>({
     school: null,
     teacher: null,
     representative: null,
   });
-  // Answers of an earlier role that arrive after the admin switched role are dropped.
-  const latestLoad = useRef(0);
+  // A role's answer that arrives after a newer request for that same role is dropped.
+  const loadGeneration = useRef<Record<UserRoleKey, number>>({ school: 0, teacher: 0, representative: 0 });
+  const users = useMemo(() => usersByRole[roleFilter] ?? [], [usersByRole, roleFilter]);
+  const loading = usersByRole[roleFilter] === null;
+  const setUsers = (update: (rows: SchoolUser[]) => SchoolUser[]) =>
+    setUsersByRole((prev) => ({
+      school: prev.school && update(prev.school),
+      teacher: prev.teacher && update(prev.teacher),
+      representative: prev.representative && update(prev.representative),
+    }));
   const [schoolFilter, setSchoolFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
@@ -119,38 +134,27 @@ export default function UsersList() {
     email_error: string | null;
   } | null>(null);
 
-  const fetchUsers = async (role: UserRoleKey = roleFilter) => {
-    const load = ++latestLoad.current;
-    setLoading(true);
+  const fetchRole = async (role: UserRoleKey) => {
+    const generation = ++loadGeneration.current[role];
     try {
       // One call gathers accounts, profiles, emails, teacher records and families for the role
-      // (admin only; supabase/migrations/20261215120000_admin_users_list.sql). Before, it took 6
-      // tables plus an Edge Function: up to 30 requests and ~8 s for representatives.
+      // (admin only; supabase/migrations/20261215120000_admin_users_list.sql).
       const { data, error } = await adminRpc<AdminUserEntry[]>("admin_users_list", { _role: role });
       if (error) throw error;
-      if (load !== latestLoad.current) return;
-      setUsers((data ?? []).map((entry) => toAdminUserRow(entry)));
+      if (generation !== loadGeneration.current[role]) return;
+      setUsersByRole((prev) => ({ ...prev, [role]: (data ?? []).map((entry) => toAdminUserRow(entry)) }));
     } catch (error) {
-      if (load !== latestLoad.current) return;
+      if (generation !== loadGeneration.current[role]) return;
       console.error("Error fetching users:", error);
-      toast.error("Error al cargar los usuarios");
-    } finally {
-      if (load === latestLoad.current) setLoading(false);
+      toast.error(`Error al cargar ${ROLE_PLURAL[role]}`);
+      setUsersByRole((prev) => ({ ...prev, [role]: prev[role] ?? [] }));
     }
   };
 
-  /** Accounts per role for the selector, counted in the database in one call. */
-  const fetchRoleTotals = async () => {
-    const { data, error } = await adminRpc<Partial<Record<UserRoleKey, number>>>("admin_user_role_counts");
-    if (error) {
-      console.error("Error counting users:", error);
-      return;
-    }
-    setRoleTotals({
-      school: data?.school ?? 0,
-      teacher: data?.teacher ?? 0,
-      representative: data?.representative ?? 0,
-    });
+  /** Loads every role, the one on screen first. */
+  const fetchUsers = () => {
+    fetchRole(roleFilter);
+    ALL_ROLES.filter((r) => r !== roleFilter).forEach((r) => fetchRole(r));
   };
 
   const fetchSchools = async () => {
@@ -169,14 +173,9 @@ export default function UsersList() {
 
   useEffect(() => {
     fetchSchools();
-    fetchRoleTotals();
+    fetchUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on open
   }, []);
-
-  useEffect(() => {
-    setUsers([]);
-    fetchUsers(roleFilter);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the role changes
-  }, [roleFilter]);
 
   const handleOpenDialog = (user?: SchoolUser) => {
     if (user) {
@@ -291,7 +290,6 @@ export default function UsersList() {
 
       handleCloseDialog();
       fetchUsers();
-      fetchRoleTotals();
     } catch (error: any) {
       console.error("Error saving user:", error);
       toast.error(error?.message ? `Error al guardar el usuario: ${error.message}` : "Error al guardar el usuario");
@@ -332,7 +330,7 @@ export default function UsersList() {
 
       if (error) throw error;
 
-      setUsers(users.filter((user) => user.user_id !== userId));
+      setUsers((rows) => rows.filter((user) => user.user_id !== userId));
       toast.success("Usuario eliminado correctamente");
     } catch (error) {
       console.error("Error deleting user:", error);
@@ -349,7 +347,7 @@ export default function UsersList() {
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
-      setUsers(users.map((user) =>
+      setUsers((rows) => rows.map((user) =>
         user.user_id === userId
           ? { ...user, is_suspended: !currentlySuspended }
           : user
@@ -404,20 +402,35 @@ export default function UsersList() {
     }
   };
 
-  const filters: UserFilters = {
-    search: searchTerm,
-    role: roleFilter,
-    school: schoolFilter,
-    status: statusFilter,
-    activity: activityFilter,
-  };
+  const filters: UserFilters = useMemo(
+    () => ({ search: searchTerm, role: roleFilter, school: schoolFilter, status: statusFilter, activity: activityFilter }),
+    [searchTerm, roleFilter, schoolFilter, statusFilter, activityFilter],
+  );
 
-  const filteredUsers = useMemo(() => filterUsers(users, filters), [users, searchTerm, roleFilter, schoolFilter, statusFilter, activityFilter]);
+  const filteredUsers = useMemo(() => filterUsers(users, filters), [users, filters]);
 
   // The role is a required choice, not a filter: it does not count as an active filter.
   const activeFilterCount = countActiveFilters({ ...filters, role: "all" });
+
+  // Counts follow the other filters: "Representante (2)" means 2 representatives under the
+  // institution, status, activity and search chosen now.
+  const roleCounts = useMemo(() => {
+    const counts = {} as Record<UserRoleKey, number | null>;
+    ALL_ROLES.forEach((role) => {
+      const rows = usersByRole[role];
+      counts[role] = rows ? filterUsers(rows, { ...filters, role }).length : null;
+    });
+    return counts;
+  }, [usersByRole, filters]);
   const roleOption = (role: UserRoleKey) =>
-    `${ROLE_LABELS[role]}${roleTotals[role] === null ? "" : ` (${roleTotals[role]})`}`;
+    `${ROLE_LABELS[role]}${roleCounts[role] === null ? " (…)" : ` (${roleCounts[role]})`}`;
+
+  // Institution counts follow the role and the other filters, not the institution chosen.
+  const schoolCounts = useMemo(
+    () => countBySchool(filterUsers(users, { ...filters, school: "all" })),
+    [users, filters],
+  );
+  const schoolCount = (key: string) => (loading ? "" : ` (${schoolCounts[key] ?? 0})`);
 
   const clearFilters = () => {
     setSearchTerm("");
@@ -478,12 +491,12 @@ export default function UsersList() {
             </Select>
 
             <Select value={schoolFilter} onValueChange={setSchoolFilter}>
-              <SelectTrigger className="w-[220px] h-9"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[220px] h-9" aria-label="Institución"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todas las instituciones</SelectItem>
-                <SelectItem value="none">Sin institución</SelectItem>
+                <SelectItem value="all">Todas las instituciones{schoolCount("all")}</SelectItem>
+                <SelectItem value="none">Sin institución{schoolCount("none")}</SelectItem>
                 {schools.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                  <SelectItem key={s.id} value={s.id}>{s.name}{schoolCount(s.id)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -517,7 +530,9 @@ export default function UsersList() {
             <span className="ml-auto text-sm text-muted-foreground">
               {loading
                 ? "Cargando usuarios..."
-                : `${filteredUsers.length} de ${users.length} usuario${users.length === 1 ? "" : "s"}`}
+                : activeFilterCount > 0
+                  ? `${filteredUsers.length} de ${users.length} ${ROLE_PLURAL[roleFilter]}`
+                  : `${users.length} ${ROLE_PLURAL[roleFilter]}`}
             </span>
           </div>
         </div>

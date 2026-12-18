@@ -44,6 +44,8 @@ export interface AdminUserRow {
   email: string;
   school_id: string | null;
   school_name: string | null;
+  /** Every institution of the account: its role, its teacher records and its families' schools. */
+  school_ids: string[];
   role: UserRoleKey;
   is_suspended: boolean;
   login_count: number;
@@ -80,6 +82,12 @@ export function toAdminUserRow(entry: AdminUserEntry, now: number = Date.now()):
     }
   }
 
+  const schoolIds = [
+    entry.school_id,
+    ...(entry.teachers ?? []).map((t) => t.school_id),
+    ...(entry.families ?? []).flatMap((f) => (f.schools ?? []).map((s) => s.school_id)),
+  ].filter((id): id is string => !!id);
+
   const metaName = entry.meta_full_name?.trim();
   if (fullName === NO_NAME && metaName) fullName = metaName;
 
@@ -90,6 +98,7 @@ export function toAdminUserRow(entry: AdminUserEntry, now: number = Date.now()):
     email: entry.email ?? "",
     school_id: schoolId,
     school_name: schoolName,
+    school_ids: [...new Set(schoolIds)],
     role: entry.role,
     is_suspended: entry.banned_until ? new Date(entry.banned_until).getTime() > now : false,
     login_count: entry.login_count ?? 0,

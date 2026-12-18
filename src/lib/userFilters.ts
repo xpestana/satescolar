@@ -21,6 +21,8 @@ export interface FilterableUser {
   email: string;
   school_id: string | null;
   school_name: string | null;
+  /** Every institution the account belongs to (a family can be in several); school_id is the first. */
+  school_ids?: string[];
   role: UserRoleKey;
   is_suspended: boolean;
   login_count: number;
@@ -96,10 +98,16 @@ export function matchesActivity(
   return getActivityBucket(user, now) === activity;
 }
 
+/** The institutions of an account, without repeats. */
+export function userSchoolIds(user: FilterableUser): string[] {
+  return [...new Set([user.school_id, ...(user.school_ids ?? [])].filter((id): id is string => !!id))];
+}
+
 export function matchesSchool(user: FilterableUser, school: SchoolFilter): boolean {
   if (school === "all") return true;
-  if (school === "none") return !user.school_id && !user.school_name;
-  return user.school_id === school;
+  const ids = userSchoolIds(user);
+  if (school === "none") return ids.length === 0 && !user.school_name;
+  return ids.includes(school);
 }
 
 export function matchesStatus(user: FilterableUser, status: StatusFilter): boolean {
@@ -146,6 +154,20 @@ export function countByRole(users: FilterableUser[]): Record<UserRoleKey | "all"
   };
   users.forEach((u) => {
     if (u.role in counts) counts[u.role]++;
+  });
+  return counts;
+}
+
+/**
+ * Accounts per institution, for the institution selector: `all`, `none` (no institution) and one
+ * entry per school id. An account in several institutions counts in each of them.
+ */
+export function countBySchool(users: FilterableUser[]): Record<string, number> {
+  const counts: Record<string, number> = { all: users.length, none: 0 };
+  users.forEach((u) => {
+    const ids = userSchoolIds(u);
+    if (ids.length === 0 && !u.school_name) counts.none++;
+    ids.forEach((id) => (counts[id] = (counts[id] ?? 0) + 1));
   });
   return counts;
 }

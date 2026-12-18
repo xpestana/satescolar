@@ -22,6 +22,7 @@ describe("toAdminUserRow", () => {
       email: "a@x.com",
       school_id: "s1",
       school_name: "Colegio Uno",
+      school_ids: ["s1"],
       role: "school",
       is_suspended: false,
       login_count: 3,
@@ -78,7 +79,7 @@ describe("toAdminUserRow", () => {
       NOW,
     );
     expect(row.full_name).toBe("Marta Gil");
-    expect(row).toMatchObject({ school_id: "s1", school_name: "Colegio Uno, Colegio Dos" });
+    expect(row).toMatchObject({ school_id: "s1", school_name: "Colegio Uno, Colegio Dos", school_ids: ["s1", "s2"] });
   });
 
   it("representante sin nombre: usa el apellido de la familia", () => {

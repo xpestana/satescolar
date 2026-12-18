@@ -257,6 +257,15 @@ una representante registrada como docente. La suplantación también fallaba, po
   Medido en el navegador: Colegio 20 cuentas en 0,7 s, Docente 79 en 0,6 s, Representante 1.088 en
   1,2 s, cada uno con **1 pedido** (antes 7, 4 y 30; 2,1 s, 2,4 s y 8 s). En la base tarda 0,18 s
   para los representantes.
+- **Contadores con filtros (2026-12-18):** el número junto a cada rol salía de
+  `admin_user_role_counts()`, que cuenta las cuentas de toda la plataforma sin mirar los demás
+  filtros: con un colegio nuevo elegido seguía diciendo "Representante (1121)". Ahora la pantalla
+  carga los tres roles (el elegido primero) y cuenta en el navegador con los mismos filtros que la
+  lista (institución, estado, actividad y búsqueda). El selector de instituciones también muestra
+  cuántas cuentas del rol hay en cada una. Una familia en varios colegios aparece al filtrar por
+  cualquiera de ellos (antes solo por el primero). El texto de la derecha dice "2 de 1121
+  representantes" solo cuando hay filtros. `admin_user_role_counts()` ya no se usa (sigue solo
+  para admin).
 - Sigue pendiente: revisar el mismo patrón (listas sin paginar) en otras pantallas.
 
 ## Otros cabos sueltos (menores)

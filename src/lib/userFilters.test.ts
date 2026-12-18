@@ -3,6 +3,8 @@ import {
   EMPTY_USER_FILTERS,
   countActiveFilters,
   countByRole,
+  countBySchool,
+  matchesSchool,
   filterUsers,
   getActivityBucket,
   matchesSearch,
@@ -169,5 +171,22 @@ describe("countByRole", () => {
 
   it("lista vacía devuelve todo en cero", () => {
     expect(countByRole([])).toEqual({ all: 0, school: 0, teacher: 0, representative: 0 });
+  });
+});
+
+describe("institución con varias escuelas", () => {
+  const fam = user({ role: "representative", school_id: "s1", school_name: "Uno, Dos", school_ids: ["s1", "s2"] });
+
+  it("el filtro encuentra a la cuenta en cualquiera de sus instituciones", () => {
+    expect(matchesSchool(fam, "s1")).toBe(true);
+    expect(matchesSchool(fam, "s2")).toBe(true);
+    expect(matchesSchool(fam, "s3")).toBe(false);
+    expect(matchesSchool(fam, "none")).toBe(false);
+  });
+
+  it("cuenta por institución, y aparte las que no tienen ninguna", () => {
+    const sola = user({ school_id: "s2", school_name: "Dos" });
+    const sinColegio = user({ school_id: null, school_name: null });
+    expect(countBySchool([fam, sola, sinColegio])).toEqual({ all: 3, none: 1, s1: 1, s2: 2 });
   });
 });
