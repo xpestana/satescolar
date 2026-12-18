@@ -57,7 +57,7 @@ Estados: ⏳ por medir · 🔍 medido, confirmado · 🛠 en arreglo · ✅ resu
 |---|---|---|---|
 | H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | ✅ aplicado 2026-12-13 |
 | H8 | Faltan índices en tablas eje (`subject_teacher_assignments`, `teachers`, `families`, `enrollments`) | Alto | 🔍 |
-| H3 | Dashboard de pagos sin paginar: totales cortados en 1.000 filas | Alto (error de datos) | 🔍 parcial |
+| H3 | Lecturas sin paginar: se cortan en 1.000 filas (pagos, asistencia, admins) y listas de ids de más de ~660 | Alto (error de datos) | 🔍 inventario 2026-12-18; Usuarios del admin ✅ |
 | H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | ✅ 30 s, con claves separadas y test |
 | H5 | Consultas dentro de bucles (N+1) | Medio | ⏳ |
 | H6 | Pantallas grandes con muchas consultas por carga | Medio | ⏳ |
@@ -215,6 +215,49 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   - MLK 2025-2026 (1.367) también pasa del límite en las pantallas donde se elige ese año.
   - MLK 2026-2027 tiene 95 inscritos y todavía 0 saldos: con ~14 cuotas por alumno pasará de 1.000
     en cuanto se asignen los planes.
+- **Inventario del corte (2026-12-18).** Se revisaron las 456 lecturas sin `range`, `limit`,
+  `single`/`maybeSingle` ni `fetchAllRows` de `src/` y `supabase/functions/` (script
+  `scripts/scan-unbounded-reads.mjs`). Se cruzaron con lo que cada filtro abarca en producción (el
+  colegio más grande en cada caso). Quedan fuera las que filtran por un estudiante, una familia, una
+  asignación o una sección, y las tablas chicas.
+
+  **Ya se cortan hoy (traen más de 1.000 filas y pierden datos sin aviso):**
+
+  | Pantalla | Consulta | Filas que debería traer |
+  |---|---|---|
+  | Dashboard de pagos (`PaymentDashboard.tsx:125`) | saldos del colegio y año | 1.367 (MLK 2025-2026), 1.063 (Demo) |
+  | Registrar pago (`PaymentRegistration.tsx:142`) | saldos del colegio y año | ídem |
+  | Pago por familia (`FamilyPaymentRegistrationTab.tsx:151`) | saldos del colegio y año | ídem |
+  | Asistencia, dashboard (`useSchoolAttendance.ts:80, 113, 148, 226, 278`) | registros del rango elegido | 2.113 en un mes, 2.782 en total |
+  | Asistencia, listado (`AttendanceList.tsx:230`) | registros desde 30 días / 6 / 12 meses | hasta 2.782 |
+  | Admin › Administradores (`AdminUsersList.tsx:80`) | **todos** los perfiles para buscar el nombre de 2 admins | 1.246 (el nombre del admin puede salir vacío) |
+  | Edge Function `s3-migrate-existing` (líneas 182 y 195) | todos los estudiantes y representantes | 1.310 y 1.140 (herramienta de una sola vez) |
+
+  **Cerca del límite (más de 500 hoy en el colegio más grande; se cortan al crecer):**
+
+  | Pantalla | Consulta | Filas hoy |
+  |---|---|---|
+  | Reporte de pagos (`usePaymentsReportData.ts:94, 79, 108`) | líneas, pagos y métodos del año | 957, 649, 648 |
+  | Ingresos (`IncomesReport.tsx:81`), Dashboard de pagos (`PaymentDashboard.tsx:69`), Estado de cuenta (`FamilyLedgerView.tsx:155`) | pagos del año | 649 |
+  | Notas finales de preescolar (`FinalGradesTab.tsx:212`) | notas de todas las materias de la sección | 864 |
+  | Estudiantes del colegio (`student_schools` en `SchoolDashboard`, `EnrollmentsList`, `PaymentRegistration`, `FamilyLedgerView`, `FamilyPaymentRegistrationTab`, `usePaymentsReportData`, `DocumentBuilder`, `useDashboardPendingItems`) | vínculos del colegio | 574 |
+  | Familias del colegio (`family_schools` en `SchoolDashboard`, `useFamilyEmailRecipients`) | vínculos del colegio | 533 |
+  | Usuarios del colegio (`SchoolUsersList.tsx:75`, `SchoolDashboard.tsx:133`) | roles del colegio | 550 |
+
+  - Las inscripciones del año (`enrollments`, 17 lecturas) llegan a 406 por colegio: hoy no corren
+    riesgo, pero van a crecer con cada año escolar.
+
+  **Otro límite, la lista de ids:** una consulta `.in("id", lista)` falla con *400 Bad Request* cuando
+  la lista pasa de unos **660 ids** (unos 25.000 caracteres en la dirección; medido el 2026-12-18).
+  Varias pantallas piden los estudiantes o las familias del colegio con la lista completa de ids
+  (`EnrollmentsList.tsx:355, 363, 429`, `PaymentRegistration.tsx:111`, `SchoolDashboard.tsx:124`,
+  `GradeSheets.tsx:103`…): con 574 estudiantes en el colegio más grande, ese colegio está a ~90
+  estudiantes de que esas pantallas fallen. El arreglo es el mismo que en Usuarios: `fetchAllRowsIn`
+  (grupos de 200 ids, con páginas) o una consulta con `!inner` que no necesite la lista.
+
+  **Cómo arreglarlo:** para listas, `fetchAllRows` / `fetchAllRowsIn` (`src/lib/fetch-all-rows.ts`).
+  Para totales (dashboards de pagos y asistencia), que la base devuelva la suma o el conteo ya
+  calculado (RPC `SECURITY INVOKER`, que respeta el RLS) en vez de bajar miles de filas.
 
 ### H4 — React Query vuelve a pedir en cada montaje
 - `src/App.tsx:91`: `new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })`

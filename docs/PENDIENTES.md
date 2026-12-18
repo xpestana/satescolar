@@ -266,7 +266,8 @@ una representante registrada como docente. La suplantación también fallaba, po
   cualquiera de ellos (antes solo por el primero). El texto de la derecha dice "2 de 1121
   representantes" solo cuando hay filtros. `admin_user_role_counts()` ya no se usa (sigue solo
   para admin).
-- Sigue pendiente: revisar el mismo patrón (listas sin paginar) en otras pantallas.
+- Las demás pantallas con el mismo corte están inventariadas en [RENDIMIENTO.md](RENDIMIENTO.md)
+  (H3, "Inventario del corte"): 7 ya se cortan hoy y 6 están cerca del límite.
 
 ## Otros cabos sueltos (menores)
 
