@@ -10,7 +10,10 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
 import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
 import { formatAmount } from "@/lib/displayCurrency";
-import { useStudentPendingTotals } from "@/hooks/payments/useStudentPendingTotals";
+import { usePaymentRegistrationPage, REGISTRATION_PAGE_SIZE } from "@/hooks/payments/usePaymentRegistrationPages";
+import { pendingIn, type PaymentRegistrationRow } from "@/lib/paymentRegistrationRows";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePageForFilters } from "@/hooks/usePageForFilters";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,8 +47,6 @@ export default function PaymentRegistration() {
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState("all");
   const [sectionFilter, setSectionFilter] = useState("all");
-  const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE = 20;
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
   const [selectedEnrollment, setSelectedEnrollment] = useState<any>(null);
   const [selectedStudentPlan, setSelectedStudentPlan] = useState<any>(null);
@@ -56,7 +57,8 @@ export default function PaymentRegistration() {
   // Assign plan state
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignStudentId, setAssignStudentId] = useState<string | null>(null);
-  const [assignEnrollment, setAssignEnrollment] = useState<any>(null);
+  // The row the plan dialog was opened from (it carries the student's current plan).
+  const [assignEnrollment, setAssignEnrollment] = useState<PaymentRegistrationRow | null>(null);
   const [assignPlanId, setAssignPlanId] = useState("");
 
   // Anos escolares del colegio. Se puede registrar pagos de cualquiera de ellos, no solo del
@@ -78,63 +80,10 @@ export default function PaymentRegistration() {
     setAssignStudentId(null);
     setAssignEnrollment(null);
     setAssignPlanId("");
-    setCurrentPage(1);
   }, [selectedYearId]);
 
-  // Enrollments with student data
-  const { data: enrollments = [], isLoading: enrollmentsLoading } = useQuery({
-    queryKey: ["enrolled-students-payments", schoolId, selectedYear?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("enrollments")
-        .select("*, students(id, document_id, form_data, family_id, photo_url), sections(id, name, grade_level, is_technical)")
-        .eq("school_id", schoolId!)
-        .eq("school_year_id", selectedYear!.id)
-        .order("created_at");
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!schoolId && !!selectedYear?.id,
-  });
-
-  // All non-graduated/completed students for this school (to show unenrolled ones too)
-  const { data: allSchoolStudents = [], isLoading: studentsLoading } = useQuery({
-    queryKey: ["all-school-students-payments", schoolId],
-    queryFn: async () => {
-      const { data: ss, error: ssError } = await supabase
-        .from("student_schools")
-        .select("student_id")
-        .eq("school_id", schoolId!);
-      if (ssError) throw ssError;
-      const ids = ss.map((r: any) => r.student_id);
-      if (ids.length === 0) return [];
-      const { data, error } = await supabase
-        .from("students")
-        .select("id, document_id, form_data, family_id, photo_url, status")
-        .in("id", ids)
-        .in("status", ["active", "suspended"]);
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!schoolId,
-  });
-
-  const isLoading = enrollmentsLoading || studentsLoading;
-
-  // Student payment plans
-  const { data: studentPlans = [] } = useQuery({
-    queryKey: ["all-student-plans", schoolId, selectedYear?.id],
-    queryFn: async () => {
-      const { data } = await supabase.from("student_payment_plans")
-        .select("*, payment_plans(name)")
-        .eq("school_id", schoolId!)
-        .eq("school_year_id", selectedYear!.id)
-        .order("assigned_at", { ascending: false })
-        .order("created_at", { ascending: false });
-      return data || [];
-    },
-    enabled: !!schoolId && !!selectedYear?.id,
-  });
-
+  // Only when charging per student: in family mode FamilyPaymentRegistrationTab loads its own.
+  const perStudent = !billingModeLoading && billingMode !== "family";
 
   // Planes asignables: solo los del año elegido (cada año tiene sus propios planes y montos)
   const { data: availablePlans = [] } = useQuery({
@@ -148,7 +97,7 @@ export default function PaymentRegistration() {
         .order("name");
       return data || [];
     },
-    enabled: !!schoolId && !!selectedYear?.id,
+    enabled: perStudent && !!schoolId && !!selectedYear?.id,
   });
 
   // Sections for filter
@@ -158,7 +107,7 @@ export default function PaymentRegistration() {
       const { data } = await supabase.from("sections").select("*").eq("school_id", schoolId!).order("grade_level").order("name");
       return data || [];
     },
-    enabled: !!schoolId,
+    enabled: perStudent && !!schoolId,
   });
 
   // Pending payment reports count for badge
@@ -175,56 +124,38 @@ export default function PaymentRegistration() {
     refetchInterval: 60_000,
   });
 
-  const planMap = useMemo(() => {
-    const map: Record<string, any> = {};
-    studentPlans.forEach((sp: any) => {
-      if (!map[sp.student_id]) map[sp.student_id] = sp;
-    });
-    return map;
-  }, [studentPlans]);
-
   const [currency] = useDisplayCurrency(schoolId);
-  const balanceMap = useStudentPendingTotals(schoolId, selectedYear?.id, currency);
 
   const grades = useMemo(() => [...new Set(sections.map((s: any) => s.grade_level))], [sections]);
 
-  // Build unified rows: enrolled students + unenrolled students
-  const allRows = useMemo(() => {
-    const enrolledIds = new Set(enrollments.map((e: any) => e.students?.id));
-    const unenrolled = allSchoolStudents
-      .filter((s: any) => !enrolledIds.has(s.id))
-      .map((s: any) => ({ id: `unenrolled-${s.id}`, students: s, sections: null, section_id: null }));
-    return [...enrollments, ...unenrolled];
-  }, [enrollments, allSchoolStudents]);
-
-  const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-  useEffect(() => { setCurrentPage(1); }, [allRows, gradeFilter, sectionFilter, search]);
-
-  const filtered = useMemo(() => {
-    let result = allRows;
-    if (gradeFilter !== "all") result = result.filter((e: any) => e.sections?.grade_level === gradeFilter);
-    if (sectionFilter !== "all") result = result.filter((e: any) => e.section_id === sectionFilter);
-    if (search.trim()) {
-      const q = normalize(search);
-      result = result.filter((e: any) => {
-        const fd = e.students?.form_data as any;
-        const fullName = [fd?.primer_nombre, fd?.segundo_nombre, fd?.primer_apellido, fd?.segundo_apellido].filter(Boolean).join(" ");
-        return normalize(fullName).includes(q) || normalize(e.students?.document_id || "").includes(q);
-      });
-    }
-    return result;
-  }, [allRows, gradeFilter, sectionFilter, search]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  // One page of 20 from the database: enrolled students of the year first, then the active or
+  // suspended students without an enrollment; search by name or document, grade and section are
+  // applied there (get_payment_registration_page). Before, the whole school was downloaded.
+  const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  // Back to page 1 in the same render when the year, a filter or the search changes.
+  const [currentPage, setCurrentPage] = usePageForFilters(JSON.stringify([selectedYear?.id, gradeFilter, sectionFilter, debouncedSearch]));
+  const { data: pageData, isLoading } = usePaymentRegistrationPage(
+    schoolId,
+    selectedYear?.id,
+    {
+      search: debouncedSearch,
+      gradeLevel: gradeFilter === "all" ? null : gradeFilter,
+      sectionId: sectionFilter === "all" ? null : sectionFilter,
+      page: currentPage,
+    },
+    perStudent,
+  );
+  const paginated = pageData?.rows ?? [];
+  const totalItems = pageData?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalItems / REGISTRATION_PAGE_SIZE));
+  const currentAssignPlan = assignEnrollment?.plan ?? null;
 
   // Assign plan mutation
   const assignPlanMut = useMutation({
     mutationFn: async () => {
       if (!assignStudentId || !assignPlanId || !selectedYear?.id) throw new Error("Datos incompletos");
 
-      const currentPlan = planMap[assignStudentId];
+      const currentPlan = currentAssignPlan;
       if (currentPlan) {
         if (currentPlan.plan_id === assignPlanId) return;
 
@@ -252,7 +183,7 @@ export default function PaymentRegistration() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["all-student-plans"] });
       qc.invalidateQueries({ queryKey: ["all-student-balances"] });
-      toast({ title: planMap[assignStudentId || ""] ? "Plan actualizado exitosamente" : "Plan asignado exitosamente" });
+      toast({ title: currentAssignPlan ? "Plan actualizado exitosamente" : "Plan asignado exitosamente" });
       setAssignOpen(false);
       // Open payment modal after assigning
       if (assignEnrollment) {
@@ -271,7 +202,7 @@ export default function PaymentRegistration() {
   const removePlanMut = useMutation({
     mutationFn: async () => {
       if (!assignStudentId) throw new Error("Seleccione un estudiante");
-      const currentPlan = planMap[assignStudentId];
+      const currentPlan = currentAssignPlan;
       if (!currentPlan) return;
 
       const { error } = await supabase
@@ -292,12 +223,12 @@ export default function PaymentRegistration() {
     onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
-  const handlePayClick = (enrollment: any) => {
-    const hasPlan = !!planMap[enrollment.students?.id];
+  const handlePayClick = (enrollment: PaymentRegistrationRow) => {
+    const hasPlan = !!enrollment.plan;
     if (hasPlan) {
       setSelectedStudent(enrollment.students);
       setSelectedEnrollment(enrollment);
-      setSelectedStudentPlan(planMap[enrollment.students?.id]);
+      setSelectedStudentPlan(enrollment.plan);
       setPaymentOpen(true);
     } else {
       // Open assign plan dialog
@@ -308,8 +239,8 @@ export default function PaymentRegistration() {
     }
   };
 
-  const handlePlanClick = (enrollment: any) => {
-    const currentPlan = planMap[enrollment.students?.id];
+  const handlePlanClick = (enrollment: PaymentRegistrationRow) => {
+    const currentPlan = enrollment.plan;
     setAssignStudentId(enrollment.students?.id);
     setAssignEnrollment(enrollment);
     setAssignPlanId(currentPlan?.plan_id || "");
@@ -416,11 +347,11 @@ export default function PaymentRegistration() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {paginated.map((e: any) => {
-                      const fd = e.students?.form_data as any;
+                    {paginated.map((e) => {
+                      const fd = e.students?.form_data;
                       const fullName = [fd?.primer_nombre, fd?.segundo_nombre, fd?.primer_apellido, fd?.segundo_apellido].filter(Boolean).join(" ");
-                      const pending = balanceMap[e.students?.id] || 0;
-                      const hasPlan = !!planMap[e.students?.id];
+                      const pending = pendingIn(e, currency);
+                      const hasPlan = !!e.plan;
                       return (
                         <TableRow key={e.id}>
                           <TableCell className="font-medium">{fullName || "Sin nombre"}</TableCell>
@@ -428,7 +359,7 @@ export default function PaymentRegistration() {
                           <TableCell>{formatGradeLevel(e.sections?.grade_level)}</TableCell>
                           <TableCell>{sectionDisplayName(e.sections) || "—"}</TableCell>
                           <TableCell className="text-center">
-                            {hasPlan ? <Badge variant="outline">{planMap[e.students?.id]?.payment_plans?.name || "—"}</Badge> : <Badge variant="destructive" className="text-xs">Sin plan</Badge>}
+                            {hasPlan ? <Badge variant="outline">{e.plan?.payment_plans?.name || "—"}</Badge> : <Badge variant="destructive" className="text-xs">Sin plan</Badge>}
                           </TableCell>
                           <TableCell>
                             {pending > 0 ? (
@@ -465,17 +396,17 @@ export default function PaymentRegistration() {
                         </TableRow>
                       );
                     })}
-                    {filtered.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">No se encontraron estudiantes</TableCell></TableRow>}
+                    {totalItems === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">No se encontraron estudiantes</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               )}
-              {filtered.length > 0 && (
+              {totalItems > 0 && (
                 <Pagination
                   currentPage={currentPage}
                   totalPages={totalPages}
                   onPageChange={setCurrentPage}
-                  totalItems={filtered.length}
-                  itemsPerPage={PAGE_SIZE}
+                  totalItems={totalItems}
+                  itemsPerPage={REGISTRATION_PAGE_SIZE}
                 />
               )}
             </CardContent>
@@ -488,16 +419,16 @@ export default function PaymentRegistration() {
           <Dialog open={assignOpen} onOpenChange={(v) => { if (!v) { setAssignOpen(false); setAssignPlanId(""); setAssignStudentId(null); setAssignEnrollment(null); } else setAssignOpen(v); }}>
             <DialogContent className="max-w-md">
               <DialogHeader>
-                <DialogTitle>{planMap[assignStudentId || ""] ? "Cambiar Plan de Pago" : "Asignar Plan de Pago"}</DialogTitle>
+                <DialogTitle>{currentAssignPlan ? "Cambiar Plan de Pago" : "Asignar Plan de Pago"}</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 py-2">
                 <p className="text-sm text-muted-foreground">
                   Seleccione el plan de pago para este estudiante. Si cambia o retira el plan, los pagos ya registrados se conservarán en el historial.
                 </p>
-                {planMap[assignStudentId || ""] && (
+                {currentAssignPlan && (
                   <div className="rounded-md border bg-muted/40 p-3 text-sm">
                     <span className="text-muted-foreground">Plan actual: </span>
-                    <span className="font-medium">{planMap[assignStudentId || ""]?.payment_plans?.name || "—"}</span>
+                    <span className="font-medium">{currentAssignPlan?.payment_plans?.name || "—"}</span>
                   </div>
                 )}
                 <div className="space-y-2">
@@ -516,7 +447,7 @@ export default function PaymentRegistration() {
                 </div>
               </div>
               <DialogFooter>
-                {planMap[assignStudentId || ""] && (
+                {currentAssignPlan && (
                   <Button
                     variant="destructive"
                     onClick={() => removePlanMut.mutate()}
@@ -529,7 +460,7 @@ export default function PaymentRegistration() {
                 <Button variant="outline" onClick={() => setAssignOpen(false)}>Cancelar</Button>
                 <Button onClick={() => assignPlanMut.mutate()} disabled={!assignPlanId || assignPlanMut.isPending}>
                   {assignPlanMut.isPending && <Loader2 className="animate-spin h-4 w-4 mr-1" />}
-                  {planMap[assignStudentId || ""] ? "Guardar cambio" : "Asignar y Continuar"}
+                  {currentAssignPlan ? "Guardar cambio" : "Asignar y Continuar"}
                 </Button>
               </DialogFooter>
             </DialogContent>

@@ -324,6 +324,41 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   `src/hooks/payments/useStudentPendingTotals.ts` (lo comparten Registrar pago y Pago por familia;
   la clave mantiene el prefijo `all-student-balances`, que invalidan 12 pantallas).
 
+  **Paso 2: Registrar pago y Pago por familia con paginación en el servidor (plan, 2026-12-19).**
+  Hoy cada pantalla baja todo el colegio (alumnos, inscripciones, planes, familias,
+  representantes) y pagina de a 20 en el navegador: ~15 pedidos en 4 tandas, 2,8 s. Además, en
+  modo familia, Registrar pago igual pedía las consultas del modo estudiante sin mostrarlas.
+  - **Quién más lo usa:** los formularios de pago solo leen del alumno el id, la cédula, el nombre
+    y la familia; de la inscripción, la sección; y del plan, su nombre (luego lo vuelven a pedir).
+    Todas las escrituras que cambian estas listas (pagos, planes, inscripciones, exoneraciones)
+    invalidan `all-student-balances`, así que la clave nueva va bajo ese prefijo.
+    `all-student-plans`, `family-reg-*` y `families-payment-registration` quedan sin lectores; sus
+    invalidaciones no hacen daño.
+  - **`get_payment_registration_page(colegio, año, tasas, búsqueda, grado, sección, límite,
+    desplazamiento)`:** devuelve 20 filas con alumno, sección, plan y pendiente en Bs y en USD, más
+    el total. Los inscritos van primero, en orden de inscripción; después los activos o suspendidos
+    sin inscripción, por nombre. La búsqueda por nombre o cédula se hace en la base, sin acentos.
+  - **`get_family_payment_page(colegio, año, tasas, búsqueda, límite, desplazamiento)`:** devuelve
+    20 familias ordenadas por apellido, con sus hijos (inscripción, plan, pendiente), el apellido ya
+    resuelto (familia → representante principal → "Sin apellidos") y el correo.
+  - **Correos sin la Edge Function** (2,8 s): `private.family_user_emails` (DEFINER, no expuesta en
+    la API) aplica la misma regla que `get-user-emails`: admin, o personal del colegio y una familia
+    vinculada a ese colegio por `family_schools`. Las dos funciones de página son `INVOKER`: cada
+    usuario ve solo lo que ya veía.
+  - **Índice:** `student_schools (school_id, student_id)`. Hoy solo existe `(student_id, school_id)`,
+    que no sirve para filtrar por colegio.
+  - **Pantallas:** página, búsqueda (con espera al escribir), grado y sección en la clave.
+    Registrar pago no pide nada del modo estudiante cuando el colegio cobra por familia.
+  - **Hecho 2026-12-19** (`20261219150000_payment_registration_pages.sql`, aplicada). En el ensayo
+    salió igual que la lógica anterior: 114 familias de Martin Luther King con 0 diferencias en
+    apellido, hijos, plan, sección, saldo y orden, y las 114 con correo; Registrar pago, 146 y 602
+    alumnos con 0 diferencias. En la base: 6–60 ms por página. Un docente o un representante de otro
+    colegio recibe la lista vacía; `anon` recibe 42501. En el navegador (8 de Diciembre, 602
+    alumnos), la pantalla pasa de 4 tandas (~2,8 s) a 2: años, tasas y secciones, y luego la página
+    (0,3–0,5 s). Cambiar de página tarda 0,3–0,9 s y buscar 0,34 s, con un solo pedido.
+    `usePageForFilters` vuelve a la página 1 en el mismo render en que cambia un filtro; con un
+    efecto se pedía también la página vieja con la búsqueda nueva.
+
 ### H4 — React Query vuelve a pedir en cada montaje
 - `src/App.tsx:91`: `new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })`
   → `staleTime` 0: al navegar entre pantallas se repiten las mismas consultas (años escolares,
@@ -471,6 +506,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
 | 2026-12-15 | H3 | Admin › Usuarios: la lista traía solo 1.000 cuentas (PostgREST `max_rows`). Ahora carga un rol a la vez (Colegio por defecto, sin "Todos los roles") con una sola función de base solo para admin, `admin_users_list(rol)`, en lugar de 6 tablas más la Edge Function `get-user-emails`. Representantes: 1.088 cuentas en 1,2 s con 1 pedido (antes 28 s todo junto; 8 s y 30 pedidos por rol). | 28 s | 1,2 s | `20261215120000_admin_users_list.sql` |
 | 2026-12-19 | H3 | Las 7 lecturas que se cortaban en 1.000 filas: Dashboard de pagos, Registrar pago y Pago por familia (pendientes), Dashboard y Listado de asistencia, Administradores y `s3-migrate-existing`. La base calcula los totales o la página en 4 funciones `get_*` (`SECURITY INVOKER`) y la pantalla hace un solo pedido por dato. Totales iguales al cálculo anterior (0 diferencias en 90 alumnos). El Listado de asistencia ahora pagina en el servidor de a 50, busca en la base y exporta todo al pulsar. | 5 pedidos (asistencia) y datos cortados | 1 pedido, 16–60 ms en la base | `20261219120000_unbounded_reads_rpcs.sql` |
+| 2026-12-19 | H3 | Registrar pago y Pago por familia piden su página de 20 al servidor, con búsqueda, grado y sección en la base y los correos sin la Edge Function. 0 diferencias con la lógica anterior. | ~15 pedidos en 4 tandas, 2,8 s | 2 tandas, página en 0,3–0,5 s | `20261219150000_payment_registration_pages.sql` |
 
 ## 7. Línea base de producción (2026-12-02)
 

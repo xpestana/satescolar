@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,26 +16,20 @@ import { useToast } from "@/hooks/use-toast";
 import { Pagination } from "@/components/ui/data-pagination";
 import { FamilyPaymentFormModal, type FamilyChildRow } from "@/components/payments/FamilyPaymentFormModal";
 import { FamilyPaymentHistoryModal } from "@/components/payments/FamilyPaymentHistoryModal";
-import { familySurname, buildPrimaryRepMap } from "@/lib/familyDisplayName";
 import { sectionDisplayName } from "@/lib/gradeLevels";
 import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
 import { formatAmount } from "@/lib/displayCurrency";
-import { useStudentPendingTotals } from "@/hooks/payments/useStudentPendingTotals";
+import { useFamilyPaymentPage, REGISTRATION_PAGE_SIZE } from "@/hooks/payments/usePaymentRegistrationPages";
+import { pendingIn, type FamilyPaymentRow } from "@/lib/paymentRegistrationRows";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePageForFilters } from "@/hooks/usePageForFilters";
 
 interface Props {
   schoolId: string;
   selectedYear: any;
 }
 
-interface FamilyRow {
-  family: any;
-  email: string;
-  children: FamilyChildRow[];
-  pending: number;
-  hasAnyPlan: boolean;
-}
-
-const PAGE_SIZE = 20;
+type FamilyRow = FamilyPaymentRow;
 
 const studentFullName = (student: any) => {
   const fd = student?.form_data as any;
@@ -47,7 +41,6 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
   const { toast } = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
   const [paymentFamily, setPaymentFamily] = useState<FamilyRow | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [historyFamily, setHistoryFamily] = useState<FamilyRow | null>(null);
@@ -58,105 +51,23 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
   const [planChild, setPlanChild] = useState<FamilyChildRow | null>(null);
   const [planId, setPlanId] = useState("");
 
-  // Estudiantes activos/suspendidos del colegio (inscritos o no).
-  // Egresados/culminados quedan excluidos junto con sus cuotas.
-  const { data: schoolStudents = [], isLoading: studentsLoading } = useQuery({
-    queryKey: ["family-reg-students", schoolId],
-    queryFn: async () => {
-      const { data: ss, error: ssError } = await supabase
-        .from("student_schools")
-        .select("student_id")
-        .eq("school_id", schoolId);
-      if (ssError) throw ssError;
-      const ids = ss.map((r: any) => r.student_id);
-      if (ids.length === 0) return [];
-      const { data, error } = await supabase
-        .from("students")
-        .select("id, document_id, form_data, family_id, photo_url, status")
-        .in("id", ids)
-        .in("status", ["active", "suspended"]);
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!schoolId,
+  // One page of 20 families from the database (get_family_payment_page): families with active or
+  // suspended students, by surname, each with its children (enrollment, plan, pending), totals and
+  // email. Before, the whole school was downloaded, plus the get-user-emails Edge Function.
+  const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  // Back to page 1 in the same render when the search changes.
+  const [currentPage, setCurrentPage] = usePageForFilters(debouncedSearch);
+  const { data: pageData, isLoading } = useFamilyPaymentPage(schoolId, selectedYear?.id, {
+    search: debouncedSearch,
+    page: currentPage,
   });
+  const paginated = pageData?.rows ?? [];
+  const totalItems = pageData?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalItems / REGISTRATION_PAGE_SIZE));
+  const planChildPlan = planChild?.plan ?? null;
 
-  // Inscripciones del año activo (para mostrar grado/sección si está inscrito)
-  const { data: enrollments = [], isLoading: enrollmentsLoading } = useQuery({
-    queryKey: ["family-reg-enrollments", schoolId, selectedYear?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("enrollments")
-        .select("*, sections(id, name, grade_level, is_technical)")
-        .eq("school_id", schoolId)
-        .eq("school_year_id", selectedYear.id)
-        .order("created_at");
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!schoolId && !!selectedYear?.id,
-  });
-
-  // Familias de los estudiantes activos/suspendidos
-  const familyIds = useMemo(
-    () => [...new Set(schoolStudents.map((s: any) => s.family_id).filter(Boolean))] as string[],
-    [schoolStudents],
-  );
-
-  const { data: families = [], isLoading: familiesLoading } = useQuery({
-    queryKey: ["families-payment-registration", schoolId, familyIds],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("families")
-        .select("id, user_id, father_last_name, mother_last_name, contact_phone, is_suspended")
-        .in("id", familyIds);
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: familyIds.length > 0,
-  });
-
-  // Representantes de esas familias (para el apellido de respaldo desde el principal)
-  const { data: representatives = [], isLoading: repsLoading } = useQuery({
-    queryKey: ["reps-payment-registration", schoolId, familyIds],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("representatives")
-        .select("family_id, is_primary, form_data")
-        .in("family_id", familyIds);
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: familyIds.length > 0,
-  });
-
-  // form_data del representante principal por familia (fallback: primer representante).
-  const primaryRepByFamily = useMemo(() => buildPrimaryRepMap(representatives as any[]), [representatives]);
-
-  // Planes y saldos por estudiante (mismas keys que el modo por estudiante)
-  const { data: studentPlans = [] } = useQuery({
-    queryKey: ["all-student-plans", schoolId, selectedYear?.id],
-    queryFn: async () => {
-      const { data } = await supabase.from("student_payment_plans")
-        .select("*, payment_plans(name)")
-        .eq("school_id", schoolId)
-        .eq("school_year_id", selectedYear.id)
-        .order("assigned_at", { ascending: false })
-        .order("created_at", { ascending: false });
-      return data || [];
-    },
-    enabled: !!schoolId && !!selectedYear?.id,
-  });
-
-
-  const planMap = useMemo(() => {
-    const map: Record<string, any> = {};
-    studentPlans.forEach((sp: any) => {
-      if (!map[sp.student_id]) map[sp.student_id] = sp;
-    });
-    return map;
-  }, [studentPlans]);
-
-  // What each child owes, in real dollars or in Bs at today's rate (switch of the page header).
+  // Amounts in real dollars or in Bs at today's rate (switch of the page header).
   const [currency] = useDisplayCurrency(schoolId);
-  const balanceMap = useStudentPendingTotals(schoolId, selectedYear?.id, currency);
 
   // Planes asignables: solo los del año elegido (cada año tiene sus propios planes y montos)
   const { data: availablePlans = [] } = useQuery({
@@ -182,7 +93,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
   const assignPlanMut = useMutation({
     mutationFn: async () => {
       if (!planChild?.student?.id || !planId || !selectedYear?.id) throw new Error("Datos incompletos");
-      const currentPlan = planMap[planChild.student.id];
+      const currentPlan = planChildPlan;
       if (currentPlan) {
         if (currentPlan.plan_id === planId) return;
         const { error } = await supabase
@@ -204,7 +115,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
     },
     onSuccess: () => {
       invalidatePlans();
-      toast({ title: planMap[planChild?.student?.id || ""] ? "Plan actualizado exitosamente" : "Plan asignado exitosamente" });
+      toast({ title: planChildPlan ? "Plan actualizado exitosamente" : "Plan asignado exitosamente" });
       setPlanOpen(false);
       setPlanId("");
       setPlanChild(null);
@@ -214,7 +125,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
 
   const removePlanMut = useMutation({
     mutationFn: async () => {
-      const currentPlan = planMap[planChild?.student?.id || ""];
+      const currentPlan = planChildPlan;
       if (!currentPlan) return;
       const { error } = await supabase
         .from("student_payment_plans")
@@ -234,81 +145,11 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
 
   const openPlanDialog = (child: FamilyChildRow) => {
     setPlanChild(child);
-    setPlanId(planMap[child.student?.id]?.plan_id || "");
+    setPlanId(child.plan?.plan_id || "");
     setPlanOpen(true);
   };
 
-  // Filas: una por familia con hijos activos/suspendidos (inscritos o no)
-  const allRows: FamilyRow[] = useMemo(() => {
-    const enrollmentByStudent: Record<string, any> = {};
-    enrollments.forEach((e: any) => { enrollmentByStudent[e.student_id] = e; });
-    const byFamily: Record<string, any[]> = {};
-    schoolStudents.forEach((s: any) => {
-      if (!s.family_id) return;
-      if (!byFamily[s.family_id]) byFamily[s.family_id] = [];
-      byFamily[s.family_id].push(s);
-    });
-    return families
-      .map((f: any) => {
-        const childStudents = byFamily[f.id] || [];
-        const children: FamilyChildRow[] = childStudents.map((s: any) => ({
-          student: s,
-          enrollment: enrollmentByStudent[s.id] || null,
-          plan: planMap[s.id] || null,
-        }));
-        const pending = children.reduce((s, c) => s + (balanceMap[c.student?.id] || 0), 0);
-        return {
-          family: f,
-          email: "",
-          children,
-          pending,
-          hasAnyPlan: children.some((c) => !!c.plan),
-        };
-      })
-      .filter((r: FamilyRow) => r.children.length > 0)
-      .sort((a: FamilyRow, b: FamilyRow) =>
-        familySurname(a.family, primaryRepByFamily[a.family.id]).localeCompare(
-          familySurname(b.family, primaryRepByFamily[b.family.id]),
-        ),
-      );
-  }, [families, schoolStudents, enrollments, planMap, balanceMap, primaryRepByFamily]);
-
-  const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-  useEffect(() => { setCurrentPage(1); }, [search, allRows.length]);
-
-  // Correos: solo para la página visible
-  const filtered = useMemo(() => {
-    if (!search.trim()) return allRows;
-    const q = normalize(search);
-    return allRows.filter((r) => {
-      const famName = familySurname(r.family, primaryRepByFamily[r.family.id]);
-      if (normalize(famName).includes(q)) return true;
-      return r.children.some((c) =>
-        normalize(studentFullName(c.student)).includes(q) || normalize(c.student?.document_id || "").includes(q));
-    });
-  }, [allRows, search, primaryRepByFamily]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-
-  const visibleUserIds = useMemo(
-    () => paginated.map((r) => r.family.user_id).filter(Boolean),
-    [paginated],
-  );
-
-  const { data: emails = {} } = useQuery({
-    queryKey: ["family-emails", visibleUserIds],
-    queryFn: async () => {
-      const res = await supabase.functions.invoke("get-user-emails", { body: { userIds: visibleUserIds } });
-      return (res.data?.emails || {}) as Record<string, string>;
-    },
-    enabled: visibleUserIds.length > 0,
-  });
-
-  const isLoading = studentsLoading || enrollmentsLoading || familiesLoading || repsLoading;
-
-  const familyName = (row: any) => familySurname(row?.family, primaryRepByFamily[row?.family?.id]);
+  const familyName = (row: FamilyRow | null) => row?.displayName ?? "";
 
   return (
     <>
@@ -345,7 +186,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
                         </div>
                         <div>
                           <p className="font-medium leading-tight">{familyName(row)}</p>
-                          <p className="text-xs text-muted-foreground">{emails[row.family.user_id] || "—"}</p>
+                          <p className="text-xs text-muted-foreground">{row.email || "—"}</p>
                           {row.family.is_suspended && <Badge variant="destructive" className="text-[10px] mt-1">Familia suspendida</Badge>}
                         </div>
                       </div>
@@ -389,9 +230,9 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
                       </div>
                     </TableCell>
                     <TableCell className="align-top">
-                      {row.pending > 0 ? (
+                      {pendingIn(row, currency) > 0 ? (
                         <span className="text-destructive font-medium flex items-center gap-1">
-                          <AlertTriangle className="h-3 w-3" />{formatAmount(row.pending, currency)}
+                          <AlertTriangle className="h-3 w-3" />{formatAmount(pendingIn(row, currency), currency)}
                         </span>
                       ) : (
                         <span className="text-green-600 font-medium">Al día</span>
@@ -419,19 +260,19 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
                     </TableCell>
                   </TableRow>
                 ))}
-                {filtered.length === 0 && (
+                {totalItems === 0 && (
                   <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground py-8">No se encontraron familias con estudiantes activos</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>
           )}
-          {filtered.length > 0 && (
+          {totalItems > 0 && (
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}
               onPageChange={setCurrentPage}
-              totalItems={filtered.length}
-              itemsPerPage={PAGE_SIZE}
+              totalItems={totalItems}
+              itemsPerPage={REGISTRATION_PAGE_SIZE}
             />
           )}
         </CardContent>
@@ -442,7 +283,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
         <FamilyPaymentFormModal
           open={paymentOpen}
           onOpenChange={setPaymentOpen}
-          family={{ ...paymentFamily.family, email: emails[paymentFamily.family.user_id] || "" }}
+          family={{ ...paymentFamily.family, email: paymentFamily.email }}
           familyStudents={paymentFamily.children}
           schoolId={schoolId}
           schoolYearId={selectedYear.id}
@@ -467,7 +308,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
       <Dialog open={planOpen} onOpenChange={(v) => { if (!v) { setPlanOpen(false); setPlanId(""); setPlanChild(null); } else setPlanOpen(v); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{planMap[planChild?.student?.id || ""] ? "Cambiar Plan de Pago" : "Asignar Plan de Pago"}</DialogTitle>
+            <DialogTitle>{planChildPlan ? "Cambiar Plan de Pago" : "Asignar Plan de Pago"}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <p className="text-sm">
@@ -477,10 +318,10 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
             <p className="text-sm text-muted-foreground">
               Seleccione el plan de pago para este estudiante. Si cambia o retira el plan, los pagos ya registrados se conservarán en el historial.
             </p>
-            {planMap[planChild?.student?.id || ""] && (
+            {planChildPlan && (
               <div className="rounded-md border bg-muted/40 p-3 text-sm">
                 <span className="text-muted-foreground">Plan actual: </span>
-                <span className="font-medium">{planMap[planChild?.student?.id || ""]?.payment_plans?.name || "—"}</span>
+                <span className="font-medium">{planChildPlan?.payment_plans?.name || "—"}</span>
               </div>
             )}
             <div className="space-y-2">
@@ -499,7 +340,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
             </div>
           </div>
           <DialogFooter>
-            {planMap[planChild?.student?.id || ""] && (
+            {planChildPlan && (
               <Button
                 variant="destructive"
                 onClick={() => removePlanMut.mutate()}
@@ -512,7 +353,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
             <Button variant="outline" onClick={() => setPlanOpen(false)}>Cancelar</Button>
             <Button onClick={() => assignPlanMut.mutate()} disabled={!planId || assignPlanMut.isPending}>
               {assignPlanMut.isPending && <Loader2 className="animate-spin h-4 w-4 mr-1" />}
-              {planMap[planChild?.student?.id || ""] ? "Guardar cambio" : "Asignar Plan"}
+              {planChildPlan ? "Guardar cambio" : "Asignar Plan"}
             </Button>
           </DialogFooter>
         </DialogContent>

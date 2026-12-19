@@ -270,8 +270,7 @@ una representante registrada como docente. La suplantación también fallaba, po
   (H3, "Inventario del corte"): 7 ya se cortan hoy y 6 están cerca del límite.
   Las 7 se arreglaron el 2026-12-19 (H3, "Hecho 2026-12-19"). Quedan:
   - publicar la Edge Function `s3-migrate-existing` (el código ya lee por páginas);
-  - paso 2: Registrar pago y Pago por familia con paginación y búsqueda en el servidor (hoy ~15
-    consultas en 4 tandas);
+  - ~~paso 2: Registrar pago y Pago por familia con paginación en el servidor~~ hecho el 2026-12-19;
   - las 6 que están cerca del límite.
 
 ## Otros cabos sueltos (menores)
