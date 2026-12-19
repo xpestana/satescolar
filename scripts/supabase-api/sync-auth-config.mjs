@@ -6,7 +6,7 @@
 //   node scripts/supabase-api/sync-auth-config.mjs --dry-run  # show what would change
 import { api, fail, parseArgs, resolveTarget } from "./lib.mjs";
 
-export const DEV_WEB_URL = "https://dev.satescolar.pages.dev";
+export const DEV_WEB_URL = "https://dev.app.satescolar.com";
 
 const { flags } = parseArgs();
 const dev = resolveTarget({ ...flags, target: "dev" });
@@ -25,7 +25,7 @@ for (const [k, v] of Object.entries(p)) {
   if (JSON.stringify(d[k]) !== JSON.stringify(v)) patch[k] = v;
 }
 patch.site_url = DEV_WEB_URL;
-patch.uri_allow_list = [`${DEV_WEB_URL}/**`, "https://*.satescolar.pages.dev/**", "http://localhost:8080/**", "http://localhost:5173/**"].join(",");
+patch.uri_allow_list = [`${DEV_WEB_URL}/**`, "https://dev.satescolar.pages.dev/**", "https://*.satescolar.pages.dev/**", "http://localhost:8080/**", "http://localhost:5173/**"].join(",");
 for (const [k, v] of Object.entries(patch))
   console.log(`  ${k}: ${k.startsWith("mailer_templates") ? "(plantilla)" : JSON.stringify(d[k])} → ${k.startsWith("mailer_templates") ? "(plantilla de prod)" : JSON.stringify(v)}`);
 if (flags["dry-run"]) process.exit(0);

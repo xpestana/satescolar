@@ -1,7 +1,8 @@
 name: Deploy dev to Cloudflare Pages (preview)
 
-# Each push to the `dev` branch publishes https://dev.satescolar.pages.dev, built against the dev
-# Supabase project (satescolar-dev). It never touches production: main is deployed by deploy.yml.
+# Each push to the `dev` branch publishes https://dev.app.satescolar.com (= dev.satescolar.pages.dev),
+# built against the dev Supabase project (satescolar-dev). It never touches production: main is
+# deployed by deploy.yml.
 # See docs/ENTORNO-DEV.md.
 
 on:

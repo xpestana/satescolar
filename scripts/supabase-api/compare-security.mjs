@@ -6,7 +6,8 @@
 // Compares: the counters of scripts/sql/20261213120000-verify.sql (anon_executable_definer must be 0),
 // RLS on/off per table, every policy (roles, command and expression), every function in public/private
 // (SECURITY DEFINER, search_path, body hash and EXECUTE for anon/authenticated/service_role), table
-// privileges of anon/authenticated, storage buckets and storage policies, and columns.
+// privileges of anon/authenticated, storage buckets and storage policies, columns, triggers and
+// constraints (PK, FK, UNIQUE, CHECK).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO_ROOT, parseArgs, resolveTarget, sql } from "./lib.mjs";
@@ -57,6 +58,9 @@ select item from (
   union all
   select 'trigger|' || event_object_table || '|' || trigger_name || '|' || event_manipulation || '|' || md5(replace(action_statement, chr(13), ''))
     from information_schema.triggers where trigger_schema = 'public'
+  union all
+  select 'constraint|' || conrelid::regclass::text || '|' || conname || '|' || contype::text || '|' || pg_get_constraintdef(oid)
+    from pg_constraint where connamespace = 'public'::regnamespace
 ) t order by 1`;
 
 async function snapshot(t) {

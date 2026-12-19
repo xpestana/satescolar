@@ -86,7 +86,7 @@ hacen falta para el stack autoalojado.
 ## Entorno dev
 
 Hay un entorno aparte de producción para probar cambios: rama `dev`, base Supabase propia
-(`satescolar-dev`) y web en https://dev.satescolar.pages.dev, con datos inventados. Cómo conectarse,
+(`satescolar-dev`) y web en https://dev.app.satescolar.com, con una copia del colegio demo. Cómo conectarse,
 aplicar migraciones primero en dev y luego en prod, publicar funciones y pasar de `dev` a `main`:
 [`docs/ENTORNO-DEV.md`](docs/ENTORNO-DEV.md).
 
@@ -155,7 +155,7 @@ la `service_role` nunca viaja al cliente.
 - **Frontend**: `.github/workflows/deploy.yml` compila con Bun y publica en
   Cloudflare Pages en cada push a `main`.
 - **Dev**: `.github/workflows/deploy-dev.yml` publica cada push a `dev` en
-  https://dev.satescolar.pages.dev, contra la base de dev. No toca producción.
+  https://dev.app.satescolar.com, contra la base de dev. No toca producción.
 - **Respaldos**: `.github/workflows/backup.yml` vuelca a diario el esquema `public` y
   los usuarios de `auth` de la base de producción.
 - **Autoalojado**: `Dockerfile` genera la imagen del frontend (build con Bun, servido

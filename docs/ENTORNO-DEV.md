@@ -6,12 +6,12 @@ a los colegios. Tiene su propia base de datos, sus propias Edge Functions y su p
 | | Producción | Dev |
 |---|---|---|
 | Rama de git | `main` | `dev` |
-| Web | https://app.satescolar.com | https://dev.satescolar.pages.dev |
+| Web | https://app.satescolar.com | https://dev.app.satescolar.com (también https://dev.satescolar.pages.dev) |
 | Despliegue | `.github/workflows/deploy.yml` | `.github/workflows/deploy-dev.yml` |
 | Proyecto Supabase | `SatEscolar` · `hqiqvegpyxsshxkdyigs` | `satescolar-dev` · `rfjrfxxitqeezzzfixgq` |
 | Cuenta de Supabase | la de siempre | **otra cuenta** (plan Free, us-east-2) |
 | Claves locales | `.env` | `.env.dev` |
-| Datos | reales | **inventados** (más geografía y tasas BCV copiadas de prod) |
+| Datos | reales | **copia del colegio demo** de prod (con permiso del dueño) + geografía y tasas BCV |
 | Correo (SMTP) y archivos (S3) | configurados | **no configurados** |
 
 Dev está en otra cuenta de Supabase porque el plan Free permite 2 proyectos por usuario, y la cuenta
@@ -27,7 +27,13 @@ principal ya tiene los 2: producción de SAT Escolar y la base de las webs de lo
    `SUPABASE_DEV_ACCESS_TOKEN` (token de la cuenta de dev) y sigue la sección 6.
 3. Panel: https://supabase.com/dashboard/project/rfjrfxxitqeezzzfixgq (con la cuenta de dev).
 
-**Usuarios de prueba** (contraseñas en `.env.dev`, `DEV_SEED_PASSWORD_<ROL>`):
+**Usuarios:** los del colegio demo de producción ("U. E. Colegio Demo", 72 cuentas) y los 2 administradores del sistema entran en dev
+**con las mismas contraseñas que en prod**, porque se copian los hashes. Si alguien cambia su clave en
+producción, en dev sigue la vieja hasta la próxima copia. Además queda un administrador de prueba propio
+de dev (contraseña en `.env.dev`, `DEV_SEED_PASSWORD_ADMIN`).
+
+Si se reconstruye dev sin copiar el demo, `seed-dev.mjs` crea estos usuarios inventados (contraseñas en
+`.env.dev`, `DEV_SEED_PASSWORD_<ROL>`):
 
 | Correo | Rol |
 |---|---|
@@ -58,6 +64,7 @@ Todo va por la Management API de Supabase, sin CLI (funciona en Windows). Por de
 | `deploy-functions.mjs [slug…]` | Publica Edge Functions (todas, o las nombradas) |
 | `compare-security.mjs` | Compara la seguridad de dev con la de prod; sale con error si difieren |
 | `seed-dev.mjs` | Carga o repone los datos inventados |
+| `copy-school-to-dev.mjs --school=<uuid>` | Copia UN colegio de prod a dev (filas, usuarios con sus contraseñas). Ver §9 |
 | `copy-reference-data.mjs` | Copia de prod solo estados, municipios, parroquias, ciudades y tasas BCV |
 | `sync-auth-config.mjs` | Copia la configuración de Auth de prod (sin SMTP ni secretos) y fija las URL de dev |
 | `set-dev-vault.mjs` | Crea en el Vault de dev `project_url` y `service_role_key` (para los cron) |
@@ -82,7 +89,7 @@ Todo va por la Management API de Supabase, sin CLI (funciona en Windows). Por de
    ```
    Una función nueva necesita su `[functions.<slug>] verify_jwt = …` en `supabase/config.toml`:
    el script se niega sin eso.
-4. **Web de dev.** Haz push a `dev`: `deploy-dev.yml` publica https://dev.satescolar.pages.dev
+4. **Web de dev.** Haz push a `dev`: `deploy-dev.yml` publica https://dev.app.satescolar.com
    contra la base de dev. Prueba ahí con los usuarios de prueba.
 5. **Pasar a producción** (cada paso con el OK del responsable):
    ```bash
@@ -135,7 +142,8 @@ node scripts/supabase-api/copy-reference-data.mjs
 node scripts/supabase-api/sync-auth-config.mjs
 node scripts/supabase-api/set-dev-vault.mjs
 node scripts/supabase-api/deploy-functions.mjs
-node scripts/supabase-api/seed-dev.mjs
+node scripts/supabase-api/seed-dev.mjs              # o, mejor, el colegio demo:
+node scripts/supabase-api/copy-school-to-dev.mjs --school=d743589d-6a26-474e-8cad-873909885851 --with-admins
 node scripts/supabase-api/compare-security.mjs       # debe terminar en "✓ Dev y prod coinciden."
 ```
 
@@ -145,12 +153,40 @@ Luego actualiza el ref en `deploy-dev.yml` y en este archivo, y el secret de Git
 Al reconstruir se aplica primero `scripts/supabase-api/bootstrap/00_rls_auto_enable.sql`. Es el
 trigger que activa RLS en cada tabla nueva: prod lo tiene porque Supabase lo creó con el proyecto,
 no por una migración. Al montar dev se encontraron cambios hechos a mano en prod que no estaban en el
-repo. Quedaron recogidos en `20261219160000_sync_prod_manual_changes.sql`, que en prod no cambia
+repo (políticas de storage, restricciones CHECK, claves primarias y foráneas, pgjwt). Quedaron recogidos en `20261219160000_sync_prod_manual_changes.sql`, que en prod no cambia
 nada. `20260528000001` usaba `CREATE POLICY IF NOT EXISTS`, que Postgres no admite, y se corrigió.
 
-## 7. Pruebas de carga
+## 7. Dominio de dev
+
+`dev.app.satescolar.com` es un CNAME (con proxy) a `dev.satescolar.pages.dev` en la zona de Cloudflare,
+y además está agregado como dominio propio en el proyecto de Pages `satescolar`. Pages emite el
+certificado para ese nombre; el certificado gratis de la zona no cubre dos niveles
+(`*.app.satescolar.com`). Como el CNAME apunta al alias de la rama `dev`, sirve esa rama y no producción.
+
+## 8. Pruebas de carga
 
 Dev tiene el mismo tamaño de instancia que producción (Free). Es el sitio para las pruebas de
 `docs/RENDIMIENTO.md` §4, **nunca producción**. Para medir con volumen hay que sembrar más datos
 inventados (ampliar `seed-dev.mjs`). No copies datos reales de alumnos o familias sin permiso: son
 datos personales.
+
+## 9. Copiar el colegio demo de producción
+
+```bash
+node scripts/supabase-api/copy-school-to-dev.mjs --school=d743589d-6a26-474e-8cad-873909885851 --dry-run  # solo cuenta
+node scripts/supabase-api/copy-school-to-dev.mjs --school=d743589d-6a26-474e-8cad-873909885851 --with-admins
+```
+
+- Lee producción solo en modo lectura y escribe solo en dev. Primero borra lo que dev tenía de ese
+  colegio, así que se puede repetir para refrescar.
+- Sigue las claves foráneas: alumnos, familias, representantes, docentes, notas, asistencia, aula
+  virtual, pagos, nómina, plantillas y configuración. Copia también `auth.users` y `auth.identities`
+  de sus usuarios, con el mismo hash de contraseña.
+- **Se detiene sin copiar nada** si encuentra una fila de otro colegio, o un usuario del colegio con
+  rol en otro colegio o con rol global. Así nunca arrastra datos de colegios reales.
+- Las referencias a usuarios de fuera del colegio (`created_by`, `recorded_by`…) quedan en `null`.
+- `--with-admins` copia también a los administradores del sistema (rol `admin`, hoy 2), con su contraseña.
+  Se niega si alguno tiene rol en otro colegio.
+- No copia archivos. Las URL de fotos y logos siguen apuntando al almacenamiento de producción.
+- **Solo para colegios cuyo dueño aceptó la copia** (hoy: el demo). Los datos de colegios reales son
+  datos personales de alumnos y familias.
