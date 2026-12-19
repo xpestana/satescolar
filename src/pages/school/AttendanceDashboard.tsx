@@ -13,11 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Users, UserCheck, UserX, TrendingUp, CalendarDays } from "lucide-react";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import {
-  useSchoolAttendanceSummary,
-  useAttendanceTrend,
-  useAttendanceBySection,
-  useAttendanceBySubject,
-  useTopAbsentees,
+  useSchoolAttendanceStats,
   getDateRange,
   type AttendancePeriod,
 } from "@/hooks/useSchoolAttendance";
@@ -42,31 +38,9 @@ export default function AttendanceDashboard() {
     customTo || undefined
   );
 
-  const { data: summary, isLoading: loadingSummary } = useSchoolAttendanceSummary(
-    schoolId ?? undefined,
-    dateFrom,
-    dateTo
-  );
-  const { data: trend, isLoading: loadingTrend } = useAttendanceTrend(
-    schoolId ?? undefined,
-    dateFrom,
-    dateTo
-  );
-  const { data: bySection, isLoading: loadingSection } = useAttendanceBySection(
-    schoolId ?? undefined,
-    dateFrom,
-    dateTo
-  );
-  const { data: bySubject, isLoading: loadingSubject } = useAttendanceBySubject(
-    schoolId ?? undefined,
-    dateFrom,
-    dateTo
-  );
-  const { data: topAbsentees, isLoading: loadingAbsentees } = useTopAbsentees(
-    schoolId ?? undefined,
-    dateFrom,
-    dateTo
-  );
+  const { data: stats, isLoading } = useSchoolAttendanceStats(schoolId ?? undefined, dateFrom, dateTo);
+  const summary = stats?.summary;
+  const loadingSummary = isLoading;
 
   const metricValue = (v: number | undefined, loading: boolean, suffix = "") =>
     loading ? "..." : v !== undefined ? `${v}${suffix}` : "0";
@@ -155,19 +129,19 @@ export default function AttendanceDashboard() {
 
       {/* Charts row 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-        <AttendanceTrendChart data={trend} isLoading={loadingTrend} />
-        <AttendanceBySectionChart data={bySection} isLoading={loadingSection} />
+        <AttendanceTrendChart data={stats?.trend} isLoading={isLoading} />
+        <AttendanceBySectionChart data={stats?.bySection} isLoading={isLoading} />
       </div>
 
       {/* Charts row 2 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-        <AttendanceBySubjectChart data={bySubject} isLoading={loadingSubject} />
-        <AbsenceRateBySubjectChart data={bySubject} isLoading={loadingSubject} />
+        <AttendanceBySubjectChart data={stats?.bySubject} isLoading={isLoading} />
+        <AbsenceRateBySubjectChart data={stats?.bySubject} isLoading={isLoading} />
       </div>
 
       {/* Charts row 3 */}
       <div className="grid grid-cols-1 gap-4">
-        <TopAbsenteesTable data={topAbsentees} isLoading={loadingAbsentees} />
+        <TopAbsenteesTable data={stats?.topAbsentees} isLoading={isLoading} />
       </div>
     </DashboardLayout>
   );

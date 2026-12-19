@@ -95,6 +95,19 @@ export default async function handler(req: Request): Promise<Response> {
       return url.includes(s3Host);
     }
 
+    // Reads a whole table in pages: PostgREST returns at most 1,000 rows per request, and there are
+    // more students and representatives than that (RENDIMIENTO H3).
+    // deno-lint-ignore no-explicit-any
+    async function readAll(table: string, columns: string): Promise<any[]> {
+      const rows: unknown[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await admin.from(table).select(columns).order("id").range(from, from + 999);
+        if (error) throw error;
+        rows.push(...(data ?? []));
+        if (!data || data.length < 1000) return rows;
+      }
+    }
+
     function extractPath(url: string, bucketName: string): string | null {
       const marker = `/${bucketName}/`;
       const i = url.indexOf(marker);
@@ -159,7 +172,7 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     // 1. schools.logo_url  (school-logos)
-    const { data: schools } = await admin.from("schools").select("id, logo_url");
+    const schools = await readAll("schools", "id, logo_url");
     for (const s of schools || []) {
       if (isAlreadyOnS3(s.logo_url)) { stats.skipped++; continue; }
       const path = extractPath(s.logo_url as string, "school-logos");
@@ -169,7 +182,7 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     // 2. carnet_config.watermark_url  (school-assets)
-    const { data: carnets } = await admin.from("carnet_config").select("id, school_id, watermark_url");
+    const carnets = await readAll("carnet_config", "id, school_id, watermark_url");
     for (const c of carnets || []) {
       if (isAlreadyOnS3(c.watermark_url)) { stats.skipped++; continue; }
       const path = extractPath(c.watermark_url as string, "school-assets");
@@ -179,7 +192,7 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     // 3. students.photo_url  (school via student_schools)
-    const { data: students } = await admin.from("students").select("id, photo_url");
+    const students = await readAll("students", "id, photo_url");
     for (const st of students || []) {
       if (isAlreadyOnS3(st.photo_url)) { stats.skipped++; continue; }
       const path = extractPath(st.photo_url as string, "family-photos");
@@ -192,7 +205,7 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     // 4. representatives.photo_url  (school via family_schools)
-    const { data: reps } = await admin.from("representatives").select("id, photo_url, family_id");
+    const reps = await readAll("representatives", "id, photo_url, family_id");
     for (const r of reps || []) {
       if (isAlreadyOnS3(r.photo_url)) { stats.skipped++; continue; }
       const path = extractPath(r.photo_url as string, "family-photos");
@@ -205,7 +218,7 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     // 5. teachers.photo_url
-    const { data: teachers } = await admin.from("teachers").select("id, school_id, photo_url");
+    const teachers = await readAll("teachers", "id, school_id, photo_url");
     for (const t of teachers || []) {
       if (isAlreadyOnS3(t.photo_url)) { stats.skipped++; continue; }
       const path = extractPath(t.photo_url as string, "family-photos");
@@ -215,7 +228,7 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     // 6. classroom_config.cover_url  (classroom-files o school-assets)
-    const { data: ccfg } = await admin.from("classroom_config").select("id, school_id, cover_url");
+    const ccfg = await readAll("classroom_config", "id, school_id, cover_url");
     for (const c of ccfg || []) {
       if (isAlreadyOnS3(c.cover_url)) { stats.skipped++; continue; }
       const url = c.cover_url as string;

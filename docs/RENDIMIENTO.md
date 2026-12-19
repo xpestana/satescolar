@@ -259,6 +259,71 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   Para totales (dashboards de pagos y asistencia), que la base devuelva la suma o el conteo ya
   calculado (RPC `SECURITY INVOKER`, que respeta el RLS) en vez de bajar miles de filas.
 
+  **Plan de arreglo de las 7 que ya se cortan (2026-12-19).** Reglas:
+  1. Revisar quién más usa la consulta antes de cambiarla.
+  2. Traer solo las columnas que la pantalla usa.
+  3. Listas con paginación real: cada página se pide al servidor al cambiar de página.
+  4. Menos de 0,5 s: la base hace la cuenta o la página y responde en un solo pedido.
+
+  | # | Pantalla | Quién más lo usa | Arreglo | Paginación |
+  |---|---|---|---|---|
+  | 1 | Dashboard de pagos: deuda, recaudado, morosos | Solo el dashboard. La clave `all-balances-dashboard` la invalida `useConceptExonerations` | `get_payment_dashboard_totals(colegio, año, tasa USD, tasa EUR)` devuelve los 6 totales; el cálculo por cuota es el mismo de `balanceAmounts` (`displayCurrency.ts`) | No aplica (son totales) |
+  | 2 | Registrar pago: pendiente por estudiante | Comparte la clave `all-student-balances` con Pago por familia; 12 pantallas la invalidan al guardar | `get_student_pending_totals(colegio, año, tasas)`: una fila por estudiante con lo pendiente en Bs y en USD. Se mantiene el prefijo de la clave | La lista ya pagina de a 20 en el navegador sobre ≤ 574 estudiantes. La paginación en el servidor con búsqueda queda como paso 2 |
+  | 3 | Pago por familia: pendiente por estudiante | Igual que 2 | La misma función | Igual que 2 |
+  | 4 | Dashboard de asistencia (5 consultas) | Solo `AttendanceDashboard` | `get_school_attendance_stats(colegio, desde, hasta)`: resumen, tendencia, por sección, por materia y los 10 con más faltas, con nombres incluidos, en un pedido | No aplica |
+  | 5 | Listado de asistencia | Solo `AttendanceList`; exportar a Excel o PDF usa la lista filtrada completa | `get_attendance_records_page(colegio, tipo, desde, búsqueda, límite, desplazamiento)`: la página con nombre, cédula, correo, teléfono, materia y ficha, más el total. La búsqueda se hace en la base sin acentos. Exportar pide todo de una vez | **Nueva**, de 50 en 50 desde el servidor |
+  | 6 | Admin › Administradores | Solo esa pantalla | Pedir los perfiles de los admins (`.in("user_id", ids)`) y no los 1.246 | No aplica (2 cuentas) |
+  | 7 | `s3-migrate-existing` | Herramienta del admin para pasar fotos a S3 | Leer por páginas de 1.000 | No aplica |
+
+  - Índices nuevos: `student_concept_balances (school_id, school_year_id)` y `attendance_records
+    (school_id, entity_type, attendance_date)`.
+  - Las 4 funciones son `SECURITY INVOKER`: corren con el RLS de quien llama, así que un
+    representante o un docente solo suman lo que ya podía ver. Sin `anon` y nombradas `get_*`, que la
+    caché trata como lecturas.
+  - Paso 2, aparte: paginación en el servidor para Registrar pago y Pago por familia (búsqueda por
+    nombre o cédula, grado y sección en la base), y lo que está cerca del límite.
+
+  **Hecho 2026-12-19.** Migración `20261219120000_unbounded_reads_rpcs.sql` aplicada en producción.
+  `20261219130000` y `20261219140000` (abajo) también están aplicadas. Antes de aplicarlas se ensayaron
+  en una transacción descartada:
+  - totales y pendientes iguales al cálculo de la pantalla, en Bs y en USD, sobre las 1.367 cuotas
+    del año más grande (90 alumnos, 0 diferencias);
+  - un representante de otro colegio recibe todo vacío y `anon` recibe 42501;
+  - `verify.sql` sin cambios (`anon_executable_definer` 0, `private_anon` 0).
+
+  Tiempo en la base (colegio más grande):
+
+  | Función | Tiempo | Tamaño |
+  |---|---|---|
+  | `get_payment_dashboard_totals` | 20–35 ms | 148 B |
+  | `get_student_pending_totals` | 16 ms | 9 KB |
+  | `get_school_attendance_stats` | 20 ms | 31 KB |
+  | `get_attendance_records_page`, página 1 y página 3 | 28–35 ms | ~30–66 KB |
+  | `get_attendance_records_page`, búsqueda | 56 ms | ~30–66 KB |
+  | `get_attendance_records_page`, exportar las 2.501 filas | 140–350 ms | 1,5–3,2 MB, solo al pulsar el botón |
+
+  En el navegador, desde aquí cada pedido a Supabase tarda 0,45–0,6 s de red aunque la base responda
+  en milisegundos. Por eso el objetivo es un solo pedido por dato:
+  - **Dashboard de asistencia:** 5 consultas → 1 (0,36–0,8 s con la red).
+  - **Dashboard de pagos:** los totales llegan en 0,56 s, en paralelo con el resto de la pantalla.
+  - **Registrar pago / Pago por familia:** el pendiente llega en 0,4–0,56 s, en paralelo. Lo que
+    sigue haciendo lenta esa pantalla son las otras ~15 consultas en 4 tandas; eso es el paso 2.
+  - **Listado de asistencia:** la primera versión pedía la página dos veces (sin y con los campos
+    del formulario, 1,3 s). `20261219140000_attendance_page_visible_fields.sql` hace que la base
+    devuelva los campos visibles del formulario (`form_fields.is_visible`) y la pantalla pide una vez.
+    Colegio Demo, 12 meses (2.501 registros): páginas 2, 3 y 51 en 0,42–0,44 s, sin filas repetidas
+    entre páginas; búsqueda "gonzalez" (encuentra "González") en 0,59 s con un solo pedido.
+  - **Admin › Administradores:** con `.in()` eran 3 pedidos seguidos (roles → perfiles →
+    `get-user-emails`, 2,6 s). `20261219130000_get_system_admins.sql` los junta en una función solo
+    para admin (DEFINER porque lee `auth.users`, como `get-user-emails`): 22 ms en la base y
+    0,48–0,50 s en el navegador.
+  - **`s3-migrate-existing`:** corregida en el código. Falta publicar la Edge Function.
+
+  Código: `src/lib/rpc.ts` (llamar funciones que aún no están en los tipos generados),
+  `src/lib/attendanceStats.ts` (etiquetas y orden del dashboard, con pruebas) y
+  `src/hooks/payments/useStudentPendingTotals.ts` (lo comparten Registrar pago y Pago por familia;
+  la clave mantiene el prefijo `all-student-balances`, que invalidan 12 pantallas).
+
 ### H4 — React Query vuelve a pedir en cada montaje
 - `src/App.tsx:91`: `new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })`
   → `staleTime` 0: al navegar entre pantallas se repiten las mismas consultas (años escolares,
@@ -405,6 +470,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-13 | H2, H4 | Revisión en el navegador como representante (familia de prueba del colegio Demo): inicio, representantes, estudiantes, datos de familia, pagos, notas (bloqueadas por cuota vencida, como corresponde) y verificación del aula virtual, sin errores ni peticiones fallidas. Con esto quedan revisados personal, docente y representante tras H2. | — | — | — |
 | 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
 | 2026-12-15 | H3 | Admin › Usuarios: la lista traía solo 1.000 cuentas (PostgREST `max_rows`). Ahora carga un rol a la vez (Colegio por defecto, sin "Todos los roles") con una sola función de base solo para admin, `admin_users_list(rol)`, en lugar de 6 tablas más la Edge Function `get-user-emails`. Representantes: 1.088 cuentas en 1,2 s con 1 pedido (antes 28 s todo junto; 8 s y 30 pedidos por rol). | 28 s | 1,2 s | `20261215120000_admin_users_list.sql` |
+| 2026-12-19 | H3 | Las 7 lecturas que se cortaban en 1.000 filas: Dashboard de pagos, Registrar pago y Pago por familia (pendientes), Dashboard y Listado de asistencia, Administradores y `s3-migrate-existing`. La base calcula los totales o la página en 4 funciones `get_*` (`SECURITY INVOKER`) y la pantalla hace un solo pedido por dato. Totales iguales al cálculo anterior (0 diferencias en 90 alumnos). El Listado de asistencia ahora pagina en el servidor de a 50, busca en la base y exporta todo al pulsar. | 5 pedidos (asistencia) y datos cortados | 1 pedido, 16–60 ms en la base | `20261219120000_unbounded_reads_rpcs.sql` |
 
 ## 7. Línea base de producción (2026-12-02)
 

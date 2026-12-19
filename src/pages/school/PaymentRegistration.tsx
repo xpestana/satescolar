@@ -9,8 +9,8 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
 import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
-import { useTodayRates } from "@/hooks/payments/useTodayRates";
-import { formatAmount, pendingByStudent } from "@/lib/displayCurrency";
+import { formatAmount } from "@/lib/displayCurrency";
+import { useStudentPendingTotals } from "@/hooks/payments/useStudentPendingTotals";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -135,19 +135,6 @@ export default function PaymentRegistration() {
     enabled: !!schoolId && !!selectedYear?.id,
   });
 
-  // Student balances for pending amounts
-  const { data: allBalances = [] } = useQuery({
-    queryKey: ["all-student-balances", schoolId, selectedYear?.id],
-    queryFn: async () => {
-      const { data } = await supabase.from("student_concept_balances")
-        // Currency and rate too: what is owed is shown in real dollars, or in Bs at today's rate.
-        .select("student_id, balance, status, currency, exchange_rate_snapshot, original_amount, total_amount, paid_amount")
-        .eq("school_id", schoolId!)
-        .eq("school_year_id", selectedYear!.id);
-      return data || [];
-    },
-    enabled: !!schoolId && !!selectedYear?.id,
-  });
 
   // Planes asignables: solo los del año elegido (cada año tiene sus propios planes y montos)
   const { data: availablePlans = [] } = useQuery({
@@ -197,12 +184,7 @@ export default function PaymentRegistration() {
   }, [studentPlans]);
 
   const [currency] = useDisplayCurrency(schoolId);
-  const { rates: todayRates } = useTodayRates(schoolId);
-  const balanceMap = useMemo(
-    () => pendingByStudent(allBalances as any[], todayRates, currency),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allBalances, currency, JSON.stringify(todayRates)],
-  );
+  const balanceMap = useStudentPendingTotals(schoolId, selectedYear?.id, currency);
 
   const grades = useMemo(() => [...new Set(sections.map((s: any) => s.grade_level))], [sections]);
 

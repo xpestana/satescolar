@@ -18,10 +18,21 @@ import {
 import { Label } from "@/components/ui/label";
 import { Pagination } from "@/components/ui/data-pagination";
 import { supabase } from "@/integrations/supabase/client";
+import { callRpc } from "@/lib/rpc";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
 const ITEMS_PER_PAGE = 10;
+
+/** What get_system_admins returns for each admin. */
+interface SystemAdminEntry {
+  id: string;
+  user_id: string;
+  full_name: string | null;
+  phone: string | null;
+  email: string | null;
+  banned_until: string | null;
+}
 
 interface AdminUser {
   id: string;
@@ -69,47 +80,18 @@ export default function AdminUsersList() {
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const { data: rolesData, error: rolesError } = await supabase
-        .from("user_roles")
-        .select("id, user_id, role")
-        .eq("role", "admin");
-
-      if (rolesError) throw rolesError;
-
-      const { data: profilesData } = await supabase
-        .from("profiles")
-        .select("user_id, full_name, phone");
-
-      const usersMap = new Map<string, AdminUser>();
-      rolesData?.forEach((role: any) => {
-        const profile = profilesData?.find((p) => p.user_id === role.user_id);
-        usersMap.set(role.user_id, {
-          id: role.id,
-          user_id: role.user_id,
-          full_name: profile?.full_name || "Sin nombre",
-          email: "",
-          phone: profile?.phone ?? null,
-          is_suspended: false,
-        });
-      });
-
-      const userIds = Array.from(usersMap.keys());
-      if (userIds.length > 0) {
-        const { data: emailsData } = await supabase.functions.invoke("get-user-emails", {
-          body: { user_ids: userIds },
-        });
-        if (emailsData?.users) {
-          emailsData.users.forEach((u: { id: string; email: string; banned_until: string | null }) => {
-            const user = usersMap.get(u.id);
-            if (user) {
-              user.email = u.email;
-              user.is_suspended = u.banned_until ? new Date(u.banned_until) > new Date() : false;
-            }
-          });
-        }
-      }
-
-      setUsers(Array.from(usersMap.values()));
+      // One request with name, phone, email and suspension (get_system_admins). Before: user_roles,
+      // then profiles, then the get-user-emails Edge Function, one after another (~2.6 s).
+      const { data, error } = await callRpc<SystemAdminEntry[]>("get_system_admins");
+      if (error) throw error;
+      setUsers((data ?? []).map((a) => ({
+        id: a.id,
+        user_id: a.user_id,
+        full_name: a.full_name || "Sin nombre",
+        email: a.email ?? "",
+        phone: a.phone ?? null,
+        is_suspended: a.banned_until ? new Date(a.banned_until) > new Date() : false,
+      })));
     } catch (error) {
       console.error("Error fetching admins:", error);
       toast.error("Error al cargar los administradores");

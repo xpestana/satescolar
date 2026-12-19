@@ -11,7 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Search, ClipboardList, SlidersHorizontal, FileDown, FileText, FileSpreadsheet, GripVertical } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { callRpc } from "@/lib/rpc";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { supabase } from "@/integrations/supabase/client";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { Pagination } from "@/components/ui/data-pagination";
@@ -49,8 +52,48 @@ function getDateFrom(filter: DateFilter): string {
   }
 }
 
-function normalize(str: string): string {
-  return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const FD_PREFIX = "fd_";
+
+/** One row of get_attendance_records_page: the record, its person and the subject name. */
+interface AttendancePageRow {
+  id: string;
+  attendance_date: string;
+  attendance_time: string | null;
+  record_type: string | null;
+  status: string | null;
+  notification_sent: boolean | null;
+  notification_email: string | null;
+  momento: number | null;
+  subject_id: string | null;
+  entity_id: string;
+  form_data: Record<string, unknown> | null;
+  document_id: string | null;
+  email: string | null;
+  phone: string | null;
+  subject_name: string | null;
+}
+
+async function fetchAttendancePage(args: Record<string, unknown>) {
+  const { data, error } = await callRpc<{ total: number; rows: AttendancePageRow[] }>("get_attendance_records_page", args);
+  if (error) throw error;
+  return data ?? { total: 0, rows: [] };
+}
+
+/** The row as the table and the export read it: name, contact, labels and form fields (fd_*). */
+function toListRow(r: AttendancePageRow): Record<string, any> {
+  const fd = (r.form_data ?? {}) as Record<string, any>;
+  const row: Record<string, any> = {
+    ...r,
+    fullName: [fd.primer_nombre, fd.segundo_nombre, fd.primer_apellido, fd.segundo_apellido].filter(Boolean).join(" "),
+    document_id: r.document_id || fd.documento || "",
+    email: r.email || "",
+    phone: r.phone || fd.telefono || "",
+    notification_info: r.notification_sent ? (r.notification_email || "Sí") : "—",
+    momento: r.momento ?? null,
+    subject_name: r.subject_id ? (r.subject_name ?? "—") : "—",
+  };
+  Object.keys(fd).forEach(k => { row[`${FD_PREFIX}${k}`] = fd[k]; });
+  return row;
 }
 
 interface ColumnDef {
@@ -220,105 +263,29 @@ function AttendanceTab({
     saveOrder(newOrder);
   };
 
-  // Fetch attendance records
-  const { data: records = [], isLoading } = useQuery({
-    queryKey: ["attendance-records", schoolId, entityType, dateFilter],
-    queryFn: async () => {
-      if (!schoolId) return [];
-      const dateFrom = getDateFrom(dateFilter);
-      const { data, error } = await supabase
-        .from("attendance_records")
-        .select("*")
-        .eq("school_id", schoolId)
-        .eq("entity_type", entityType)
-        .gte("attendance_date", dateFrom)
-        .order("attendance_timestamp", { ascending: false });
-      if (error) throw error;
-      return data || [];
-    },
+  // One page at a time from the database (get_attendance_records_page), searched there too:
+  // downloading every record of the period passed the 1,000-row limit (docs/RENDIMIENTO.md, H3).
+  // The search waits until typing stops, so each keystroke is not a request. From the person's
+  // form the function returns the name, document, phone and the fields the school shows.
+  const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  const pageQuery = (limit: number | null, offset: number) => fetchAttendancePage({
+    _school_id: schoolId,
+    _entity_type: entityType,
+    _date_from: getDateFrom(dateFilter),
+    _search: debouncedSearch || null,
+    _limit: limit,
+    _offset: offset,
+  });
+  const { data: pageData, isLoading, isFetching } = useQuery({
+    queryKey: ["attendance-records", schoolId, entityType, dateFilter, "page", debouncedSearch, page],
+    queryFn: () => pageQuery(PAGE_SIZE, (page - 1) * PAGE_SIZE),
     enabled: !!schoolId,
+    placeholderData: keepPreviousData,
   });
 
-  const entityIds = useMemo(() => [...new Set(records.map(r => r.entity_id))], [records]);
-
-  const subjectIds = useMemo(
-    () => entityType === "student" ? [...new Set(records.map(r => (r as any).subject_id).filter(Boolean))] : [],
-    [records, entityType]
-  );
-
-  const { data: subjectNames = {} } = useQuery({
-    queryKey: ["attendance-subjects", subjectIds],
-    queryFn: async () => {
-      const { data } = await supabase.from("school_subjects").select("id, name").in("id", subjectIds);
-      const map: Record<string, string> = {};
-      (data || []).forEach(s => { map[s.id] = s.name; });
-      return map;
-    },
-    enabled: subjectIds.length > 0,
-  });
-
-  const { data: entities = {} } = useQuery({
-    queryKey: ["attendance-entities", entityType, entityIds],
-    queryFn: async () => {
-      if (entityIds.length === 0) return {};
-      if (entityType === "teacher") {
-        const { data } = await supabase.from("teachers").select("id, form_data, document_id, email, phone").in("id", entityIds);
-        const map: Record<string, any> = {};
-        (data || []).forEach(e => { map[e.id] = e; });
-        return map;
-      }
-      if (entityType === "representative") {
-        const { data } = await supabase.from("representatives").select("id, form_data, document_id, email, phone").in("id", entityIds);
-        const map: Record<string, any> = {};
-        (data || []).forEach(e => { map[e.id] = e; });
-        return map;
-      }
-      const { data } = await supabase.from("students").select("id, form_data, document_id").in("id", entityIds);
-      const map: Record<string, any> = {};
-      (data || []).forEach(e => { map[e.id] = e; });
-      return map;
-    },
-    enabled: entityIds.length > 0,
-  });
-
-  const enrichedRecords = useMemo(() => {
-    return records.map(r => {
-      const entity = entities[r.entity_id];
-      const fd = (entity?.form_data as any) || {};
-      const fullName = [fd.primer_nombre, fd.segundo_nombre, fd.primer_apellido, fd.segundo_apellido].filter(Boolean).join(" ");
-      const rAny = r as any;
-      // Build flat record with form data prefixed
-      const row: Record<string, any> = {
-        ...r,
-        fullName,
-        document_id: entity?.document_id || fd.documento || "",
-        email: entity?.email || "",
-        phone: entity?.phone || fd.telefono || "",
-        notification_info: r.notification_sent ? (r.notification_email || "Sí") : "—",
-        momento: rAny.momento ?? null,
-        subject_name: rAny.subject_id ? (subjectNames[rAny.subject_id] ?? "—") : "—",
-      };
-      // Add form_data fields with fd_ prefix
-      if (fd) {
-        Object.keys(fd).forEach(k => {
-          row[`fd_${k}`] = fd[k];
-        });
-      }
-      return row;
-    });
-  }, [records, entities, subjectNames]);
-
-  const filtered = useMemo(() => {
-    if (!search.trim()) return enrichedRecords;
-    const terms = normalize(search).split(/\s+/);
-    return enrichedRecords.filter(r => {
-      const target = normalize([r.fullName, r.document_id, r.email].filter(Boolean).join(" "));
-      return terms.every(t => target.includes(t));
-    });
-  }, [enrichedRecords, search]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const total = pageData?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const paged = useMemo(() => (pageData?.rows ?? []).map(toListRow), [pageData]);
 
   const getCellValue = (r: any, col: ColumnDef) => {
     switch (col.key) {
@@ -348,9 +315,12 @@ function AttendanceTab({
 
   const typeLabel = entityType === "student" ? "Estudiantes" : entityType === "teacher" ? "Docentes" : "Representantes";
 
-  const getExportData = () => {
+  // Exports every match, not only the page on screen: asked for when the button is pressed.
+  const [exporting, setExporting] = useState(false);
+  const getExportData = async () => {
+    const all = (await pageQuery(null, 0)).rows.map(toListRow);
     const cols = orderedActiveColumns.map(c => ({ key: c.key, label: c.label }));
-    const rows = filtered.map(r => {
+    const rows = all.map(r => {
       const row: Record<string, any> = {};
       cols.forEach(c => { row[c.key] = getTextValue(r, c); });
       return row;
@@ -358,13 +328,21 @@ function AttendanceTab({
     return { cols, rows };
   };
 
-  const handleExportExcel = () => {
-    const { cols, rows } = getExportData();
-    downloadExcel(cols, rows, `Asistencias - ${typeLabel}`);
+  const runExport = async (write: (data: Awaited<ReturnType<typeof getExportData>>) => void) => {
+    setExporting(true);
+    try {
+      write(await getExportData());
+    } catch (error) {
+      console.error("Error exporting attendance:", error);
+      toast.error("No se pudo exportar la asistencia");
+    } finally {
+      setExporting(false);
+    }
   };
 
-  const handleExportPDF = () => {
-    const { cols, rows } = getExportData();
+  const handleExportExcel = () => runExport(({ cols, rows }) => downloadExcel(cols, rows, `Asistencias - ${typeLabel}`));
+
+  const handleExportPDF = () => runExport(({ cols, rows }) => {
     const institutionType = schoolInfo?.institution_type === "public" ? "Unidad Educativa" :
       schoolInfo?.institution_type === "private" ? "Unidad Educativa Privada" :
       schoolInfo?.institution_type === "subsidized" ? "Unidad Educativa Subvencionada" : "Unidad Educativa";
@@ -382,7 +360,7 @@ function AttendanceTab({
       logoUrl: schoolInfo.logo_url || undefined,
     } : undefined;
     downloadPDF(cols, rows, `Asistencias - ${typeLabel}`, pdfSchool, planillaConfig?.header_config, planillaConfig?.footer_config);
-  };
+  });
 
   return (
     <div className="space-y-4">
@@ -456,10 +434,10 @@ function AttendanceTab({
           </PopoverTrigger>
           <PopoverContent className="w-56 bg-background z-50" align="end">
             <div className="flex flex-col gap-2">
-              <Button size="sm" variant="outline" onClick={handleExportExcel} className="justify-start">
+              <Button size="sm" variant="outline" onClick={handleExportExcel} disabled={exporting} className="justify-start">
                 <FileSpreadsheet className="h-4 w-4 mr-2" /> Excel
               </Button>
-              <Button size="sm" variant="outline" onClick={handleExportPDF} className="justify-start">
+              <Button size="sm" variant="outline" onClick={handleExportPDF} disabled={exporting} className="justify-start">
                 <FileText className="h-4 w-4 mr-2" /> PDF
               </Button>
             </div>
@@ -503,10 +481,10 @@ function AttendanceTab({
       </div>
 
       {totalPages > 1 && (
-        <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} totalItems={filtered.length} itemsPerPage={PAGE_SIZE} />
+        <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} totalItems={total} itemsPerPage={PAGE_SIZE} />
       )}
 
-      <p className="text-xs text-muted-foreground text-right">{filtered.length} registro(s)</p>
+      <p className="text-xs text-muted-foreground text-right">{isFetching && !isLoading ? "Actualizando… " : ""}{total} registro(s)</p>
     </div>
   );
 }

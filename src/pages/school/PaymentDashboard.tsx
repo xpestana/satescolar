@@ -16,14 +16,25 @@ import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
 import { RateCell } from "@/components/payments/RateCell";
 import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
 import { useTodayRates } from "@/hooks/payments/useTodayRates";
-import { exonerationIn, formatAmount, invoiceUsdRate, ledgerRow, pendingIn, sumKnown, vesToUsd } from "@/lib/displayCurrency";
+import { exonerationIn, formatAmount, invoiceUsdRate, sumKnown, vesToUsd } from "@/lib/displayCurrency";
+import { callRpc } from "@/lib/rpc";
+
+/** What get_payment_dashboard_totals returns (both currencies, so switching does not refetch). */
+interface BalanceTotals {
+  debt_ves: number;
+  debt_usd: number;
+  paid_ves: number;
+  paid_usd: number;
+  delinquent_students: number;
+  delinquent_families: number;
+}
 
 export default function PaymentDashboard() {
   const { schoolId, isLoading: schoolLoading } = useSchoolId();
   const { billingMode } = useBillingMode(schoolId);
   // USD at the rate of each payment's day, or Bs; what is owed in real dollars or Bs of today.
   const [currency] = useDisplayCurrency(schoolId);
-  const { rates: todayRates } = useTodayRates(schoolId);
+  const { rates: todayRates, isLoading: ratesLoading } = useTodayRates(schoolId);
   const inUsd = currency === "USD";
 
   const { data: activeYear } = useQuery({
@@ -118,17 +129,22 @@ export default function PaymentDashboard() {
     return map;
   }, [creditRows]);
 
-  // All balances for stats
-  const { data: allBalances = [] } = useQuery({
-    queryKey: ["all-balances-dashboard", schoolId, activeYear?.id],
+  // Debt, covered and delinquents of the year, added up in the database (get_payment_dashboard_totals,
+  // same per-fee math as displayCurrency.ts). Downloading every fee passed the 1,000-row limit and
+  // left the cards short (docs/RENDIMIENTO.md, H3).
+  const { data: balanceTotals } = useQuery({
+    queryKey: ["all-balances-dashboard", schoolId, activeYear?.id, "totals", todayRates.USD ?? null, todayRates.EUR ?? null],
     queryFn: async () => {
-      const { data } = await supabase.from("student_concept_balances")
-        .select("student_id, balance, paid_amount, total_amount, original_amount, currency, exchange_rate_snapshot, status, students(family_id)")
-        .eq("school_id", schoolId!)
-        .eq("school_year_id", activeYear!.id);
-      return data || [];
+      const { data, error } = await callRpc<BalanceTotals>("get_payment_dashboard_totals", {
+        _school_id: schoolId,
+        _school_year_id: activeYear!.id,
+        _usd_rate: todayRates.USD ?? null,
+        _eur_rate: todayRates.EUR ?? null,
+      });
+      if (error) throw error;
+      return data;
     },
-    enabled: !!schoolId && !!activeYear?.id,
+    enabled: !!schoolId && !!activeYear?.id && !ratesLoading,
   });
 
   const today = todayCaracasIso();
@@ -149,7 +165,7 @@ export default function PaymentDashboard() {
   const totalMonth = monthSum.total;
   const withoutRate = inUsd ? sumPayments(allCompletedPayments).missing : 0;
   // Deuda: en dólares reales, o en Bs a la tasa de hoy.
-  const totalDebt = allBalances.reduce((s: number, b: any) => s + pendingIn(b, todayRates, currency), 0);
+  const totalDebt = Number(inUsd ? balanceTotals?.debt_usd : balanceTotals?.debt_ves) || 0;
   // Descuentos ad-hoc otorgados en el año: cubren cuota pero no entran en caja, así que se
   // restan de lo recaudado (paid_amount los incluye para no romper paid + balance = total).
   const totalDiscounts = allCompletedPayments.reduce((s: number, p: any) => {
@@ -163,13 +179,11 @@ export default function PaymentDashboard() {
   }, 0);
   // Cuotas exoneradas: mismo tratamiento, tampoco son dinero cobrado
   const totalExonerations = exonerationRows.reduce((s: number, e: any) => s + exonerationIn(e, todayRates, currency), 0);
-  const totalCoveredByBalances = allBalances.reduce((s: number, b: any) => s + ledgerRow(b, todayRates, currency).paid, 0);
+  const totalCoveredByBalances = Number(inUsd ? balanceTotals?.paid_usd : balanceTotals?.paid_ves) || 0;
   const totalCollected = Math.max(0, totalCoveredByBalances - totalDiscounts - totalExonerations);
-  const delinquentStudents = new Set(allBalances.filter((b: any) => b.balance > 0).map((b: any) => b.student_id)).size;
+  const delinquentStudents = balanceTotals?.delinquent_students ?? 0;
   // En modo familia se cuenta una vez por familia (fallback al estudiante si no tiene familia)
-  const delinquentFamilies = new Set(
-    allBalances.filter((b: any) => b.balance > 0).map((b: any) => (b.students as any)?.family_id || b.student_id),
-  ).size;
+  const delinquentFamilies = balanceTotals?.delinquent_families ?? 0;
   const delinquentCount = billingMode === "family" ? delinquentFamilies : delinquentStudents;
   // Los créditos se guardan en Bs; en dólares, a la tasa de hoy.
   const creditsVes = creditRows.reduce((s: number, c: any) => s + (c.entry_type === "credit" ? c.amount_ves : -c.amount_ves), 0);
