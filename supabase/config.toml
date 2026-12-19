@@ -83,3 +83,23 @@ verify_jwt = true
 # Admin actions + daily cron; the function verifies the admin role or the service-role key itself.
 [functions.client-billing]
 verify_jwt = false
+
+# Las siguientes no estaban listadas; así están publicadas en producción (verificado 2026-12-19).
+# scripts/supabase-api/deploy-functions.mjs toma verify_jwt de este archivo.
+[functions.import-bachillerato-grades]
+verify_jwt = false
+
+[functions.main]
+verify_jwt = false
+
+[functions.s3-migrate-existing]
+verify_jwt = false
+
+[functions.s3-sign-upload]
+verify_jwt = false
+
+[functions.update-family-email]
+verify_jwt = false
+
+[functions.update-user-password]
+verify_jwt = false

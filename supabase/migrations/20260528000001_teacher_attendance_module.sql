@@ -1,3 +1,6 @@
+-- Nota (2026-12-19): Postgres no admite CREATE POLICY IF NOT EXISTS; este archivo no corría tal cual.
+-- Producción ya tiene estas políticas. Se cambió a DROP POLICY IF EXISTS + CREATE POLICY para que la base
+-- se pueda reconstruir desde cero (entorno dev). Mismo resultado.
 -- Extend attendance_records for manual teacher attendance
 ALTER TABLE public.attendance_records
   ADD COLUMN IF NOT EXISTS momento integer CHECK (momento IN (1, 2, 3)),
@@ -17,7 +20,8 @@ CREATE INDEX IF NOT EXISTS idx_attendance_records_subject_id
   ON public.attendance_records(subject_id);
 
 -- RLS: teachers can insert manual attendance records for their school
-CREATE POLICY IF NOT EXISTS "teachers_can_insert_manual_attendance"
+DROP POLICY IF EXISTS "teachers_can_insert_manual_attendance" ON public.attendance_records;
+CREATE POLICY "teachers_can_insert_manual_attendance"
   ON public.attendance_records
   FOR INSERT
   TO authenticated
@@ -27,7 +31,8 @@ CREATE POLICY IF NOT EXISTS "teachers_can_insert_manual_attendance"
   );
 
 -- RLS: teachers can read student manual attendance records for their school
-CREATE POLICY IF NOT EXISTS "teachers_can_select_manual_attendance"
+DROP POLICY IF EXISTS "teachers_can_select_manual_attendance" ON public.attendance_records;
+CREATE POLICY "teachers_can_select_manual_attendance"
   ON public.attendance_records
   FOR SELECT
   TO authenticated
@@ -38,7 +43,8 @@ CREATE POLICY IF NOT EXISTS "teachers_can_select_manual_attendance"
   );
 
 -- RLS: teachers can update manual attendance records for their school
-CREATE POLICY IF NOT EXISTS "teachers_can_update_manual_attendance"
+DROP POLICY IF EXISTS "teachers_can_update_manual_attendance" ON public.attendance_records;
+CREATE POLICY "teachers_can_update_manual_attendance"
   ON public.attendance_records
   FOR UPDATE
   TO authenticated

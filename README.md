@@ -83,6 +83,13 @@ VITE_SUPABASE_PROJECT_ID=
 El resto de variables de `.env.example` (PostgreSQL, JWT, SMTP, S3, Firecrawl) solo
 hacen falta para el stack autoalojado.
 
+## Entorno dev
+
+Hay un entorno aparte de producción para probar cambios: rama `dev`, base Supabase propia
+(`satescolar-dev`) y web en https://dev.satescolar.pages.dev, con datos inventados. Cómo conectarse,
+aplicar migraciones primero en dev y luego en prod, publicar funciones y pasar de `dev` a `main`:
+[`docs/ENTORNO-DEV.md`](docs/ENTORNO-DEV.md).
+
 ## Stack local completo
 
 `docker-compose.yml` levanta PostgreSQL, PostgREST, Auth, Storage, Edge Functions,
@@ -111,6 +118,8 @@ docker compose up -d --build
 
 En `scripts/` hay utilidades operativas: exportación de esquema y datos, importación
 al entorno local, siembra desde producción, migraciones y configuración de CORS en S3.
+`scripts/supabase-api/` aplica migraciones, publica Edge Functions y compara la seguridad de dev con
+prod por la Management API, sin CLI (ver [`docs/ENTORNO-DEV.md`](docs/ENTORNO-DEV.md)).
 
 ## Estructura
 
@@ -145,6 +154,8 @@ la `service_role` nunca viaja al cliente.
 
 - **Frontend**: `.github/workflows/deploy.yml` compila con Bun y publica en
   Cloudflare Pages en cada push a `main`.
+- **Dev**: `.github/workflows/deploy-dev.yml` publica cada push a `dev` en
+  https://dev.satescolar.pages.dev, contra la base de dev. No toca producción.
 - **Respaldos**: `.github/workflows/backup.yml` vuelca a diario el esquema `public` y
   los usuarios de `auth` de la base de producción.
 - **Autoalojado**: `Dockerfile` genera la imagen del frontend (build con Bun, servido

@@ -1,0 +1,51 @@
+name: Deploy dev to Cloudflare Pages (preview)
+
+# Each push to the `dev` branch publishes https://dev.satescolar.pages.dev, built against the dev
+# Supabase project (satescolar-dev). It never touches production: main is deployed by deploy.yml.
+# See docs/ENTORNO-DEV.md.
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/dev'
+    env:
+      VITE_SUPABASE_URL: https://rfjrfxxitqeezzzfixgq.supabase.co
+      VITE_SUPABASE_PROJECT_ID: rfjrfxxitqeezzzfixgq
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY_DEV }}
+    steps:
+      - name: Guard - dev must never build against production
+        run: |
+          if [ -z "$VITE_SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "Falta el secret VITE_SUPABASE_PUBLISHABLE_KEY_DEV"; exit 1
+          fi
+          case "$VITE_SUPABASE_URL$VITE_SUPABASE_PROJECT_ID" in
+            *hqiqvegpyxsshxkdyigs*) echo "El build de dev apunta a producción"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build
+
+      - name: Deploy to Cloudflare Pages (branch dev = preview, not production)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=satescolar --branch=dev

@@ -23,6 +23,10 @@ dist-ssr
 *.sln
 *.sw?
 .env
+# Claves locales de cualquier entorno (dev, etc.): nunca a git. Solo los *.example.
+.env.*
+!.env.example
+!.env.dev.example
 
 # Supabase CLI temp files
 supabase/.temp/
