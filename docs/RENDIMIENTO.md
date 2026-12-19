@@ -317,7 +317,9 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
     `get-user-emails`, 2,6 s). `20261219130000_get_system_admins.sql` los junta en una función solo
     para admin (DEFINER porque lee `auth.users`, como `get-user-emails`): 22 ms en la base y
     0,48–0,50 s en el navegador.
-  - **`s3-migrate-existing`:** corregida en el código. Falta publicar la Edge Function.
+  - **`s3-migrate-existing`:** corregida y publicada el 2026-12-19 (versión 4). Sin sesión responde 401.
+    Ese día también se publicaron `client-billing`, `send-test-email` y `update-system-admin`, que
+    estaban detrás del código en git. Ninguna Edge Function quedó atrasada.
 
   Código: `src/lib/rpc.ts` (llamar funciones que aún no están en los tipos generados),
   `src/lib/attendanceStats.ts` (etiquetas y orden del dashboard, con pruebas) y
