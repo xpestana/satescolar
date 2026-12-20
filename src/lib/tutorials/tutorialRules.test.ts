@@ -3,10 +3,26 @@ import {
   findTutorialForPath,
   firstStepIndex,
   isLastStep,
+  needsBillingMode,
   shouldAutoOpen,
+  tutorialForAudience,
   tutorialMediaUrl,
 } from "./tutorialRules";
-import { parseTutorial, type Tutorial } from "./tutorialTypes";
+import {
+  isInternalPath,
+  parseTutorial,
+  type Tutorial,
+  type TutorialStep,
+} from "./tutorialTypes";
+
+const step = (over: Partial<TutorialStep> = {}): TutorialStep => ({
+  title: "Paso",
+  description: "",
+  videoPath: null,
+  link: null,
+  billingMode: null,
+  ...over,
+});
 
 const make = (over: Partial<Tutorial> = {}): Tutorial => ({
   id: "t1",
@@ -136,8 +152,8 @@ describe("tutorialMediaUrl", () => {
 
 describe("steps", () => {
   const steps = [
-    { title: "Uno", description: "", videoPath: "a.mp4" },
-    { title: "Dos", description: "", videoPath: null },
+    step({ title: "Uno", videoPath: "a.mp4" }),
+    step({ title: "Dos" }),
   ];
 
   it("starts on the intro when there is a message or no steps", () => {
@@ -177,7 +193,15 @@ describe("parseTutorial", () => {
       route: "/school/dashboard",
       title: "Hola",
       message: "",
-      steps: [{ title: "A", description: "d", videoPath: "a.mp4" }],
+      steps: [
+        {
+          title: "A",
+          description: "d",
+          videoPath: "a.mp4",
+          link: null,
+          billingMode: null,
+        },
+      ],
       moduleKey: null,
       sortOrder: 2,
     });
@@ -212,5 +236,76 @@ describe("parseTutorial", () => {
       }),
     ).toBeNull();
     expect(parseTutorial(null)).toBeNull();
+  });
+});
+
+describe("step links and billing mode", () => {
+  it("reads an in-app link and the billing mode of a step", () => {
+    const t = parseTutorial({
+      id: "x",
+      key: "school.pagos-registro",
+      role: "school",
+      route: "/pagos/registro",
+      title: "Registro",
+      steps: [
+        {
+          title: "Plan",
+          link_to: "/pagos/configuracion?tab=planes",
+          link_label: "Ir a Configuración de pagos",
+          billing_mode: "family",
+        },
+        { title: "Malo", link_to: "https://evil.example", link_label: "x" },
+        { title: "Raro", billing_mode: "otro" },
+      ],
+    });
+    expect(t?.steps.map((s) => [s.link, s.billingMode])).toEqual([
+      [
+        {
+          to: "/pagos/configuracion?tab=planes",
+          label: "Ir a Configuración de pagos",
+        },
+        "family",
+      ],
+      [null, null],
+      [null, null],
+    ]);
+  });
+
+  it("accepts only paths inside the app", () => {
+    expect(isInternalPath("/pagos/configuracion")).toBe(true);
+    expect(isInternalPath("/pagos?tab=planes")).toBe(true);
+    for (const bad of [
+      "//evil.example",
+      "https://evil.example",
+      "javascript:alert(1)",
+      "/a/../b",
+      "/a b",
+      "pagos",
+      "",
+    ])
+      expect(isInternalPath(bad)).toBe(false);
+  });
+
+  it("keeps only the steps for the school's billing mode", () => {
+    const t = make({
+      steps: [
+        step({ title: "Todos" }),
+        step({ title: "Estudiante", billingMode: "student" }),
+        step({ title: "Familia", billingMode: "family" }),
+      ],
+    });
+    expect(needsBillingMode(t)).toBe(true);
+    const titles = (mode: "student" | "family" | null) =>
+      tutorialForAudience(t, mode).steps.map((s) => s.title);
+    expect(titles("student")).toEqual(["Todos", "Estudiante"]);
+    expect(titles("family")).toEqual(["Todos", "Familia"]);
+    expect(titles(null)).toEqual(["Todos"]);
+  });
+
+  it("leaves tutorials without mode-specific steps untouched", () => {
+    const t = make({ steps: [step()] });
+    expect(needsBillingMode(t)).toBe(false);
+    expect(needsBillingMode(null)).toBe(false);
+    expect(tutorialForAudience(t, null)).toBe(t);
   });
 });

@@ -1,0 +1,14 @@
+{
+  "name": "satescolar-tutorial-videos",
+  "private": true,
+  "type": "module",
+  "description": "Grabador de los videos cortos de tutorial (ver README.md). Dependencias propias: no tocan el package.json de la app.",
+  "scripts": {
+    "make": "node make.mjs"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "playwright-core": "^1.49.0",
+    "sharp": "^0.33.5"
+  }
+}

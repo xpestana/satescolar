@@ -13,11 +13,24 @@ export const TUTORIAL_ROLES: readonly TutorialRole[] = [
   "representative",
 ];
 
+/** How the school bills: per student or one invoice per family (school_payment_settings). */
+export type TutorialBillingMode = "student" | "family";
+
+export interface TutorialStepLink {
+  /** A path inside the app, e.g. `/pagos/configuracion`. */
+  to: string;
+  label: string;
+}
+
 export interface TutorialStep {
   title: string;
   description: string;
   /** Path inside the public "tutorials" bucket, or an https URL. */
   videoPath: string | null;
+  /** Optional button that takes the user to another screen (e.g. where plans are created). */
+  link: TutorialStepLink | null;
+  /** Only for schools that bill this way; null = every school. */
+  billingMode: TutorialBillingMode | null;
 }
 
 export interface Tutorial {
@@ -46,6 +59,21 @@ export function isTutorialStatus(value: unknown): value is TutorialStatus {
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
+/** An in-app path: one leading "/", no protocol, no "//", no spaces and no "..". */
+export function isInternalPath(value: string): boolean {
+  return /^\/(?!\/)[A-Za-z0-9\-_/?=&.%]*$/.test(value) && !value.includes("..");
+}
+
+function parseLink(raw: Record<string, unknown>): TutorialStepLink | null {
+  const to = text(raw.link_to);
+  const label = text(raw.link_label);
+  return to && label && isInternalPath(to) ? { to, label } : null;
+}
+
+function parseBillingMode(value: unknown): TutorialBillingMode | null {
+  return value === "student" || value === "family" ? value : null;
+}
+
 function parseStep(raw: unknown): TutorialStep | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -56,6 +84,8 @@ function parseStep(raw: unknown): TutorialStep | null {
     title,
     description: text(r.description),
     videoPath: videoPath || null,
+    link: parseLink(r),
+    billingMode: parseBillingMode(r.billing_mode),
   };
 }
 

@@ -60,8 +60,16 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 - **`tutorials`** — catálogo global (no por colegio), lo carga una migración y más adelante el admin:
   `id`, `key` (slug, ej. `school.welcome`), `role` (`school` | `teacher` | `representative`),
   `route` (patrón de React Router, ej. `/teacher/materias/:assignmentId/notas`), `title`, `message`,
-  `steps` (jsonb: `[{ title, description, video_path }]`), `module_key` (opcional), `sort_order`,
+  `steps` (jsonb: `[{ title, description, video_path, link_to?, link_label?, billing_mode? }]`),
+  `module_key` (opcional), `sort_order`,
   `is_active`, `created_at`, `updated_at`. Únicos: `key` y (`role`, `route`).
+- **Campos opcionales de cada paso** (desde el 2026-12-20):
+  - `link_to` + `link_label`: botón que lleva a otra pantalla (ej. «¿Cómo creo un plan?» →
+    `/pagos/configuracion`). Solo rutas internas (`isInternalPath`: una `/`, sin protocolo, sin `//`
+    ni `..`); si no, el botón no sale.
+  - `billing_mode` (`student` | `family`): el paso solo lo ve el colegio que cobra de esa forma
+    (`school_payment_settings.billing_mode`, por defecto `student`). Sirve para Pagos, donde la
+    pantalla cambia según el modo. Mientras no se sabe el modo, la ventana no se abre sola.
 - **`user_tutorial_status`** — `user_id`, `tutorial_id`, `school_id` (desde qué colegio, para el
   resumen del admin), `status` (`completed` | `skipped`), `updated_at`; PK (`user_id`,
   `tutorial_id`). **Sin fila = no visto**: no hace falta crear filas al dar de alta un colegio, un
@@ -91,7 +99,12 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | Planillas | `/planillas` | |
 | Supervisión de Aulas | `/school/aula-virtual/supervision` | |
 | Asistencias (escáner, registro, dashboard) | `/utilidades/escaner-qr`, `/utilidades/asistencias`, `/utilidades/asistencias-dashboard` | |
-| Pagos (dashboard, registro, estado de cuenta, morosos, ingresos, reporte) | `/pagos/*` | |
+| **Registro de Pagos** ✅ dev | `/pagos/registro` | 9 videos cortos (versión por familia y por estudiante donde cambia): registrar un pago, abono, descuento, exonerar, historial, asignar/cambiar plan, crear plan o cuota (con botón a Configuración de Pagos), reportes de representantes, tasa del día |
+| Dashboard Pagos | `/pagos` | Plan: qué mide cada tarjeta, resumen del día por método, ir a morosos |
+| Estado de Cuenta | `/pagos/estado-cuenta` | Plan: buscar estudiante/familia, saldos por concepto, historial, descargar recibo PDF, anular pago |
+| Morosos | `/pagos/morosos` | Plan: quién debe y cuánto, filtros por grado/sección, recordatorios (enlace a Config. Morosidad) |
+| Ingresos | `/pagos/ingresos` | Plan: filtrar por mes, totales por tipo, filtros por columna, descargar Excel |
+| Reporte de Pagos | `/pagos/reporte` | Plan: búsqueda y filtros avanzados, imprimir factura en el formato del colegio, recibo PDF, reenviar recibo por correo, Excel |
 | Nómina (nómina, registro, beneficiarios, retenciones, correos) | `/pagos/nomina/*` | |
 | Gestión de Correos | `/utilidades/correo` | |
 | Ajustes (Notas, Formatos, Config. Pagos, Morosidad, Nómina) | ver `AppSidebar.tsx` | |
@@ -105,6 +118,13 @@ Bienvenida (`/representative/dashboard`), Estudiantes, Representantes, Datos de 
 Notas del estudiante.
 
 ## Videos
+- **Cortos y sin voz**: un video por tarea (15–30 s) que muestra dónde entrar. Tarjeta de título
+  con la mascota, cursor visible, resaltado de lo que se toca, zoom cuando hace falta y subtítulos
+  numerados con la mascota señalando.
+- **Grabador automático** (`scripts/tutorial-videos/`, ver su README): abre dev con la sesión del
+  colegio demo, sigue un guion por video y arma el MP4 (1920×1080, H.264). **Datos inventados:** el
+  demo de dev es copia de datos reales, así que el grabador reescribe en el navegador nombres,
+  correos, cédulas, teléfonos, direcciones, notas y fotos (`anonymize.mjs`). La base no se toca.
 - Se producen con el colegio demo (ver datos de prueba en [PENDIENTES](../PENDIENTES.md)) y el
   proyecto de Remotion (`tmp-videos-demo`). Los 4 de la bienvenida ya existían
   (`D:\videos\tmp-videos-tutorial`).
@@ -130,6 +150,8 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Archivos clave
 - `supabase/migrations/20261220120000_tutorials.sql` — tablas, RLS, bucket y la bienvenida de school.
+- `supabase/migrations/20261220140000_tutorial_pagos_registro.sql` — tutorial de Registro de Pagos.
+- `scripts/tutorial-videos/` — grabador de los videos (guiones por pantalla en `videos/`).
 - `src/lib/tutorials/` — tipos y reglas puras (qué tutorial toca en una ruta, cuándo se abre solo,
   URL de los videos), con tests.
 - `src/hooks/useTutorials.ts` — catálogo del rol + estado del usuario con React Query.
@@ -137,6 +159,7 @@ flota suave solo si el usuario no pidió menos movimiento.
   `TutorialVideo`, `TutorialButton` (en `TopBar`), `Mascot`, textos en `tutorialTexts.ts`.
 
 ## Pendiente
-- Tutoriales de cada pantalla de school (fase 1.2), `/ayuda` (1.3), teacher y representative (1.4).
+- Tutoriales de cada pantalla de school (fase 1.2): hecho Registro de Pagos; siguen las otras 5 de
+  Pagos (plan en la tabla de arriba), Nómina y el resto. `/ayuda` (1.3), teacher y representative (1.4).
 - Aplicar la migración y subir los videos en producción (con OK).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).

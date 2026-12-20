@@ -1,5 +1,10 @@
 import { matchPath } from "react-router-dom";
-import type { Tutorial, TutorialRole, TutorialStatus } from "./tutorialTypes";
+import type {
+  Tutorial,
+  TutorialBillingMode,
+  TutorialRole,
+  TutorialStatus,
+} from "./tutorialTypes";
 
 export const TUTORIALS_BUCKET = "tutorials";
 
@@ -76,4 +81,26 @@ export function firstStepIndex(tutorial: Tutorial): number {
 
 export function isLastStep(tutorial: Tutorial, index: number): boolean {
   return index >= tutorial.steps.length - 1;
+}
+
+/** Some step only applies to one billing mode, so the school's mode must be known first. */
+export function needsBillingMode(tutorial: Tutorial | null): boolean {
+  return !!tutorial?.steps.some((s) => s.billingMode !== null);
+}
+
+/**
+ * The tutorial as this school sees it: without the steps meant for the other billing mode.
+ * While the mode is unknown (null) only the steps for every school are kept.
+ */
+export function tutorialForAudience(
+  tutorial: Tutorial,
+  billingMode: TutorialBillingMode | null,
+): Tutorial {
+  if (!needsBillingMode(tutorial)) return tutorial;
+  return {
+    ...tutorial,
+    steps: tutorial.steps.filter(
+      (s) => s.billingMode === null || s.billingMode === billingMode,
+    ),
+  };
 }

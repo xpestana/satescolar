@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -88,6 +89,7 @@ export function TutorialDialog({
       <DialogContent
         className="flex max-h-[100dvh] w-full max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-h-[92vh] sm:rounded-xl"
         onOpenAutoFocus={(e) => e.preventDefault()}
+        data-tutorial-dialog=""
       >
         {/* Header: mascot, badge, title */}
         <div className="relative shrink-0 border-b bg-gradient-to-br from-primary/15 via-primary/5 to-background px-5 pt-5 sm:px-7 sm:pt-6">
@@ -184,6 +186,14 @@ export function TutorialDialog({
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   {step.description}
                 </p>
+              )}
+              {step.link && (
+                <Button asChild variant="outline" size="sm" className="gap-2">
+                  <Link to={step.link.to} onClick={onClose}>
+                    {step.link.label}
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Link>
+                </Button>
               )}
             </div>
           ) : null}

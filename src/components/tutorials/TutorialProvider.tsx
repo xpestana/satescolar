@@ -7,13 +7,17 @@ import {
 } from "react";
 import { useLocation } from "react-router-dom";
 import { useTutorials } from "@/hooks/useTutorials";
+import { useAuth } from "@/hooks/useAuth";
+import { useBillingMode } from "@/hooks/useBillingMode";
 import { useSchoolModules } from "@/hooks/useSchoolModules";
 import { useRouteModule } from "@/components/modules/RouteModuleContext";
 import { isRequirementMet } from "@/lib/modules/moduleRequirement";
 import { isSellableModuleKey } from "@/lib/modules/moduleCatalog";
 import {
   findTutorialForPath,
+  needsBillingMode,
   shouldAutoOpen,
+  tutorialForAudience,
 } from "@/lib/tutorials/tutorialRules";
 import { TutorialContext } from "./TutorialContext";
 import { TutorialDialog } from "./TutorialDialog";
@@ -31,9 +35,21 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   const { isActive, isResolved } = useSchoolModules();
   const { role, tutorials, statuses, statusKnown, setStatus } = useTutorials();
 
-  const current = useMemo(
+  const { context } = useAuth();
+  const matched = useMemo(
     () => findTutorialForPath(tutorials, role, pathname),
     [tutorials, role, pathname],
+  );
+  // Payment screens differ between per-student and per-family billing: steps can target one.
+  const wantsBillingMode = needsBillingMode(matched);
+  const billing = useBillingMode(
+    wantsBillingMode ? (context?.schoolId ?? null) : null,
+  );
+  const billingMode =
+    wantsBillingMode && !billing.isLoading ? billing.billingMode : null;
+  const current = useMemo(
+    () => (matched ? tutorialForAudience(matched, billingMode) : null),
+    [matched, billingMode],
   );
   const [openId, setOpenId] = useState<string | null>(null);
   const [session, setSession] = useState(0);
@@ -56,7 +72,7 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
     status,
     statusKnown,
     dismissed: dismissedPath === pathname,
-    moduleAvailable,
+    moduleAvailable: moduleAvailable && (!wantsBillingMode || !!billingMode),
   });
 
   const open = useCallback((id: string) => {
