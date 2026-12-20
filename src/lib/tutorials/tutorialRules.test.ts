@@ -126,11 +126,17 @@ describe("shouldAutoOpen", () => {
 });
 
 describe("tutorialMediaUrl", () => {
-  const url = "https://abc.supabase.co/";
+  const url = "https://media.example.com/tutorials/";
 
-  it("builds the public bucket URL and encodes segments", () => {
+  it("builds the public URL under the media base and encodes segments", () => {
     expect(tutorialMediaUrl("school/welcome/01 años.mp4", url)).toBe(
-      "https://abc.supabase.co/storage/v1/object/public/tutorials/school/welcome/01%20a%C3%B1os.mp4",
+      "https://media.example.com/tutorials/school/welcome/01%20a%C3%B1os.mp4",
+    );
+  });
+
+  it("defaults to the S3 tutorials folder, the same for dev and prod", () => {
+    expect(tutorialMediaUrl("school/welcome/01-anos.mp4")).toBe(
+      "https://satescolar.s3.us-east-1.amazonaws.com/tutorials/school/welcome/01-anos.mp4",
     );
   });
 

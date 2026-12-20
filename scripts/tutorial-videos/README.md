@@ -30,7 +30,8 @@ En Git Bash antepón `MSYS_NO_PATHCONV=1` a los comandos que reciben una ruta co
 `MODE=student` necesita el colegio demo de dev en modo por estudiante mientras graba
 (`school_payment_settings.billing_mode`); devuélvelo a `family` al terminar.
 
-Luego se suben con `node scripts/supabase-api/upload-tutorial-media.mjs <mp4> school/<pantalla>/<nombre>.mp4`.
+Luego se suben a S3 con `node scripts/supabase-api/upload-tutorial-media.mjs --env=<ruta al .env> <mp4> school/<pantalla>/<nombre>.mp4`.
+Es un solo upload: dev y prod leen el mismo archivo.
 
 ## Guiones (`videos/<pantalla>.mjs`)
 Exportan `SCREEN` (chip de la tarjeta de título), `PATH` (ruta) y `VIDEOS`: `{ id: { title, subtitle,

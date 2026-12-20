@@ -79,8 +79,8 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
   - `user_tutorial_status`: cada usuario lee, crea, cambia y borra **sus** filas, y solo con un
     `school_id` al que pertenece (staff, docente o familia) o null. El admin lee todo. `anon` nada.
   - Sin funciones `SECURITY DEFINER` ni triggers nuevos (salvo `updated_at`).
-- Bucket `tutorials`: público para leer por URL, sin políticas en `storage.objects` (nadie lo lista
-  ni sube salvo la service role). Límite 50 MB, solo video e imágenes.
+- Bucket `tutorials` de Supabase: lo crea la migración pero ya no se usa (los videos están en S3,
+  ver «Videos»). Público para leer por URL, sin políticas en `storage.objects`.
 - Probado en dev el 2026-12-20 (9 casos: propio sí, ajeno no, otro colegio no, catálogo solo lectura,
   anon nada, bucket sin listado).
 
@@ -128,11 +128,17 @@ Notas del estudiante.
 - Se producen con el colegio demo (ver datos de prueba en [PENDIENTES](../PENDIENTES.md)) y el
   proyecto de Remotion (`tmp-videos-demo`). Los 4 de la bienvenida ya existían
   (`D:\videos\tmp-videos-tutorial`).
-- Se guardan en el bucket público `tutorials` de Supabase Storage (dev no tiene S3), no en el
-  bundle. `steps[].video_path` es la ruta dentro del bucket (o una URL https), así que el mismo
-  catálogo sirve en dev y en prod.
-- Subirlos: `node scripts/supabase-api/upload-tutorial-media.mjs <archivo> <ruta-en-bucket>`
-  (dev por defecto; prod con `--target=prod --confirm-prod`). Nombres en minúsculas, sin acentos.
+- Se guardan en AWS S3, en la carpeta `tutorials/` del bucket `satescolar` (us-east-1, público
+  por la política del bucket), no en el bundle. `steps[].video_path` es la ruta dentro de esa
+  carpeta (o una URL https); la app arma la URL con `TUTORIALS_MEDIA_BASE`
+  (`src/lib/tutorials/tutorialRules.ts`). **Dev y prod leen los mismos archivos**: subir un video
+  lo cambia en los dos lados a la vez, sin paso aparte para prod.
+- Subirlos: `node scripts/supabase-api/upload-tutorial-media.mjs --env=<ruta al .env> <archivo> <ruta>`
+  (llaves `AWS_*` del `.env`, nunca se imprimen). Nombres en minúsculas, sin acentos. Reemplazar
+  un video con el mismo nombre puede tardar hasta 7 días en verse en navegadores que ya lo
+  guardaron (`Cache-Control`); para un cambio grande, usa un nombre nuevo y cambia la ruta en la migración.
+- Hasta el 2026-12-20 estaban en el bucket `tutorials` de Supabase (dev y prod por separado); esas
+  copias siguen allí sin usarse.
 - Un tutorial puede salir sin video al principio (solo mensaje y pasos) y sumar el video después.
 
 ## Mascota

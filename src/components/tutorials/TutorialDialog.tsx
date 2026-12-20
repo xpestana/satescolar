@@ -25,7 +25,6 @@ import { TUTORIAL_TEXTS as T } from "./tutorialTexts";
 import { Mascot, type MascotPose } from "./Mascot";
 import { TutorialVideo } from "./TutorialVideo";
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
 
 interface TutorialDialogProps {
   tutorial: Tutorial;
@@ -175,10 +174,10 @@ export function TutorialDialog({
             </div>
           ) : step ? (
             <div className="space-y-4">
-              {tutorialMediaUrl(step.videoPath, SUPABASE_URL) && (
+              {tutorialMediaUrl(step.videoPath) && (
                 <TutorialVideo
                   key={index}
-                  src={tutorialMediaUrl(step.videoPath, SUPABASE_URL) as string}
+                  src={tutorialMediaUrl(step.videoPath) as string}
                   title={step.title}
                 />
               )}
