@@ -14,7 +14,7 @@ mkdirSync(OUT, { recursive: true });
 for (const id of ids.length ? ids : Object.keys(VIDEOS)) {
   const v = VIDEOS[id];
   const dir = join("work", id + suffix);
-  const rec = await startRecorder({ email: "school@email.com", path: v.path ?? PATH, outDir: dir, setup: v.setup });
+  const rec = await startRecorder({ email: "school@email.com", path: v.path ?? PATH, outDir: dir, setup: v.setup, prepare: v.prepare ?? mod.prepare, storage: { ...mod.STORAGE, ...v.storage } });
   try {
     await rec.begin();
     await v.run(rec);

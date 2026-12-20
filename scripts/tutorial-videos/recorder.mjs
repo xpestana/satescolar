@@ -109,7 +109,7 @@ export async function closeTutorial(page) {
   await tut.waitFor({ state: "detached", timeout: 5000 });
 }
 
-export async function startRecorder({ email, path, outDir, setup }) {
+export async function startRecorder({ email, path, outDir, setup, prepare, storage = {} }) {
   const { ref, session } = await devSession(email);
   const browser = await chromium.launch({ channel: "msedge", headless: true });
   const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: DSF, locale: "es-VE" });
@@ -117,8 +117,21 @@ export async function startRecorder({ email, path, outDir, setup }) {
     ([key, value]) => { try { localStorage.setItem(key, value); } catch { /* ignore */ } },
     [`sb-${ref}-auth-token`, JSON.stringify(session)],
   );
+  // Estado guardado de la pantalla (guías ocultas, widgets recogidos) que pide cada guion.
+  await context.addInitScript((entries) => {
+    try { for (const [k, v] of entries) localStorage.setItem(k, v); } catch { /* ignore */ }
+  }, Object.entries(storage));
+  // En dev falta la llave del BCV: su aviso de error no debe salir en los videos.
+  await context.addInitScript(() => {
+    new MutationObserver(() => {
+      for (const el of document.querySelectorAll("li[role='status'], [data-radix-toast-viewport] li, ol li"))
+        if (/Error BCV/.test(el.textContent || "")) el.style.display = "none";
+    }).observe(document, { childList: true, subtree: true });
+  });
   await context.addInitScript(OVERLAY);
   const anon = await anonymizeContext(context, ref);
+  // Rutas propias del guion (p. ej. datos de ejemplo): se registran después y tienen prioridad.
+  if (prepare) await prepare(context, { ref });
   const page = await context.newPage();
   await page.goto(`${APP_URL}${path}`, { waitUntil: "load" });
   await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});

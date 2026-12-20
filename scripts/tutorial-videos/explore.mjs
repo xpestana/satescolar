@@ -14,6 +14,7 @@ await context.addInitScript(
   ([k, v]) => localStorage.setItem(k, v),
   [`sb-${ref}-auth-token`, JSON.stringify(session)],
 );
+await context.addInitScript((entries) => { for (const [k, v] of entries) localStorage.setItem(k, v); }, Object.entries(JSON.parse(process.env.STORAGE || "{}")));
 await anonymizeContext(context, ref);
 const page = await context.newPage();
 try {

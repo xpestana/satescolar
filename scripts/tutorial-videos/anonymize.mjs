@@ -17,15 +17,18 @@ ROMERO ROSALES RUIZ SALAZAR SALAS SANCHEZ SANTANA SILVA SOTO SUAREZ TORRES URDAN
 VELASQUEZ VERA VILLEGAS ZAMBRANO ZAMORA ALFONZO ARAUJO BRITO CABRERA COLMENARES GUEVARA MATA MOTA OSORIO`.split(/\s+/);
 
 const NAME_FIRST = /(^|_)(primer_nombre|segundo_nombre|nombres?|first_name)($|_)/i;
-const NAME_LAST = /(apellido|last_name|surname|display_name|family_name|full_name|invoice_name|razon_social|representative_name|student_name|titular|account_holder)/i;
+const NAME_LAST = /(apellido|last_name|surname|display_name|family_name|full_name|invoice_name|razon_social|representative_name|student_name|beneficiary_name|sent_by_name|titular|account_holder)/i;
 const EMAIL = /(email|correo)/i;
 const PHONE = /(phone|telefono|celular|movil)/i;
-const DOC = /(^|(?<!tipo)_)(documento|document_id|cedula|rif|ci)($|_)/i;
+const DOC = /(^|(?<!tipo)_)(documento|document_id|cedula|rif|ci|tax_id)($|_)/i;
+const ACCOUNT = /(account_number|numero_cuenta|cuenta)/i;
+const EMAIL_BODY = /^(html_body|body_html|html|message_html)$/i;
+const ANY_EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
 const ADDRESS = /(address|direccion|domicilio)/i;
 const PHOTO = /(photo|foto|avatar)/i;
 const FREE_TEXT = /^(notes?|notas?|observations?|observaciones|comentarios?)$/i;
 // "name" es ambiguo (planes, conceptos, colegio): solo se cambia dentro de personas.
-const PERSON_PARENT = /^(\w*profiles?|\w*invoice\w*|representatives?|students?|families|family|rows|members|people|persons|guardians?)$/i;
+const PERSON_PARENT = /^(\w*profiles?|\w*invoice\w*|representatives?|students?|families|family|rows|members|people|persons|guardians?|\w*beneficiar\w*|beneficiary_snapshot|teachers?)$/i;
 
 function hash(s) {
   let h = 2166136261;
@@ -59,6 +62,8 @@ export function createAnonymizer() {
   const fieldValue = (key, parent, v) => {
     if (typeof v !== "string" || !v.trim()) return v;
     if (PHOTO.test(key)) return null;
+    if (EMAIL_BODY.test(key)) return "<p>Buen día,</p><p>Le enviamos adjunto su recibo de pago.</p><p>Saludos.</p>";
+    if (ACCOUNT.test(key)) return `0102${digits(v, 8)}${digits(v + "c", 8)}`;
     if (FREE_TEXT.test(key)) return "Pago de la mensualidad";
     if (EMAIL.test(key)) return v.includes("@") ? `familia${digits(v, 4)}@correo.com` : v;
     if (PHONE.test(key)) return `0414-${digits(v, 3)}-${digits(v + "x", 4)}`;
@@ -67,11 +72,12 @@ export function createAnonymizer() {
     if (NAME_FIRST.test(key)) return mapName(v, FIRST);
     if (NAME_LAST.test(key)) return mapName(v, LAST);
     if (key === "name" && PERSON_PARENT.test(parent)) return mapName(v, LAST);
-    return v;
+    // Red de seguridad: cualquier correo que quede dentro de un texto.
+    return v.includes("@") ? v.replace(ANY_EMAIL, (m) => `persona${digits(m, 4)}@correo.com`) : v;
   };
 
   const walk = (v, key = "", parent = "") => {
-    if (Array.isArray(v)) return v.map((x) => walk(x, key, parent));
+    if (Array.isArray(v)) return v.map((x) => (x && typeof x === "object" ? walk(x, key, parent) : fieldValue(key, parent, x)));
     if (v && typeof v === "object") {
       const out = {};
       for (const [k, x] of Object.entries(v)) out[k] = x && typeof x === "object" ? walk(x, k, k) : fieldValue(k, key, x);
