@@ -100,11 +100,11 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | Supervisión de Aulas | `/school/aula-virtual/supervision` | |
 | Asistencias (escáner, registro, dashboard) | `/utilidades/escaner-qr`, `/utilidades/asistencias`, `/utilidades/asistencias-dashboard` | |
 | **Registro de Pagos** ✅ prod | `/pagos/registro` | 9 videos cortos, grabados en modo **por familia** (decisión del 2026-12-20: por ahora solo familia): registrar un pago, abono, descuento, exonerar, historial, asignar/cambiar plan, crear plan o cuota (con botón a Configuración de Pagos), reportes de representantes, tasa del día |
-| **Dashboard Pagos** ✅ dev | `/pagos` | 4 videos: tarjetas de ingresos, tarjetas de deuda, resumen del día y últimos pagos, USD/Bs |
-| **Estado de Cuenta** ✅ dev | `/pagos/estado-cuenta` | 5 videos: año escolar y buscador, resumen, saldos por concepto, descargar recibo, anular pago. Sin imprimir factura: el botón de la impresora se quitó del estado de cuenta (2026-12-20), ya no se entrega factura por ahí |
-| **Morosos** ✅ dev | `/pagos/morosos` | 4 videos: la lista, el detalle por hijo, vencimiento por cuota (botón a Configuración de Pagos) y día de corte + recordatorios (botón a Config. Morosidad) |
-| Ingresos | `/pagos/ingresos` | Plan: filtrar por mes, totales por tipo, filtros por columna, descargar Excel |
-| Reporte de Pagos | `/pagos/reporte` | Plan: búsqueda y filtros avanzados, imprimir factura en el formato del colegio, recibo PDF, reenviar recibo por correo, Excel |
+| **Dashboard Pagos** ✅ prod | `/pagos` | 4 videos: tarjetas de ingresos, tarjetas de deuda, resumen del día y últimos pagos, USD/Bs |
+| **Estado de Cuenta** ✅ prod | `/pagos/estado-cuenta` | 5 videos: año escolar y buscador, resumen, saldos por concepto, descargar recibo, anular pago. Sin imprimir factura: el botón de la impresora se quitó del estado de cuenta (2026-12-20), ya no se entrega factura por ahí |
+| **Morosos** ✅ prod | `/pagos/morosos` | 4 videos: la lista, el detalle por hijo, vencimiento por cuota (botón a Configuración de Pagos) y día de corte + recordatorios (botón a Config. Morosidad) |
+| **Ingresos** ✅ dev | `/pagos/ingresos` | 4 videos: mes y tarjetas por tipo de cuota, detalle de pagos, filtros por columna, Excel |
+| **Reporte de Pagos** ✅ dev | `/pagos/reporte` | 6 videos: tarjetas y orden, buscador y filtros avanzados, detalle de la factura, recibo PDF y reenvío por correo, imprimir factura, Excel |
 | Nómina (nómina, registro, beneficiarios, retenciones, correos) | `/pagos/nomina/*` | |
 | Gestión de Correos | `/utilidades/correo` | |
 | Ajustes (Notas, Formatos, Config. Pagos, Morosidad, Nómina) | ver `AppSidebar.tsx` | |
@@ -152,6 +152,7 @@ flota suave solo si el usuario no pidió menos movimiento.
 - `supabase/migrations/20261220120000_tutorials.sql` — tablas, RLS, bucket y la bienvenida de school.
 - `supabase/migrations/20261220140000_tutorial_pagos_registro.sql` — tutorial de Registro de Pagos.
 - `supabase/migrations/20261220180000_tutoriales_pagos_dashboard_estado_morosos.sql` — Dashboard de Pagos, Estado de Cuenta y Morosos.
+- `supabase/migrations/20261220200000_tutoriales_pagos_ingresos_reporte.sql` — Ingresos y Reporte de Pagos.
 - `scripts/tutorial-videos/` — grabador de los videos (guiones por pantalla en `videos/`).
 - `src/lib/tutorials/` — tipos y reglas puras (qué tutorial toca en una ruta, cuándo se abre solo,
   URL de los videos), con tests.
@@ -160,6 +161,6 @@ flota suave solo si el usuario no pidió menos movimiento.
   `TutorialVideo`, `TutorialButton` (en `TopBar`), `Mascot`, textos en `tutorialTexts.ts`.
 
 ## Pendiente
-- Tutoriales de cada pantalla de school (fase 1.2): hechos Registro de Pagos, Dashboard Pagos,
-  Estado de Cuenta y Morosos; siguen Ingresos y Reporte de Pagos (plan en la tabla de arriba), Nómina y el resto. `/ayuda` (1.3), teacher y representative (1.4).
+- Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos;
+  siguen Nómina y el resto. `/ayuda` (1.3), teacher y representative (1.4).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
