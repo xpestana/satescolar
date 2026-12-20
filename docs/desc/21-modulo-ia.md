@@ -39,7 +39,10 @@ trabajo escolar, dentro de la app.
 | Preguntas sin respuesta | Se **guardan en BD**, clasificadas, para escribir las guías que falten. |
 | Entrenar un modelo | **No.** Se le da la guía en cada pregunta (contexto). Entrenar inventa más y obliga a reentrenar con cada cambio. |
 | Asistente para docentes | **De pago**, como módulo o créditos. |
-| Modelo del chat | Elegido **gpt-6-luna** (OpenAI), con riesgo de región conocido (ver *Proveedores*). En evaluación como alternativa: **Gemma 4 en Cloudflare Workers AI**. |
+| Modelo del chat | **Gemma 4 26B en Cloudflare Workers AI** (`@cf/google/gemma-4-26b-a4b-it`). Cloudflare no entrena con los datos ni los guarda, ya se usa Cloudflare y sus términos no excluyen a Venezuela. Reemplaza a gpt-6-luna, descartado porque Venezuela no está en los países de OpenAI (ver *Proveedores*). |
+| Respaldo | Un proveedor **distinto** de Cloudflare que atienda Venezuela: **Gemini 2.5 Flash-Lite de pago** (por definir en la fase 3). |
+| Guía por partes | Workers AI no tiene caché de prompt: la Edge Function manda **solo las guías relevantes** a la pregunta (~$4/mes), no la guía completa (~$28/mes). |
+| Futuro | El mismo Gemma 4 puede correr en un equipo propio (Mac mini 32 GB) sin cambiar de modelo. |
 | Proveedor aislado | La Edge Function habla con la IA a través de **un adaptador**: cambiar de proveedor es cambiar un archivo y una key. |
 
 ## Casos de uso
@@ -191,8 +194,9 @@ Notas:
   Leonardo ~$0,02–0,03. **No hay modelos de video.** Voz a texto (Whisper) $0,0005 por minuto.
 
 ## Riesgos y reglas
-- **Región OpenAI:** Venezuela no está soportada; riesgo de suspensión de la cuenta. Mitigación: el
-  adaptador permite pasar a Gemma 4 / Gemini en horas.
+- **Región OpenAI y Anthropic:** Venezuela no está soportada; ofrecer acceso allá puede suspender la
+  cuenta. Por eso se descartó gpt-6-luna. El adaptador permite cambiar de proveedor en horas si
+  cambian las condiciones de Cloudflare.
 - **Reventa en Cloudflare:** su contrato (§2.2.1) prohíbe *"sell access to the Services"* sin
   permiso escrito. Una app con valor propio (este módulo) está contemplada; un chat genérico cobrado
   por uso sería zona gris → pedir permiso escrito antes.
@@ -215,7 +219,7 @@ Notas:
 | 0 | Decisiones y diseño (este archivo) | ✅ 2026-12-20 |
 | 1 | Guía de usuario `docs/ayuda/school/*` (borrador + revisión) | ⏳ |
 | 2 | Área de tutoriales `/ayuda` | ⏳ |
-| 3 | Prueba de modelos con ~30 preguntas inventadas (OpenRouter / Workers AI / luna) | ⏳ |
+| 3 | Prueba con ~30 preguntas inventadas: Gemma 4 en Workers AI, y como respaldo Gemini 2.5 Flash-Lite (y gpt-oss-20b si Gemma falla) | ⏳ |
 | 4 | Edge Function `help-assistant` con adaptador de proveedor, límites y registro | ⏳ |
 | 5 | Widget de chat en `DashboardLayout` | ⏳ |
 | 6 | `help_gaps` + 👍/👎 + pantalla `/admin/ayuda/preguntas` | ⏳ |
@@ -223,8 +227,9 @@ Notas:
 | 8 | Evaluar equipo propio cuando el gasto mensual lo justifique | ⏳ |
 
 ## Por decidir
-- Proveedor final del chat: gpt-6-luna (elegido) o Gemma 4 en Workers AI (mejor en privacidad y
-  región). Decidirlo con la prueba de la fase 3.
+- Confirmar con la prueba de la fase 3 que Gemma 4 responde bien en español y respeta las reglas;
+  si no, probar gpt-oss-20b en Workers AI.
+- Proveedor de respaldo (Gemini 2.5 Flash-Lite de pago u otro que atienda Venezuela).
 - Precio del módulo de pago: módulo fijo, créditos, o ambos.
 - Qué funciones del asistente van primero.
 - Si el chat de ayuda llega a docentes y representantes, y cuándo.
