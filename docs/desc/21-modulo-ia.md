@@ -1,4 +1,4 @@
-# Módulo IA (próximo a desarrollar)
+# Ayuda, tutoriales y Módulo IA (próximo a desarrollar)
 
 > 🧭 Al implementar cambios de este tema, sigue las [Convenciones de desarrollo](CONVENTIONS.md)
 > (código en inglés, SOLID, pruebas, formato, una responsabilidad por archivo).
@@ -7,28 +7,35 @@
 > decisiones, la arquitectura propuesta y lo investigado sobre proveedores, para materializarlo
 > por fases. Los precios y condiciones de terceros son de esa fecha: revisarlos antes de construir.
 
-## Resumen
-Inteligencia artificial dentro de SAT Escolar, en tres piezas que comparten la misma
-infraestructura:
+## Hoja de ruta (orden acordado el 2026-12-20)
+| Etapa | Qué | Para quién | Precio | Detalle |
+|---|---|---|---|---|
+| **1** | **Tutoriales dentro de la app**: bienvenida con videos de configuración y un tutorial por pantalla (completado / saltar / cerrar) | school → teacher → representative (admin no) | Gratis | [22-tutoriales](22-tutoriales.md) |
+| **2** | **Chat de ayuda**: dónde queda cada área y qué hacer, solo temas de SAT Escolar | school primero | Gratis | Pieza 3 de este archivo |
+| **3** | **Módulo IA**: chat de trabajo, consejos por estudiante a partir de sus notas y redacción asistida de boletas y diagnóstico | Docentes, administradores (dueño) y coordinadores | De pago (módulo `ai_assistant`; créditos por evaluar) | Pieza 4 de este archivo |
 
-1. **Tutoriales** (`/ayuda`) — guías paso a paso y videos de cada pantalla, por rol.
+## Resumen
+Ayuda e inteligencia artificial dentro de SAT Escolar, en piezas que comparten la misma
+infraestructura y el mismo contenido:
+
+1. **Tutoriales** — dentro de cada pantalla ([22-tutoriales](22-tutoriales.md)) y en un área
+   `/ayuda` para volver a verlos.
 2. **Chat de ayuda** (gratis) — responde *dónde queda cada área y qué hacer en cada caso*,
    usando las mismas guías de los tutoriales. Solo habla de SAT Escolar.
-3. **Asistente IA para docentes y personal** (de pago) — un ayudante de trabajo: planificaciones,
-   actividades, observaciones de boletas, comunicados, imágenes para material didáctico. Se vende
-   como módulo (`ai_assistant`) o con paquetes de créditos.
+3. **Módulo IA** (de pago) — ayudante de trabajo para docentes, administradores y coordinadores.
+   Se vende como módulo (`ai_assistant`); el cobro por uso (créditos) está por evaluar.
 
 **No compite con ChatGPT ni Claude.** No es un chat de propósito general: es un ayudante para el
 trabajo escolar, dentro de la app.
 
 ## Roles involucrados
-- **school** — primer rol del chat de ayuda (el personal es quien más se pierde) y usuario del
-  asistente de pago.
-- **teacher** — usuario principal del asistente de pago. El chat de ayuda llega después.
-- **representative** — más adelante, solo el chat de ayuda.
-- **admin** — revisa las preguntas sin respuesta y las conversaciones; activa el módulo de pago.
-- **Estudiantes: nunca.** Todo el módulo es para adultos (personal y docentes), para no exponer a
-  menores a contenido generado.
+- **school** — primer rol de tutoriales y chat de ayuda. En el Módulo IA: el **dueño**
+  (administrador del colegio) y los **coordinadores** (sub-usuarios con el permiso del módulo, p. ej.
+  `ai.use`).
+- **teacher** — tutoriales en la segunda tanda; usuario principal del Módulo IA (su propio chat).
+- **representative** — tutoriales en la segunda tanda; más adelante, el chat de ayuda.
+- **admin** (SAT) — sin tutoriales; revisa las preguntas sin respuesta; activa el módulo de pago.
+- **Estudiantes: nunca.** Todo es para adultos, para no exponer a menores a contenido generado.
 
 ## Decisiones tomadas (2026-12-20)
 | Tema | Decisión |
@@ -40,7 +47,7 @@ trabajo escolar, dentro de la app.
 | Entrenar un modelo | **No.** Se le da la guía en cada pregunta (contexto). Entrenar inventa más y obliga a reentrenar con cada cambio. |
 | Asistente para docentes | **De pago**, como módulo o créditos. |
 | Modelo del chat | **Gemma 4 26B en Cloudflare Workers AI** (`@cf/google/gemma-4-26b-a4b-it`). Cloudflare no entrena con los datos ni los guarda, ya se usa Cloudflare y sus términos no excluyen a Venezuela. Reemplaza a gpt-6-luna, descartado porque Venezuela no está en los países de OpenAI (ver *Proveedores*). |
-| Respaldo | Un proveedor **distinto** de Cloudflare que atienda Venezuela: **Gemini 2.5 Flash-Lite de pago** (por definir en la fase 3). |
+| Respaldo | Un proveedor **distinto** de Cloudflare que atienda Venezuela: **Gemini 2.5 Flash-Lite de pago** (por definir en la fase 2.2). |
 | Guía por partes | Workers AI no tiene caché de prompt: la Edge Function manda **solo las guías relevantes** a la pregunta (~$4/mes), no la guía completa (~$28/mes). |
 | Futuro | El mismo Gemma 4 puede correr en un equipo propio (Mac mini 32 GB) sin cambiar de modelo. |
 | Proveedor aislado | La Edge Function habla con la IA a través de **un adaptador**: cambiar de proveedor es cambiar un archivo y una key. |
@@ -79,9 +86,12 @@ Hace falta una guía para el usuario final, **una sola fuente** para tutoriales 
   su guía.**
 - Tamaño estimado de toda la guía: 30–60 mil tokens. Cuanto más corta, más barato el chat.
 
-## Pieza 2 — Tutoriales (`/ayuda`)
-- Lee los mismos archivos de `docs/ayuda` (empaquetados en el build), con buscador y filtro por rol.
-- Muestra los videos que ya se están produciendo (`tmp-videos-demo`, Remotion).
+## Pieza 2 — Tutoriales (etapa 1)
+- **Dentro de cada pantalla:** bienvenida, un tutorial por pantalla, completado / saltar / cerrar.
+  Diseño, tablas y catálogo en [22-tutoriales](22-tutoriales.md).
+- **Área `/ayuda`:** lista los tutoriales del rol para volver a verlos, con buscador.
+- Mensajes y pasos de cada tutorial = la guía de usuario de la pieza 1 (se escriben una vez).
+- Videos con el colegio demo y Remotion (`tmp-videos-demo`), guardados en S3.
 - El chat enlaza a la guía o al video que corresponde.
 
 ## Pieza 3 — Chat de ayuda (gratis)
@@ -152,18 +162,57 @@ detecta (cree que acertó).
 - Cada pregunta resuelta pasa al set de prueba (unas 30 preguntas reales: normales, sin cobertura,
   fuera de tema y con trampa) para comprobar que el chat no empeora al cambiar la guía o el modelo.
 
-## Pieza 4 — Asistente IA para docentes y personal (de pago)
-Ideas de funciones (a priorizar):
-- Sugerir la **observación de la boleta** de cada estudiante a partir de sus notas (el docente la
-  revisa antes de guardar).
-- **Planificaciones y actividades** por grado y tema.
-- **Resumen de un estudiante** (notas, asistencia, pagos) en un párrafo, para el colegio.
-- **Borradores de comunicados** para Gestión de Correos.
-- **Imágenes para material didáctico.**
-- Más adelante: leer documentos escaneados (cédulas, comprobantes); requiere modelos con visión.
+## Pieza 4 — Módulo IA (etapa 3, de pago)
+Módulo vendible `ai_assistant` en [19-modulos](19-modulos.md). Lo usan **docentes**, el
+**administrador** del colegio (dueño) y los **coordinadores** (sub-usuarios con el permiso del
+módulo). Nunca estudiantes ni, por ahora, representantes.
 
-Cobro: módulo `ai_assistant` en [19-modulos](19-modulos.md) y/o paquetes de **créditos** (no
-"tokens": la gente no entiende qué es un token). Límite de créditos por colegio y por usuario.
+### 4a. Chat de trabajo
+- Cada docente tiene **su chat**; el dueño y los coordinadores también.
+- A diferencia del chat de ayuda, sí puede ayudar con el trabajo escolar (planificaciones,
+  actividades, comunicados), pero no es un chat general: se mantiene en temas del colegio.
+- Conversaciones guardadas por usuario; nadie ve el chat de otro (salvo el admin SAT para soporte).
+- Límite de uso por usuario y por colegio; **el esquema de tokens o créditos está por evaluar**.
+
+### 4b. Consejo por estudiante (rendimiento y comportamiento)
+- A partir de las **notas** de cada estudiante (y, si hace falta, de lo que haya sobre su
+  **comportamiento**), la IA da un **consejo casero**: qué se puede hacer en casa y en el aula para
+  mejorar el rendimiento y, cuando corresponda, la conducta.
+- **Siempre** con un aviso visible, también en lo que se imprima o comparta. Propuesta de texto (a
+  revisar por un abogado):
+  > *Consejo generado por inteligencia artificial. Es orientativo, no constituye una evaluación
+  > profesional y no sustituye el criterio de docentes ni especialistas. La institución no se hace
+  > responsable de las decisiones que se tomen a partir de él.*
+- Reglas de contenido: lenguaje sencillo y positivo; **sin diagnósticos** (ni psicológicos ni
+  médicos, ni etiquetas como "TDAH"); si algo lo amerita, recomendar acudir a un especialista. La
+  política de Gemma prohíbe hacerse pasar por experto en salud.
+- **Un humano revisa antes de compartir:** el docente o coordinador lee el consejo y decide si lo
+  usa. Nada se envía solo a los representantes.
+- **Privacidad:** al modelo no se le mandan nombres ni cédulas, solo el nivel, las materias, las
+  notas y los datos necesarios ("el estudiante"). El nombre se agrega después, dentro de la app.
+- Fuente de "comportamiento": por definir (observaciones de boletas, diagnóstico u otro registro).
+
+### 4c. Redacción asistida de boletas y diagnóstico
+- Para el **informe descriptivo de la boleta de primaria** (`primaria_descriptivo`), la **boleta de
+  preescolar** y la **ficha descriptiva / diagnóstico** (`student_diagnoses`, la redacta el docente
+  guía). Ver [09-notas-y-boletas](09-notas-y-boletas.md).
+- El docente escribe su borrador o unas ideas clave y la IA lo devuelve **mejor redactado**:
+  ortografía, claridad, tono pedagógico, sin cambiar lo que el docente quiso decir.
+- Botón "Mejorar redacción" junto al campo de texto; el docente compara, edita y guarda. **Nunca se
+  guarda solo.**
+- Mismas reglas de privacidad que 4b (sin nombres al modelo).
+
+### Otras ideas (después)
+- Observación de la boleta sugerida a partir de las notas.
+- Resumen de un estudiante (notas, asistencia) para el colegio.
+- Imágenes para material didáctico (con filtros, ver *Riesgos*).
+- Leer documentos escaneados (requiere modelos con visión).
+
+### Costo estimado (Gemma 4 en Workers AI)
+Mejorar un informe de ~300 palabras o dar un consejo usa unos 1.500 tokens de entrada y 600 de
+salida: **~$0,0003 cada uno**, unos **$0,30 por cada 1.000**. Un colegio con 300 estudiantes y 3
+momentos (900 informes + 900 consejos) costaría menos de **$1 al año**. El cobro del módulo es casi
+todo margen; los límites sirven para frenar abusos más que para cubrir costos.
 
 Por ser una app con valor propio (no acceso directo a un modelo), encaja en los términos de
 Cloudflare (ver *Riesgos*).
@@ -211,25 +260,41 @@ Notas:
   la infraestructura actual (Cloudflare, Supabase).
 - **Datos personales:** las preguntas tendrán nombres de estudiantes; solo el admin las lee y nunca
   se envían a proveedores que entrenen con ellas.
-- Que un abogado revise los términos antes de vender el módulo de pago.
+- **Consejos sobre estudiantes:** son datos de menores (notas, conducta). Aviso de IA siempre
+  visible, revisión humana antes de compartir, sin diagnósticos y sin nombres hacia el modelo
+  (ver 4b).
+- **Ley de IA europea:** el responsable del proyecto vive en la UE, y esa ley considera de alto
+  riesgo los sistemas de IA que evalúan resultados de aprendizaje. El servicio es para colegios de
+  Venezuela, pero conviene confirmar con un abogado si aplica.
+- Que un abogado revise los términos y el aviso de los consejos antes de vender el módulo de pago.
 
 ## Fases propuestas
-| Fase | Contenido | Estado |
-|---|---|---|
-| 0 | Decisiones y diseño (este archivo) | ✅ 2026-12-20 |
-| 1 | Guía de usuario `docs/ayuda/school/*` (borrador + revisión) | ⏳ |
-| 2 | Área de tutoriales `/ayuda` | ⏳ |
-| 3 | Prueba con ~30 preguntas inventadas: Gemma 4 en Workers AI, y como respaldo Gemini 2.5 Flash-Lite (y gpt-oss-20b si Gemma falla) | ⏳ |
-| 4 | Edge Function `help-assistant` con adaptador de proveedor, límites y registro | ⏳ |
-| 5 | Widget de chat en `DashboardLayout` | ⏳ |
-| 6 | `help_gaps` + 👍/👎 + pantalla `/admin/ayuda/preguntas` | ⏳ |
-| 7 | Asistente IA para docentes y personal (módulo de pago / créditos) | ⏳ |
-| 8 | Evaluar equipo propio cuando el gasto mensual lo justifique | ⏳ |
+| Etapa | Fase | Contenido | Estado |
+|---|---|---|---|
+| — | 0 | Decisiones y diseño (este archivo y [22-tutoriales](22-tutoriales.md)) | ✅ 2026-12-20 |
+| 1 Tutoriales | 1.1 | Tablas, RLS y triggers; `TutorialDialog` con bienvenida, pasos, completado / saltar / cerrar | ⏳ |
+| | 1.2 | Catálogo y textos de `school` (bienvenida + cada pantalla); videos de configuración | ⏳ |
+| | 1.3 | Área `/ayuda` y botón "Ver tutorial" | ⏳ |
+| | 1.4 | Catálogo de `teacher` y `representative` | ⏳ |
+| 2 Chat de ayuda | 2.1 | Guía de usuario por tarea (sale de los textos de los tutoriales) | ⏳ |
+| | 2.2 | Prueba con ~30 preguntas inventadas: Gemma 4 en Workers AI; respaldo Gemini 2.5 Flash-Lite (gpt-oss-20b si Gemma falla) | ⏳ |
+| | 2.3 | Edge Function `help-assistant` con adaptador de proveedor, límites y registro | ⏳ |
+| | 2.4 | Widget de chat en `DashboardLayout` | ⏳ |
+| | 2.5 | `help_gaps` + 👍/👎 + pantalla `/admin/ayuda/preguntas` | ⏳ |
+| 3 Módulo IA | 3.1 | Módulo `ai_assistant`, permiso para coordinadores, límites de uso | ⏳ |
+| | 3.2 | Redacción asistida: boleta de primaria, preescolar y diagnóstico | ⏳ |
+| | 3.3 | Consejo por estudiante con aviso de IA y revisión humana | ⏳ |
+| | 3.4 | Chat de trabajo de docentes, administradores y coordinadores | ⏳ |
+| | 3.5 | Esquema de tokens / créditos | ⏳ |
+| — | — | Evaluar equipo propio cuando el gasto mensual lo justifique | ⏳ |
 
 ## Por decidir
-- Confirmar con la prueba de la fase 3 que Gemma 4 responde bien en español y respeta las reglas;
+- Confirmar con la prueba de la fase 2.2 que Gemma 4 responde bien en español y respeta las reglas;
   si no, probar gpt-oss-20b en Workers AI.
 - Proveedor de respaldo (Gemini 2.5 Flash-Lite de pago u otro que atienda Venezuela).
-- Precio del módulo de pago: módulo fijo, créditos, o ambos.
-- Qué funciones del asistente van primero.
+- Tutoriales: estado por colegio o por usuario (ver [22-tutoriales](22-tutoriales.md)).
+- Precio del módulo de pago: módulo fijo, créditos, o ambos; y el esquema de tokens del chat de
+  docentes.
+- Fuente de los datos de comportamiento para los consejos.
+- Texto final del aviso de IA (con abogado).
 - Si el chat de ayuda llega a docentes y representantes, y cuándo.

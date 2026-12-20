@@ -273,11 +273,18 @@ una representante registrada como docente. La suplantación también fallaba, po
   - ~~paso 2: Registrar pago y Pago por familia con paginación en el servidor~~ hecho el 2026-12-19;
   - las 6 que están cerca del límite.
 
-## 6. Módulo IA: tutoriales, chat de ayuda y asistente para docentes (próximo a desarrollar)
+## 6. Tutoriales, chat de ayuda y Módulo IA (próximo a desarrollar)
 
-**Prioridad:** próxima funcionalidad · **Ideado:** 2026-12-20. Decisiones, arquitectura,
+**Prioridad:** próxima funcionalidad · **Ideado:** 2026-12-20. Hoja de ruta, decisiones,
 proveedores investigados, riesgos y fases en [desc/21-modulo-ia.md](desc/21-modulo-ia.md).
-Siguiente paso: fase 1, el borrador de la guía de usuario para el rol `school` (`docs/ayuda/`).
+Orden acordado:
+1. **Tutoriales dentro de la app** para school, luego teacher y representative (admin no):
+   [desc/22-tutoriales.md](desc/22-tutoriales.md). Antes de empezar, decidir si el estado
+   (completado / saltado) es por colegio o por usuario.
+2. **Chat de ayuda** gratis (Gemma 4 en Cloudflare Workers AI), solo temas de SAT Escolar.
+3. **Módulo IA** de pago: chat de docentes, administradores y coordinadores; consejo por estudiante
+   según sus notas (siempre con aviso de IA); redacción asistida de boletas de primaria, preescolar
+   y diagnóstico.
 
 ## Otros cabos sueltos (menores)
 
