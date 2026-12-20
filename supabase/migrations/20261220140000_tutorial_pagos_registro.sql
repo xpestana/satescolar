@@ -1,6 +1,7 @@
 -- Tutorial de Registro de Pagos (/pagos/registro): videos cortos, uno por tarea
 -- (docs/desc/22-tutoriales.md). Los pasos con billing_mode solo los ve el colegio que cobra de esa
 -- forma (por estudiante o por familia); los demás son para todos.
+-- Falta el video del historial por estudiante (en dev no hay pagos por estudiante para mostrar).
 -- Videos en el bucket "tutorials", carpeta school/pagos-registro/.
 
 INSERT INTO public.tutorials (key, role, route, title, message, steps, module_key, sort_order)
@@ -58,11 +59,6 @@ VALUES (
       'description', 'El botón del reloj muestra todos los pagos de la familia, con su detalle. Desde ahí también puedes corregir un pago.',
       'video_path', 'school/pagos-registro/05-historial-familia.mp4',
       'billing_mode', 'family'),
-    jsonb_build_object(
-      'title', '¿Cómo veo el historial de pagos?',
-      'description', 'El botón del reloj muestra todos los pagos del estudiante, con su detalle. Desde ahí también puedes corregir un pago.',
-      'video_path', 'school/pagos-registro/05-historial-estudiante.mp4',
-      'billing_mode', 'student'),
     jsonb_build_object(
       'title', '¿Cómo asigno o cambio el plan?',
       'description', 'Pulsa el plan del estudiante (o «Sin plan») y elige uno del año escolar. Los pagos ya registrados se conservan.',

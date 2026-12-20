@@ -160,6 +160,7 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hecho Registro de Pagos; siguen las otras 5 de
-  Pagos (plan en la tabla de arriba), Nómina y el resto. `/ayuda` (1.3), teacher y representative (1.4).
+  Pagos (plan en la tabla de arriba), Nómina y el resto. Falta el video del historial **por estudiante**
+  en Registro de Pagos: en dev todos los pagos del demo son por familia y ese historial sale vacío. `/ayuda` (1.3), teacher y representative (1.4).
 - Aplicar la migración y subir los videos en producción (con OK).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
