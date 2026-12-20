@@ -100,3 +100,4 @@ La lógica de servidor vive en `supabase/functions/` (Deno). Cada archivo de tem
 | 18 | [18-dashboards.md](18-dashboards.md) | Dashboards por rol |
 | 19 | [19-modulos.md](19-modulos.md) | Módulos habilitables por colegio (venta por módulos) |
 | 20 | [20-clientes-y-cobros.md](20-clientes-y-cobros.md) | Clientes y cobros de SAT Escolar (CRM, recordatorios y agradecimientos) |
+| 21 | [21-modulo-ia.md](21-modulo-ia.md) | Módulo IA ⏳ próximo a desarrollar (tutoriales, chat de ayuda gratis y asistente para docentes de pago) |

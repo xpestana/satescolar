@@ -32,6 +32,9 @@ dentro de los módulos activos.
 | `attendance` | Control de Asistencias | Escáner QR, registro y dashboard de asistencia, `/teacher/asistencias`, `record-attendance`, `/attendance/scan`. |
 | `virtual_classroom` | Aula Virtual | Supervisión de aulas, aula virtual del docente y del representante, códigos de aula en el dashboard del representante. |
 
+> ⏳ **Planeado:** `ai_assistant` (Asistente IA para docentes y personal, de pago). El chat de ayuda
+> y los tutoriales serán gratis, fuera de los módulos. Ver [21-modulo-ia](21-modulo-ia.md).
+
 ## Reglas de negocio
 - Un módulo está activo si tiene fila con `enabled = true` y `expires_at` nulo o futuro.
   Sin fila = inactivo. `registration` siempre es activo.

@@ -273,6 +273,12 @@ una representante registrada como docente. La suplantación también fallaba, po
   - ~~paso 2: Registrar pago y Pago por familia con paginación en el servidor~~ hecho el 2026-12-19;
   - las 6 que están cerca del límite.
 
+## 6. Módulo IA: tutoriales, chat de ayuda y asistente para docentes (próximo a desarrollar)
+
+**Prioridad:** próxima funcionalidad · **Ideado:** 2026-12-20. Decisiones, arquitectura,
+proveedores investigados, riesgos y fases en [desc/21-modulo-ia.md](desc/21-modulo-ia.md).
+Siguiente paso: fase 1, el borrador de la guía de usuario para el rol `school` (`docs/ayuda/`).
+
 ## Otros cabos sueltos (menores)
 
 - **Datos de prueba en el colegio demo** (creados para los videos tutoriales del 2026-11-26/27):
