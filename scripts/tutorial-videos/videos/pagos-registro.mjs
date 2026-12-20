@@ -71,14 +71,18 @@ export const VIDEOS = {
       r.caption("Marca la cuota que va a abonar");
       await r.focus(conceptRow(p, 0), 1.35, 60);
       await r.click(conceptRow(p, 0).getByRole("checkbox"), { after: 700 });
-      r.caption("En «Monto a pagar» escribe lo que entregó la familia");
-      const amount = conceptRow(p, 0).locator('input[type="number"]');
-      await r.fill(amount, "5000", { after: 1200 });
-      r.caption("Lo que falta queda pendiente en la cuota para el próximo pago");
-      await r.point(conceptRow(p, 0).getByText(/Pendiente|Parcial/).last(), { ms: 800 });
-      await r.sleep(2200);
       r.camera(null);
-      r.caption("Completa la forma de pago y pulsa «Registrar Pago»");
+      r.caption("Elige el método y escribe lo que entregó la familia");
+      await r.click(dlg(p).getByText("Formas de Pago").locator("xpath=following::button[@role='combobox'][1]"), { after: 700 });
+      await r.click(p.getByRole("option").first(), { after: 700 });
+      const full = parseFloat(await conceptRow(p, 0).locator('input[type="number"]').inputValue());
+      await r.fill(dlg(p).getByText("Monto (VES)").locator("xpath=following::input[1]"), String(Math.floor(full * 0.6)), { after: 1000 });
+      r.caption("Como no alcanza, pulsa «Registrar como abono»");
+      await r.click(dlg(p).getByRole("button", { name: "Registrar como abono" }), { after: 1500 });
+      r.caption("La cuota queda con ese abono y lo que falta sigue pendiente");
+      await r.point(dlg(p).getByText("Diferencia:"), { ms: 900 });
+      await r.sleep(1800);
+      r.caption("Pulsa «Registrar Pago» para guardarlo");
       await r.point(dlg(p).getByRole("button", { name: "Registrar Pago" }), { ms: 900 });
       await r.sleep(2000);
     },

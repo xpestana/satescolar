@@ -98,6 +98,17 @@ const OVERLAY = () => {
   });
 };
 
+/** Cierra el tutorial que se abre solo en la pantalla (si no, el modal bloquea los clics). */
+export async function closeTutorial(page) {
+  const tut = page.locator("[data-tutorial-dialog]");
+  if (!(await tut.waitFor({ state: "attached", timeout: 6000 }).then(() => true, () => false))) return;
+  await tut.evaluate((el) => {
+    const btns = [...el.querySelectorAll("button")];
+    (btns.find((b) => /close|cerrar/i.test(b.textContent + (b.getAttribute("aria-label") || ""))) || btns.at(-1)).click();
+  });
+  await tut.waitFor({ state: "detached", timeout: 5000 });
+}
+
 export async function startRecorder({ email, path, outDir, setup }) {
   const { ref, session } = await devSession(email);
   const browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -110,6 +121,7 @@ export async function startRecorder({ email, path, outDir, setup }) {
   const anon = await anonymizeContext(context, ref);
   const page = await context.newPage();
   await page.goto(`${APP_URL}${path}`, { waitUntil: "networkidle" });
+  await closeTutorial(page);
   if (setup) await setup(page);
 
   rmSync(outDir, { recursive: true, force: true });
