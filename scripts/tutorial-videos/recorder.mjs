@@ -10,7 +10,7 @@ import { api, resolveTarget } from "../supabase-api/lib.mjs";
 
 export const VIEW = { width: 1536, height: 864 };
 export const DSF = 1.75; // cuadros de 2688x1512: permiten zoom sin perder nitidez
-export const APP_URL = "https://dev.app.satescolar.com";
+export const APP_URL = process.env.APP_URL || "https://dev.app.satescolar.com";
 
 /** Sesión de un usuario de prueba de dev, en memoria (nunca se imprime ni se guarda). */
 export async function devSession(email) {

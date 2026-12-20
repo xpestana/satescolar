@@ -1,3 +1,4 @@
+import { distributeAsInstallment, settledConceptAmount, typedConceptAmount } from "@/lib/paymentInstallment";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -477,6 +478,27 @@ export function PaymentFormModal({ open, onOpenChange, student, enrollment, scho
   const eligibleForSurplus = useMemo(() =>
     balances.filter((b: any) => remainingCapacity(b) > 0.01), [balances, selectedConcepts]);
 
+  // ── Pago menor que lo seleccionado: registrarlo como abono ───────────
+  // Ajusta los montos a pagar para que sumen lo pagado; guardar es el mismo abono de siempre.
+  const [installmentTarget, setInstallmentTarget] = useState("");
+  const selectedOpenConcepts = useMemo(
+    () => (balances as any[]).filter((b: any) => b.id in selectedConcepts && !discountByBalance[b.id]),
+    [balances, selectedConcepts, discountByBalance],
+  );
+  const conceptLabel = (b: any) => (b.payment_plan_concepts as any)?.payment_concepts?.name || "Concepto";
+  const registerAsInstallment = () => {
+    const ordered = (balances as any[])
+      .filter((b: any) => b.id in selectedConcepts)
+      .map((b: any) => ({ id: b.id, amount: parseFloat(selectedConcepts[b.id]) || 0, locked: !!discountByBalance[b.id] }));
+    const result = distributeAsInstallment(ordered, totalMethods, installmentTarget || null);
+    if (!result.amounts) {
+      toast({ title: "No se puede registrar como abono", description: result.reason, variant: "destructive" });
+      return;
+    }
+    setSelectedConcepts(result.amounts);
+    setInstallmentTarget("");
+  };
+
   const applySurplusToConcept = () => {
     if (!applyToBalanceId) return;
     const bal = balances.find((b: any) => b.id === applyToBalanceId);
@@ -952,8 +974,12 @@ export function PaymentFormModal({ open, onOpenChange, student, enrollment, scho
                                   readOnly={!!discountByBalance[b.id]}
                                   title={discountByBalance[b.id] ? "El descuento cierra la cuota; quite el descuento para editar el monto" : undefined}
                                   onChange={(e) => {
-                                    const val = Math.min(parseFloat(e.target.value) || 0, displayBalance);
-                                    setSelectedConcepts((p) => ({ ...p, [b.id]: val.toFixed(2) }));
+                                    const typed = typedConceptAmount(e.target.value, displayBalance);
+                                    setSelectedConcepts((p) => ({ ...p, [b.id]: typed }));
+                                  }}
+                                  onBlur={(e) => {
+                                    const settled = settledConceptAmount(e.target.value, displayBalance);
+                                    setSelectedConcepts((p) => (b.id in p ? { ...p, [b.id]: settled } : p));
                                   }}
                                 />
                               )}
@@ -1177,7 +1203,27 @@ export function PaymentFormModal({ open, onOpenChange, student, enrollment, scho
                 </div>
               )}
               {difference < -0.01 && (
-                <div className="flex items-center gap-2 text-xs text-destructive"><AlertTriangle className="h-4 w-4" />El monto pagado no cubre el total seleccionado.</div>
+                <div className="border-t pt-2 space-y-2">
+                  <div className="flex items-center gap-2 text-xs text-destructive"><AlertTriangle className="h-4 w-4" />El monto pagado no cubre el total seleccionado.</div>
+                  {totalMethods > 0.01 && selectedOpenConcepts.length > 0 && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {selectedOpenConcepts.length > 1 && (
+                        <Select value={installmentTarget} onValueChange={setInstallmentTarget}>
+                          <SelectTrigger className="h-7 text-xs w-64"><SelectValue placeholder="El abono va a la última cuota" /></SelectTrigger>
+                          <SelectContent>
+                            {selectedOpenConcepts.map((b: any) => (
+                              <SelectItem key={b.id} value={b.id}>Abonar a: {conceptLabel(b)}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={registerAsInstallment}>
+                        Registrar como abono
+                      </Button>
+                      <span className="text-xs text-muted-foreground">Lo que falta queda pendiente en la cuota.</span>
+                    </div>
+                  )}
+                </div>
               )}
             </CardContent>
           </Card>

@@ -1,3 +1,4 @@
+import { settledConceptAmount, typedConceptAmount } from "@/lib/paymentInstallment";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -843,8 +844,12 @@ export function EditPaymentModal({ open, onOpenChange, paymentId, schoolId, scho
                                     readOnly={!!discountByBalance[b.id]}
                                     title={discountByBalance[b.id] ? "El descuento cierra la cuota; quite el descuento para editar el monto" : undefined}
                                     onChange={(e) => {
-                                      const val = Math.min(parseFloat(e.target.value) || 0, editableBalance);
-                                      setSelectedConcepts((p) => ({ ...p, [b.id]: val.toFixed(2) }));
+                                      const typed = typedConceptAmount(e.target.value, editableBalance);
+                                      setSelectedConcepts((p) => ({ ...p, [b.id]: typed }));
+                                    }}
+                                    onBlur={(e) => {
+                                      const settled = settledConceptAmount(e.target.value, editableBalance);
+                                      setSelectedConcepts((p) => (b.id in p ? { ...p, [b.id]: settled } : p));
                                     }}
                                   />
                                 )}
