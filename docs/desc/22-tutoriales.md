@@ -137,8 +137,8 @@ Notas del estudiante.
   (llaves `AWS_*` del `.env`, nunca se imprimen). Nombres en minúsculas, sin acentos. Reemplazar
   un video con el mismo nombre puede tardar hasta 7 días en verse en navegadores que ya lo
   guardaron (`Cache-Control`); para un cambio grande, usa un nombre nuevo y cambia la ruta en la migración.
-- Hasta el 2026-12-20 estaban en el bucket `tutorials` de Supabase (dev y prod por separado); esas
-  copias siguen allí sin usarse.
+- Hasta el 2026-12-20 estaban en el bucket `tutorials` de Supabase (dev y prod por separado); ese
+  día se borraron de allí. El bucket quedó vacío.
 - Un tutorial puede salir sin video al principio (solo mensaje y pasos) y sumar el video después.
 
 ## Mascota
