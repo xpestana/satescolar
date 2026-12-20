@@ -1,11 +1,11 @@
-# Tutoriales dentro de la app (próximo a desarrollar)
+# Tutoriales dentro de la app (en desarrollo)
 
 > 🧭 Al implementar cambios de este tema, sigue las [Convenciones de desarrollo](CONVENTIONS.md)
 > (código en inglés, SOLID, pruebas, formato, una responsabilidad por archivo).
 
-> ⏳ **Estado: diseño, nada construido.** Definido el 2026-12-20. Es la **etapa 1** de la hoja de
-> ruta de [21-modulo-ia](21-modulo-ia.md): primero tutoriales, después el chat de ayuda y después el
-> Módulo IA.
+> 🚧 **Estado: fase 1.1 hecha en dev** (2026-12-20): tablas, ventana, botón "Ver tutorial" y la
+> bienvenida de school con sus 4 videos. Falta producción y el resto de pantallas. Es la **etapa 1**
+> de la hoja de ruta de [21-modulo-ia](21-modulo-ia.md).
 
 ## Resumen
 Cada pantalla del colegio tiene su tutorial: la primera vez que se entra, aparece una ventana con
@@ -53,39 +53,28 @@ tipografía y radios). No es una pieza aparte: tiene que verse como parte de SAT
 - Accesible: foco atrapado en la ventana, Esc cierra, botones con texto (no solo iconos).
 - Textos en español, centralizados (convención del repo).
 
-## Datos / Tablas (propuesta)
+## Datos / Tablas
+Decidido el 2026-12-20: **estado por usuario**. Con el estado por colegio, el primero que completara
+un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, cientos de representantes).
+
 - **`tutorials`** — catálogo global (no por colegio), lo carga una migración y más adelante el admin:
-  `id`, `key` (slug, ej. `school.payments.register`), `role` (`school` | `teacher` |
-  `representative`), `route` (ej. `/pagos/registro`), `title`, `message`, `steps` (jsonb: lista de
-  `{ title, description, video_url, poster_url }`), `module_key` (opcional), `sort_order`,
-  `is_active`, `created_at`, `updated_at`.
-- **Estado de cada tutorial**, con la forma pedida: **una fila por colegio y por tutorial**, creada al
-  crear el colegio, con estado inicial *no visto*:
-  - `school_tutorial_status` (`school_id`, `tutorial_id`, `status`: `pending` | `completed` |
-    `skipped`, `updated_by`, `updated_at`); PK (`school_id`, `tutorial_id`).
-  - Trigger `AFTER INSERT` en `schools` que inserta una fila `pending` por cada tutorial activo
-    (el alta de colegio es un insert directo desde `src/pages/admin/SchoolForm.tsx`).
-  - Trigger `AFTER INSERT` en `tutorials` que inserta la fila `pending` en **todos** los colegios, para
-    que un tutorial nuevo también salga a los colegios existentes.
-  - Migración de relleno para los colegios que ya existen.
-- Funciones de trigger: `SECURITY DEFINER` con las reglas de [CONVENTIONS](CONVENTIONS.md)
-  (`SET search_path = ''`, `REVOKE ALL … FROM PUBLIC, anon`, sin `GRANT` a nadie).
-- RLS: `tutorials` lo lee cualquier `authenticated`; el estado lo lee y actualiza solo el personal
-  de **su** colegio (`private.my_staff_school_ids()`), solo la columna de estado. El admin lee todo.
-
-### ⚠️ Decisión pendiente: estado por colegio o por usuario
-Con el estado **por colegio**, cuando una persona completa o salta un tutorial, **nadie más de ese
-colegio lo vuelve a ver**:
-- En `school` puede servir para el dueño, pero un sub-usuario nuevo (otra secretaria) no verá los
-  tutoriales que ya marcó otra persona.
-- En `teacher` y `representative` no funciona: el primer docente que complete un tutorial se lo
-  quita a todos los demás docentes del colegio, y lo mismo con cientos de representantes.
-
-Alternativa recomendada: **estado por usuario** (`user_tutorial_status`: `user_id`, `school_id`,
-`tutorial_id`, `status`, `updated_at`; PK `user_id` + `tutorial_id`). *Sin fila = no visto*, así que
-no hace falta crear filas al crear el colegio: sirve igual para colegios nuevos, colegios
-existentes, usuarios nuevos y tutoriales nuevos. El admin puede ver el avance agregado por colegio.
-También se pueden combinar: por usuario para mostrar, y un resumen por colegio para el admin.
+  `id`, `key` (slug, ej. `school.welcome`), `role` (`school` | `teacher` | `representative`),
+  `route` (patrón de React Router, ej. `/teacher/materias/:assignmentId/notas`), `title`, `message`,
+  `steps` (jsonb: `[{ title, description, video_path }]`), `module_key` (opcional), `sort_order`,
+  `is_active`, `created_at`, `updated_at`. Únicos: `key` y (`role`, `route`).
+- **`user_tutorial_status`** — `user_id`, `tutorial_id`, `school_id` (desde qué colegio, para el
+  resumen del admin), `status` (`completed` | `skipped`), `updated_at`; PK (`user_id`,
+  `tutorial_id`). **Sin fila = no visto**: no hace falta crear filas al dar de alta un colegio, un
+  usuario o un tutorial nuevo.
+- RLS:
+  - `tutorials`: lo lee cualquier `authenticated` (activos); solo el admin escribe. `anon` nada.
+  - `user_tutorial_status`: cada usuario lee, crea, cambia y borra **sus** filas, y solo con un
+    `school_id` al que pertenece (staff, docente o familia) o null. El admin lee todo. `anon` nada.
+  - Sin funciones `SECURITY DEFINER` ni triggers nuevos (salvo `updated_at`).
+- Bucket `tutorials`: público para leer por URL, sin políticas en `storage.objects` (nadie lo lista
+  ni sube salvo la service role). Límite 50 MB, solo video e imágenes.
+- Probado en dev el 2026-12-20 (9 casos: propio sí, ajeno no, otro colegio no, catálogo solo lectura,
+  anon nada, bucket sin listado).
 
 ## Catálogo inicial
 
@@ -117,24 +106,37 @@ Notas del estudiante.
 
 ## Videos
 - Se producen con el colegio demo (ver datos de prueba en [PENDIENTES](../PENDIENTES.md)) y el
-  proyecto de Remotion (`tmp-videos-demo`).
-- Se guardan en S3 (ya existe `s3-sign-upload`), no en el bundle: son pesados.
+  proyecto de Remotion (`tmp-videos-demo`). Los 4 de la bienvenida ya existían
+  (`D:\videos\tmp-videos-tutorial`).
+- Se guardan en el bucket público `tutorials` de Supabase Storage (dev no tiene S3), no en el
+  bundle. `steps[].video_path` es la ruta dentro del bucket (o una URL https), así que el mismo
+  catálogo sirve en dev y en prod.
+- Subirlos: `node scripts/supabase-api/upload-tutorial-media.mjs <archivo> <ruta-en-bucket>`
+  (dev por defecto; prod con `--target=prod --confirm-prod`). Nombres en minúsculas, sin acentos.
 - Un tutorial puede salir sin video al principio (solo mensaje y pasos) y sumar el video después.
+
+## Mascota
+Niña estilo anime (hecha con Magnific el 2026-12-20, parecida a la foto de referencia pero no igual),
+suéter azul del color primario con una estrella. Poses en `src/assets/mascot/*.webp` (~30 KB cada
+una), componente `Mascot`:
+`wave` (intro / bienvenida), `point` (cada paso), `celebrate` (al completar), `thumbs-up`,
+`thinking` (para el chat de ayuda) y `tablet` (para `/ayuda`). Es decorativa (`aria-hidden`) y
+flota suave solo si el usuario no pidió menos movimiento.
 
 ## Relación con lo que sigue
 - El mensaje y los pasos de cada tutorial son también la **guía de usuario** que usará el chat de
   ayuda (etapa 2): se escriben una sola vez. Ver [21-modulo-ia](21-modulo-ia.md).
 - El área `/ayuda` puede listar todos los tutoriales del rol para verlos cuando se quiera.
 
-## Archivos clave (previstos)
-- `src/lib/tutorials/` — reglas puras (qué tutorial toca en una ruta, con módulo y estado), con tests.
-- `src/hooks/useTutorial.ts` — catálogo + estado con React Query.
-- `src/components/tutorials/` — `TutorialDialog`, `TutorialSteps`, `TutorialVideo`, `TutorialButton`.
-- Montaje en `DashboardLayout`, que ya conoce la ruta, el rol y los módulos.
-- Migración con tablas, RLS y triggers.
+## Archivos clave
+- `supabase/migrations/20261220120000_tutorials.sql` — tablas, RLS, bucket y la bienvenida de school.
+- `src/lib/tutorials/` — tipos y reglas puras (qué tutorial toca en una ruta, cuándo se abre solo,
+  URL de los videos), con tests.
+- `src/hooks/useTutorials.ts` — catálogo del rol + estado del usuario con React Query.
+- `src/components/tutorials/` — `TutorialProvider` (montado en `DashboardLayout`), `TutorialDialog`,
+  `TutorialVideo`, `TutorialButton` (en `TopBar`), `Mascot`, textos en `tutorialTexts.ts`.
 
-## Por decidir
-- Estado por colegio (como se pidió) o por usuario (recomendado). Ver arriba.
-- Si *Cerrar* vuelve a mostrar el tutorial en la próxima visita (propuesto) o solo en la próxima
-  sesión.
+## Pendiente
+- Tutoriales de cada pantalla de school (fase 1.2), `/ayuda` (1.3), teacher y representative (1.4).
+- Aplicar la migración y subir los videos en producción (con OK).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).

@@ -272,7 +272,7 @@ Notas:
 | Etapa | Fase | Contenido | Estado |
 |---|---|---|---|
 | — | 0 | Decisiones y diseño (este archivo y [22-tutoriales](22-tutoriales.md)) | ✅ 2026-12-20 |
-| 1 Tutoriales | 1.1 | Tablas, RLS y triggers; `TutorialDialog` con bienvenida, pasos, completado / saltar / cerrar | ⏳ |
+| 1 Tutoriales | 1.1 | Tablas, RLS y bucket; `TutorialDialog` con bienvenida, pasos, completado / saltar / cerrar | ✅ dev 2026-12-20 |
 | | 1.2 | Catálogo y textos de `school` (bienvenida + cada pantalla); videos de configuración | ⏳ |
 | | 1.3 | Área `/ayuda` y botón "Ver tutorial" | ⏳ |
 | | 1.4 | Catálogo de `teacher` y `representative` | ⏳ |
@@ -292,7 +292,6 @@ Notas:
 - Confirmar con la prueba de la fase 2.2 que Gemma 4 responde bien en español y respeta las reglas;
   si no, probar gpt-oss-20b en Workers AI.
 - Proveedor de respaldo (Gemini 2.5 Flash-Lite de pago u otro que atienda Venezuela).
-- Tutoriales: estado por colegio o por usuario (ver [22-tutoriales](22-tutoriales.md)).
 - Precio del módulo de pago: módulo fijo, créditos, o ambos; y el esquema de tokens del chat de
   docentes.
 - Fuente de los datos de comportamiento para los consejos.

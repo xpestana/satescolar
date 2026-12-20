@@ -103,11 +103,11 @@ export function TutorialDialog({
               )}
             />
             <div className="min-w-0 flex-1 pb-4 pr-6">
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-[0.75rem] leading-4 font-medium text-primary">
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
                 {T.badge}
               </span>
-              <DialogTitle className="mt-2 text-lg leading-snug sm:text-2xl">
+              <DialogTitle className="mt-2 text-[1.125rem] leading-snug sm:text-[1.5rem]">
                 {view.kind === "done"
                   ? T.doneTitle
                   : step
@@ -145,7 +145,7 @@ export function TutorialDialog({
                           onClick={() => setView({ kind: "step", index: i })}
                           className="group flex h-full w-full items-start gap-3 rounded-lg border bg-background p-3 text-left transition-colors hover:border-primary/50 hover:bg-primary/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-[0.75rem] leading-4 font-semibold text-primary-foreground">
                             {i + 1}
                           </span>
                           <span className="min-w-0 flex-1">
@@ -153,7 +153,7 @@ export function TutorialDialog({
                               {s.title}
                             </span>
                             {s.description && (
-                              <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">
+                              <span className="mt-0.5 line-clamp-2 text-[0.75rem] leading-4 text-muted-foreground">
                                 {s.description}
                               </span>
                             )}

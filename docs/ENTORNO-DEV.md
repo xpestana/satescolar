@@ -68,6 +68,7 @@ Todo va por la Management API de Supabase, sin CLI (funciona en Windows). Por de
 | `copy-reference-data.mjs` | Copia de prod solo estados, municipios, parroquias, ciudades y tasas BCV |
 | `sync-auth-config.mjs` | Copia la configuración de Auth de prod (sin SMTP ni secretos) y fija las URL de dev |
 | `set-dev-vault.mjs` | Crea en el Vault de dev `project_url` y `service_role_key` (para los cron) |
+| `upload-tutorial-media.mjs <archivo> <ruta>` | Sube videos e imágenes de tutoriales al bucket `tutorials` (ver `desc/22-tutoriales.md`) |
 | `create-dev-project.mjs` | Crea el proyecto dev (una sola vez) |
 
 ## 3. Flujo de un cambio: primero dev, luego producción
