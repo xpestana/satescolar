@@ -9,6 +9,7 @@ import { PageLoadingSkeleton } from "@/components/ui/loading-skeletons";
 import { SIDEBAR_WIDTH } from "@/lib/layout-constants";
 import { ModuleGate } from "@/components/modules/ModuleGate";
 import { useRouteModule } from "@/components/modules/RouteModuleContext";
+import { TutorialProvider } from "@/components/tutorials/TutorialProvider";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -61,17 +62,19 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const reserveSidebar = !isMobile && !collapsed;
 
   return (
-    <div className="h-screen overflow-hidden bg-background">
-      <TopBar />
-      <AppSidebar />
-      <div
-        className="transition-[padding] duration-300 ease-in-out"
-        style={{ paddingRight: reserveSidebar ? SIDEBAR_WIDTH : 0 }}
-      >
-        <main className="h-screen overflow-y-auto pt-16 px-4 pb-6 md:px-6">
-          {routeModule ? <ModuleGate module={routeModule}>{children}</ModuleGate> : children}
-        </main>
+    <TutorialProvider>
+      <div className="h-screen overflow-hidden bg-background">
+        <TopBar />
+        <AppSidebar />
+        <div
+          className="transition-[padding] duration-300 ease-in-out"
+          style={{ paddingRight: reserveSidebar ? SIDEBAR_WIDTH : 0 }}
+        >
+          <main className="h-screen overflow-y-auto pt-16 px-4 pb-6 md:px-6">
+            {routeModule ? <ModuleGate module={routeModule}>{children}</ModuleGate> : children}
+          </main>
+        </div>
       </div>
-    </div>
+    </TutorialProvider>
   );
 }

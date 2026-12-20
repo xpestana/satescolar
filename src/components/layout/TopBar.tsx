@@ -16,6 +16,7 @@ import logo from "@/assets/logo.svg";
 import { SIDEBAR_WIDTH } from "@/lib/layout-constants";
 import { getInitials, getRoleLabel } from "@/lib/user-display";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { TutorialButton } from "@/components/tutorials/TutorialButton";
 
 export function TopBar() {
   const { user, signOut, userRole } = useAuth();
@@ -77,18 +78,21 @@ export function TopBar() {
         </DropdownMenu>
       </div>
 
-      {/* Hamburger toggle - visible when sidebar is collapsed */}
-      {showHamburger && (
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={handleHamburger}
-          className="bg-white/90 hover:bg-white shadow-md"
-          title="Abrir menú"
-        >
-          <Menu className="h-5 w-5" />
-        </Button>
-      )}
+      <div className="flex items-center gap-2">
+        <TutorialButton />
+        {/* Hamburger toggle - visible when sidebar is collapsed */}
+        {showHamburger && (
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={handleHamburger}
+            className="bg-white/90 hover:bg-white shadow-md"
+            title="Abrir menú"
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
+        )}
+      </div>
     </header>
   );
 }
