@@ -12,15 +12,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Search, Download, Ban, Eye, Printer, Users } from "lucide-react";
-import { printInvoiceOverlay } from "@/components/payments/InvoiceOverlayPrint";
-import { buildInvoiceData } from "@/lib/buildInvoiceData";
+import { Loader2, Search, Download, Ban, Eye, Users } from "lucide-react";
 import { downloadPaymentReceiptWithNotice } from "@/hooks/payments/paymentReceiptActions";
 import { itemCoverageVes } from "@/lib/paymentItemDiscount";
 import { conceptStatusLabel, conceptStatusVariant } from "@/lib/paymentStatus";
 import { useConceptExonerations } from "@/hooks/payments/useConceptExonerations";
 import { ExonerateConceptCell } from "@/components/payments/ExonerateConceptCell";
-import { InvoiceTemplate } from "@/pages/school/InvoiceTemplateConfig";
 import { formatGradeLevel } from "@/lib/utils";
 import { formatDateOnly } from "@/lib/dateUtils";
 import { familySurname, buildPrimaryRepMap } from "@/lib/familyDisplayName";
@@ -187,20 +184,6 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
     enabled: !!schoolId,
   });
 
-  const { data: activeTemplate } = useQuery({
-    queryKey: ["active-invoice-template", schoolId],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("invoice_templates" as any)
-        .select("*")
-        .eq("school_id", schoolId)
-        .eq("is_active", true)
-        .maybeSingle();
-      return data as unknown as InvoiceTemplate | null;
-    },
-    enabled: !!schoolId,
-  });
-
   const methodLabel = (raw: string) => {
     const found = schoolMethods.find((sm: any) => sm.id === raw);
     if (found) return found.label;
@@ -249,40 +232,6 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
     });
     return map;
   }, [balances]);
-
-  // Nombre a mostrar para un pago: familia o hijo según el tipo
-  const paymentDisplayName = (payment: any) => {
-    if (!payment.family_id && payment.student_id) return studentNameMap[payment.student_id] || "Estudiante";
-    const names = [...new Set((payment.payment_items || []).map((it: any) => studentNameMap[it.student_id]).filter(Boolean))];
-    return names.length > 0 ? names.join(" / ") : `Familia ${familyName(selectedFamily)}`;
-  };
-
-  const handlePrintOverlay = (payment: any) => {
-    if (!activeTemplate) {
-      toast({ title: "Sin plantilla activa", description: "Configura y activa una plantilla de factura en Configuración > Formato de Factura.", variant: "destructive" });
-      return;
-    }
-    // Un bloque por hijo: la factura familiar cubre a varios y cada uno lleva su grado y sección
-    const studentIds = [...new Set([
-      ...(payment.student_id ? [payment.student_id] : []),
-      ...(payment.payment_items || []).map((it: any) => it.student_id).filter(Boolean),
-    ])] as string[];
-    const students = studentIds.map((id) => ({
-      name: studentNameMap[id] || "",
-      gradeLevel: enrollmentByStudent[id]?.sections?.grade_level || "",
-      sectionName: sectionDisplayName(enrollmentByStudent[id]?.sections),
-    }));
-    const first = students[0];
-    const data = buildInvoiceData(
-      payment,
-      paymentDisplayName(payment),
-      first?.gradeLevel || "",
-      first?.sectionName || "",
-      methodLabel,
-      students,
-    );
-    printInvoiceOverlay(activeTemplate, data);
-  };
 
   // Anular pago: revierte el saldo del hijo correspondiente a cada item
   const voidMut = useMutation({
@@ -492,14 +441,6 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
                   <TableCell>
                     <div className="flex gap-1">
                       <Button size="icon" variant="ghost" onClick={() => generateReceipt(p)} title="Descargar recibo PDF"><Download className="h-4 w-4" /></Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handlePrintOverlay(p)}
-                        title={activeTemplate ? `Imprimir en factura física (${activeTemplate.name})` : "Imprimir (configura una plantilla primero)"}
-                      >
-                        <Printer className={`h-4 w-4 ${activeTemplate ? "text-blue-600" : "text-muted-foreground"}`} />
-                      </Button>
                       {p.status === "completed" && (
                         <Button size="icon" variant="ghost" onClick={() => { setVoidPaymentId(p.id); setVoidOpen(true); }} title="Anular pago"><Ban className="h-4 w-4 text-destructive" /></Button>
                       )}

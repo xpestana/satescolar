@@ -23,16 +23,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Search, FileText, Download, Ban, Eye, Printer } from "lucide-react";
-import { printInvoiceOverlay } from "@/components/payments/InvoiceOverlayPrint";
-import { buildInvoiceData } from "@/lib/buildInvoiceData";
+import { Loader2, Search, FileText, Download, Ban, Eye } from "lucide-react";
 import { downloadPaymentReceiptWithNotice } from "@/hooks/payments/paymentReceiptActions";
 import { itemCoverageVes } from "@/lib/paymentItemDiscount";
 import { conceptStatusLabel, conceptStatusVariant } from "@/lib/paymentStatus";
 import { useConceptExonerations } from "@/hooks/payments/useConceptExonerations";
 import { ExonerateConceptCell } from "@/components/payments/ExonerateConceptCell";
 import { formatDateOnly } from "@/lib/dateUtils";
-import { InvoiceTemplate } from "@/pages/school/InvoiceTemplateConfig";
 import { useBillingMode } from "@/hooks/useBillingMode";
 import { FamilyLedgerView } from "@/components/payments/FamilyLedgerView";
 import { SchoolYearSelect } from "@/components/payments/SchoolYearSelect";
@@ -118,20 +115,6 @@ export default function StudentLedger() {
     },
     enabled: !!schoolId,
   });
-
-  const { data: activeTemplate } = useQuery({
-    queryKey: ["active-invoice-template", schoolId],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("invoice_templates" as any)
-        .select("*")
-        .eq("school_id", schoolId!)
-        .eq("is_active", true)
-        .maybeSingle();
-      return data as unknown as InvoiceTemplate | null;
-    },
-    enabled: !!schoolId,
-  });
   const methodLabel = (raw: string) => {
     const found = schoolMethods.find((sm: any) => sm.id === raw);
     if (found) return found.label;
@@ -170,18 +153,6 @@ export default function StudentLedger() {
   const studentName = studentFd ? [studentFd.primer_nombre, studentFd.segundo_nombre, studentFd.primer_apellido, studentFd.segundo_apellido].filter(Boolean).join(" ") : "";
   const gradeLevel = selectedEnrollment?.sections?.grade_level || "";
   const sectionName = sectionDisplayName(selectedEnrollment?.sections);
-
-  const handlePrintOverlay = (payment: any) => {
-    if (!activeTemplate) {
-      toast({ title: "Sin plantilla activa", description: "Configura y activa una plantilla de factura en Configuración > Formato de Factura.", variant: "destructive" });
-      return;
-    }
-    // Modo estudiante: la factura es de un solo hijo, así que su bloque es el único que se llena
-    const data = buildInvoiceData(payment, studentName, gradeLevel, sectionName, methodLabel, [
-      { name: studentName, gradeLevel, sectionName },
-    ]);
-    printInvoiceOverlay(activeTemplate, data);
-  };
 
   // Void payment
   const voidMut = useMutation({
@@ -376,14 +347,6 @@ export default function StudentLedger() {
                       <TableCell>
                         <div className="flex gap-1">
                           <Button size="icon" variant="ghost" onClick={() => generateReceipt(p)} title="Descargar recibo PDF"><Download className="h-4 w-4" /></Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => handlePrintOverlay(p)}
-                            title={activeTemplate ? `Imprimir en factura física (${activeTemplate.name})` : "Imprimir (configura una plantilla primero)"}
-                          >
-                            <Printer className={`h-4 w-4 ${activeTemplate ? "text-blue-600" : "text-muted-foreground"}`} />
-                          </Button>
                           {p.status === "completed" && (
                             <Button size="icon" variant="ghost" onClick={() => { setVoidPaymentId(p.id); setVoidOpen(true); }} title="Anular pago"><Ban className="h-4 w-4 text-destructive" /></Button>
                           )}

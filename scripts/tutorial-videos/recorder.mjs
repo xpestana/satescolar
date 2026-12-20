@@ -120,7 +120,8 @@ export async function startRecorder({ email, path, outDir, setup }) {
   await context.addInitScript(OVERLAY);
   const anon = await anonymizeContext(context, ref);
   const page = await context.newPage();
-  await page.goto(`${APP_URL}${path}`, { waitUntil: "networkidle" });
+  await page.goto(`${APP_URL}${path}`, { waitUntil: "load" });
+  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
   await closeTutorial(page);
   if (setup) await setup(page);
 
