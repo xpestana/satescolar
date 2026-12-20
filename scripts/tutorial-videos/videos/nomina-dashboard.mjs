@@ -32,9 +32,9 @@ export const VIDEOS = {
       await r.sleep(1500);
       r.camera(null);
       r.caption("Estos botones te llevan directo a cada parte");
-      await r.point(p.getByRole("link", { name: "Configuración" }), { ms: 700 });
-      await r.point(p.getByRole("link", { name: "Beneficiarios" }), { ms: 700 });
-      await r.point(p.getByRole("link", { name: "Registrar" }), { ms: 700 });
+      await r.point(p.locator("main").getByRole("link", { name: "Configuración", exact: true }), { ms: 700 });
+      await r.point(p.locator("main").getByRole("link", { name: "Beneficiarios", exact: true }), { ms: 700 });
+      await r.point(p.locator("main").getByRole("link", { name: "Registrar", exact: true }), { ms: 700 });
       await r.sleep(1400);
     },
   },

@@ -38,3 +38,11 @@ Exportan `SCREEN` (chip de la tarjeta de título), `PATH` (ruta) y `VIDEOS`: `{ 
 run(r) } }`. En `run`, `r` ofrece `caption(texto)`, `click(objetivo)`, `type(objetivo, texto)`,
 `fill(...)`, `point(objetivo)`, `focus(objetivo, zoom)` / `camera(null)` y `sleep(ms)`. El objetivo es
 un selector o un locator de Playwright.
+
+## Opciones de un guion
+
+- `STORAGE` (módulo) o `storage` (video): claves de `localStorage` puestas antes de cargar, p. ej. guías
+  ocultas o el cuadro de tasas recogido (`videos/nomina-storage.mjs`).
+- `prepare(context, { ref })`: rutas propias antes de cargar la página; tienen prioridad sobre el
+  anonimizador. Úsalas para datos de ejemplo que dev no tiene (`videos/fake-email-log.mjs`).
+- El grabador oculta el aviso «Error BCV» (en dev falta la llave del BCV).

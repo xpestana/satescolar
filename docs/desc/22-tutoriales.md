@@ -103,9 +103,13 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | **Dashboard Pagos** ✅ prod | `/pagos` | 4 videos: tarjetas de ingresos, tarjetas de deuda, resumen del día y últimos pagos, USD/Bs |
 | **Estado de Cuenta** ✅ prod | `/pagos/estado-cuenta` | 5 videos: año escolar y buscador, resumen, saldos por concepto, descargar recibo, anular pago. Sin imprimir factura: el botón de la impresora se quitó del estado de cuenta (2026-12-20), ya no se entrega factura por ahí |
 | **Morosos** ✅ prod | `/pagos/morosos` | 4 videos: la lista, el detalle por hijo, vencimiento por cuota (botón a Configuración de Pagos) y día de corte + recordatorios (botón a Config. Morosidad) |
-| **Ingresos** ✅ dev | `/pagos/ingresos` | 4 videos: mes y tarjetas por tipo de cuota, detalle de pagos, filtros por columna, Excel |
-| **Reporte de Pagos** ✅ dev | `/pagos/reporte` | 6 videos: tarjetas y orden, buscador y filtros avanzados, detalle de la factura, recibo PDF y reenvío por correo, imprimir factura, Excel |
-| Nómina (nómina, registro, beneficiarios, retenciones, correos) | `/pagos/nomina/*` | |
+| **Ingresos** ✅ prod | `/pagos/ingresos` | 4 videos: mes y tarjetas por tipo de cuota, detalle de pagos, filtros por columna, Excel |
+| **Reporte de Pagos** ✅ prod | `/pagos/reporte` | 6 videos: tarjetas y orden, buscador y filtros avanzados, detalle de la factura, recibo PDF y reenvío por correo, imprimir factura, Excel |
+| **Nómina** ✅ dev | `/pagos/nomina` | 4 videos: por dónde empezar (enlace a Config. Nómina), resumen, USD/Bs, Excel y planillas |
+| **Registro de Nómina** ✅ dev | `/pagos/nomina/registro` | 7 videos: período y filtros, registrar un pago, copiar datos para la transferencia, aprobar y pagar, enviar recibo, corregir o anular, proveedores |
+| **Beneficiarios** ✅ dev | `/pagos/nomina/beneficiarios` | 5 videos: nuevo beneficiario, métodos de pago, conceptos fijos, historial y recibo, buscar y datos incompletos |
+| **Retenciones** ✅ dev | `/pagos/nomina/retenciones` | 5 videos: IVA por quincena, comprobante PDF o correo, declarar y enterar, ISLR, comprobante anual |
+| **Correos enviados** ✅ dev | `/pagos/nomina/correos` | 4 videos con correos de ejemplo (dev no tiene): resumen, buscar y filtrar, detalle, Excel |
 | Gestión de Correos | `/utilidades/correo` | |
 | Ajustes (Notas, Formatos, Config. Pagos, Morosidad, Nómina) | ver `AppSidebar.tsx` | |
 
@@ -159,6 +163,7 @@ flota suave solo si el usuario no pidió menos movimiento.
 - `supabase/migrations/20261220140000_tutorial_pagos_registro.sql` — tutorial de Registro de Pagos.
 - `supabase/migrations/20261220180000_tutoriales_pagos_dashboard_estado_morosos.sql` — Dashboard de Pagos, Estado de Cuenta y Morosos.
 - `supabase/migrations/20261220200000_tutoriales_pagos_ingresos_reporte.sql` — Ingresos y Reporte de Pagos.
+- `supabase/migrations/20261221100000_tutoriales_nomina.sql` — las 5 pantallas de Nómina.
 - `scripts/tutorial-videos/` — grabador de los videos (guiones por pantalla en `videos/`).
 - `src/lib/tutorials/` — tipos y reglas puras (qué tutorial toca en una ruta, cuándo se abre solo,
   URL de los videos), con tests.
@@ -167,6 +172,6 @@ flota suave solo si el usuario no pidió menos movimiento.
   `TutorialVideo`, `TutorialButton` (en `TopBar`), `Mascot`, textos en `tutorialTexts.ts`.
 
 ## Pendiente
-- Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos;
-  siguen Nómina y el resto. `/ayuda` (1.3), teacher y representative (1.4).
+- Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
+  Nómina; siguen los Ajustes (Config. Nómina, Config. Pagos…) y el resto. `/ayuda` (1.3), teacher y representative (1.4).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
