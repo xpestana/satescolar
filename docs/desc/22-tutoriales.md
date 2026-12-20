@@ -99,7 +99,7 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | Planillas | `/planillas` | |
 | Supervisión de Aulas | `/school/aula-virtual/supervision` | |
 | Asistencias (escáner, registro, dashboard) | `/utilidades/escaner-qr`, `/utilidades/asistencias`, `/utilidades/asistencias-dashboard` | |
-| **Registro de Pagos** ✅ dev | `/pagos/registro` | 9 videos cortos (versión por familia y por estudiante donde cambia): registrar un pago, abono, descuento, exonerar, historial, asignar/cambiar plan, crear plan o cuota (con botón a Configuración de Pagos), reportes de representantes, tasa del día |
+| **Registro de Pagos** ✅ dev | `/pagos/registro` | 9 videos cortos, grabados en modo **por familia** (decisión del 2026-12-20: por ahora solo familia): registrar un pago, abono, descuento, exonerar, historial, asignar/cambiar plan, crear plan o cuota (con botón a Configuración de Pagos), reportes de representantes, tasa del día |
 | Dashboard Pagos | `/pagos` | Plan: qué mide cada tarjeta, resumen del día por método, ir a morosos |
 | Estado de Cuenta | `/pagos/estado-cuenta` | Plan: buscar estudiante/familia, saldos por concepto, historial, descargar recibo PDF, anular pago |
 | Morosos | `/pagos/morosos` | Plan: quién debe y cuánto, filtros por grado/sección, recordatorios (enlace a Config. Morosidad) |
@@ -160,7 +160,6 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hecho Registro de Pagos; siguen las otras 5 de
-  Pagos (plan en la tabla de arriba), Nómina y el resto. Falta el video del historial **por estudiante**
-  en Registro de Pagos: en dev todos los pagos del demo son por familia y ese historial sale vacío. `/ayuda` (1.3), teacher y representative (1.4).
+  Pagos (plan en la tabla de arriba), Nómina y el resto. `/ayuda` (1.3), teacher y representative (1.4).
 - Aplicar la migración y subir los videos en producción (con OK).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).

@@ -1,7 +1,5 @@
 -- Tutorial de Registro de Pagos (/pagos/registro): videos cortos, uno por tarea
--- (docs/desc/22-tutoriales.md). Los pasos con billing_mode solo los ve el colegio que cobra de esa
--- forma (por estudiante o por familia); los demás son para todos.
--- Falta el video del historial por estudiante (en dev no hay pagos por estudiante para mostrar).
+-- (docs/desc/22-tutoriales.md). Grabados con el colegio en modo de cobro por familia.
 -- Videos en el bucket "tutorials", carpeta school/pagos-registro/.
 
 INSERT INTO public.tutorials (key, role, route, title, message, steps, module_key, sort_order)
@@ -17,58 +15,27 @@ VALUES (
     jsonb_build_object(
       'title', '¿Cómo registro un pago?',
       'description', 'Busca la familia, pulsa «Pago», escribe el N° de factura, marca las cuotas y anota cómo pagó. Al guardar, el recibo le llega por correo a la familia.',
-      'video_path', 'school/pagos-registro/01-registrar-pago-familia.mp4',
-      'billing_mode', 'family'),
-    jsonb_build_object(
-      'title', '¿Cómo registro un pago?',
-      'description', 'Busca al estudiante, pulsa «Pagar», escribe el N° de factura, marca las cuotas y anota cómo pagó. Al guardar, el recibo le llega por correo a la familia.',
-      'video_path', 'school/pagos-registro/01-registrar-pago-estudiante.mp4',
-      'billing_mode', 'student'),
+      'video_path', 'school/pagos-registro/01-registrar-pago-familia.mp4'),
     jsonb_build_object(
       'title', '¿Cómo hago un abono?',
       'description', 'Marca la cuota y en «Monto a pagar» escribe solo lo que entregó la familia. Lo que falta queda pendiente para el próximo pago.',
-      'video_path', 'school/pagos-registro/02-abono-familia.mp4',
-      'billing_mode', 'family'),
-    jsonb_build_object(
-      'title', '¿Cómo hago un abono?',
-      'description', 'Marca la cuota y en «Monto a pagar» escribe solo lo que entregó la familia. Lo que falta queda pendiente para el próximo pago.',
-      'video_path', 'school/pagos-registro/02-abono-estudiante.mp4',
-      'billing_mode', 'student'),
+      'video_path', 'school/pagos-registro/02-abono-familia.mp4'),
     jsonb_build_object(
       'title', '¿Cómo hago un descuento?',
       'description', 'En la cuota pulsa «Descuento», elige monto fijo o porcentaje y escribe el motivo. El descuento cubre esa parte de la cuota y sale en el recibo.',
-      'video_path', 'school/pagos-registro/03-descuento-familia.mp4',
-      'billing_mode', 'family'),
-    jsonb_build_object(
-      'title', '¿Cómo hago un descuento?',
-      'description', 'En la cuota pulsa «Descuento», elige monto fijo o porcentaje y escribe el motivo. El descuento cubre esa parte de la cuota y sale en el recibo.',
-      'video_path', 'school/pagos-registro/03-descuento-estudiante.mp4',
-      'billing_mode', 'student'),
+      'video_path', 'school/pagos-registro/03-descuento-familia.mp4'),
     jsonb_build_object(
       'title', '¿Cómo exonero una cuota?',
       'description', 'Pulsa «Exonerar» en la cuota y escribe el motivo. La familia no la paga y queda registrado por qué.',
-      'video_path', 'school/pagos-registro/04-exonerar-familia.mp4',
-      'billing_mode', 'family'),
-    jsonb_build_object(
-      'title', '¿Cómo exonero una cuota?',
-      'description', 'Pulsa «Exonerar» en la cuota y escribe el motivo. El estudiante no la paga y queda registrado por qué.',
-      'video_path', 'school/pagos-registro/04-exonerar-estudiante.mp4',
-      'billing_mode', 'student'),
+      'video_path', 'school/pagos-registro/04-exonerar-familia.mp4'),
     jsonb_build_object(
       'title', '¿Cómo veo el historial de pagos?',
       'description', 'El botón del reloj muestra todos los pagos de la familia, con su detalle. Desde ahí también puedes corregir un pago.',
-      'video_path', 'school/pagos-registro/05-historial-familia.mp4',
-      'billing_mode', 'family'),
+      'video_path', 'school/pagos-registro/05-historial-familia.mp4'),
     jsonb_build_object(
       'title', '¿Cómo asigno o cambio el plan?',
       'description', 'Pulsa el plan del estudiante (o «Sin plan») y elige uno del año escolar. Los pagos ya registrados se conservan.',
-      'video_path', 'school/pagos-registro/06-plan-familia.mp4',
-      'billing_mode', 'family'),
-    jsonb_build_object(
-      'title', '¿Cómo asigno o cambio el plan?',
-      'description', 'Pulsa «Plan» (o «Asignar» si aún no tiene) y elige uno del año escolar. Los pagos ya registrados se conservan.',
-      'video_path', 'school/pagos-registro/06-plan-estudiante.mp4',
-      'billing_mode', 'student'),
+      'video_path', 'school/pagos-registro/06-plan-familia.mp4'),
     jsonb_build_object(
       'title', '¿Cómo creo un plan o una cuota?',
       'description', 'Los planes y sus cuotas se arman en Configuración de Pagos: las cuotas son los «Conceptos» y en «Planes» las agrupas con sus montos.',
