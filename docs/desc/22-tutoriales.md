@@ -105,11 +105,11 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | **Morosos** ✅ prod | `/pagos/morosos` | 4 videos: la lista, el detalle por hijo, vencimiento por cuota (botón a Configuración de Pagos) y día de corte + recordatorios (botón a Config. Morosidad) |
 | **Ingresos** ✅ prod | `/pagos/ingresos` | 4 videos: mes y tarjetas por tipo de cuota, detalle de pagos, filtros por columna, Excel |
 | **Reporte de Pagos** ✅ prod | `/pagos/reporte` | 6 videos: tarjetas y orden, buscador y filtros avanzados, detalle de la factura, recibo PDF y reenvío por correo, imprimir factura, Excel |
-| **Nómina** ✅ dev | `/pagos/nomina` | 4 videos: por dónde empezar (enlace a Config. Nómina), resumen, USD/Bs, Excel y planillas |
-| **Registro de Nómina** ✅ dev | `/pagos/nomina/registro` | 7 videos: período y filtros, registrar un pago, copiar datos para la transferencia, aprobar y pagar, enviar recibo, corregir o anular, proveedores |
-| **Beneficiarios** ✅ dev | `/pagos/nomina/beneficiarios` | 5 videos: nuevo beneficiario, métodos de pago, conceptos fijos, historial y recibo, buscar y datos incompletos |
-| **Retenciones** ✅ dev | `/pagos/nomina/retenciones` | 5 videos: IVA por quincena, comprobante PDF o correo, declarar y enterar, ISLR, comprobante anual |
-| **Correos enviados** ✅ dev | `/pagos/nomina/correos` | 4 videos con correos de ejemplo (dev no tiene): resumen, buscar y filtrar, detalle, Excel |
+| **Nómina** ✅ prod | `/pagos/nomina` | 4 videos: por dónde empezar (enlace a Config. Nómina), resumen, USD/Bs, Excel y planillas |
+| **Registro de Nómina** ✅ prod | `/pagos/nomina/registro` | 7 videos: período y filtros, registrar un pago, copiar datos para la transferencia, aprobar y pagar, enviar recibo, corregir o anular, proveedores |
+| **Beneficiarios** ✅ prod | `/pagos/nomina/beneficiarios` | 5 videos: nuevo beneficiario, métodos de pago, conceptos fijos, historial y recibo, buscar y datos incompletos |
+| **Retenciones** ✅ prod | `/pagos/nomina/retenciones` | 5 videos: IVA por quincena, comprobante PDF o correo, declarar y enterar, ISLR, comprobante anual |
+| **Correos enviados** ✅ prod | `/pagos/nomina/correos` | 4 videos con correos de ejemplo (dev no tiene): resumen, buscar y filtrar, detalle, Excel |
 | Gestión de Correos | `/utilidades/correo` | |
 | Ajustes (Notas, Formatos, Config. Pagos, Morosidad, Nómina) | ver `AppSidebar.tsx` | |
 
