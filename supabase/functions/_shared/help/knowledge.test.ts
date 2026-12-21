@@ -168,4 +168,8 @@ describe("greetingName", () => {
     expect(greetingName("", "coord2@email.com")).toBe("Coord");
     expect(greetingName(null, null)).toBeNull();
   });
+  it("skips generic mailboxes", () => {
+    expect(greetingName(null, "school@email.com")).toBeNull();
+    expect(greetingName(null, "info@colegio.com")).toBeNull();
+  });
 });

@@ -137,6 +137,9 @@ que **es parte del cambio, no un extra**.
   4. **Borra el video antiguo de S3** una vez que el nuevo esté en dev y en prod (dev y prod leen
      los mismos archivos: no lo borres antes de aplicar la migración en prod).
 - Se prueba en dev como el resto del cambio y pasa a prod junto con él.
+- **El chat de ayuda lee los tutoriales**, así que al actualizar uno el chat ya lo sabe. Si cambia
+  el menú (`AppSidebar.tsx`) o una guía general de `docs/ayuda/`, corre
+  `node scripts/help-guides/build.mjs` y publica la función `help-assistant` ([docs/ayuda](../ayuda/README.md)).
 
 ---
 

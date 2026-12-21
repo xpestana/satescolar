@@ -197,10 +197,17 @@ export function asksAboutForbidden(
   return bestAllowed < top.score * 0.6;
 }
 
+/** Mailbox names that are not a person's name ("school@…", "info@…"). */
+const GENERIC_MAILBOXES = new Set(
+  "school colegio escuela admin administracion administrador info informacion contacto soporte user usuario test prueba demo direccion secretaria caja pagos"
+    .split(" "),
+);
+
 /** First name for the greeting: profile name, else the e-mail's first word ("Hola, Xavier"). */
 export function greetingName(fullName: string | null | undefined, email: string | null | undefined): string | null {
   const fromName = (fullName ?? "").trim().split(/\s+/)[0];
-  const fromEmail = (email ?? "").split("@")[0].split(/[._\-+]/)[0].replace(/\d+/g, "");
+  const mailbox = (email ?? "").split("@")[0].split(/[._\-+]/)[0].replace(/\d+/g, "");
+  const fromEmail = GENERIC_MAILBOXES.has(mailbox.toLowerCase()) ? "" : mailbox;
   const raw = fromName || fromEmail;
   if (!raw || raw.length < 2) return null;
   return raw.charAt(0).toLocaleUpperCase("es") + raw.slice(1).toLocaleLowerCase("es");
