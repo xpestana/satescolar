@@ -10,6 +10,7 @@ import { SIDEBAR_WIDTH } from "@/lib/layout-constants";
 import { ModuleGate } from "@/components/modules/ModuleGate";
 import { useRouteModule } from "@/components/modules/RouteModuleContext";
 import { TutorialProvider } from "@/components/tutorials/TutorialProvider";
+import { HelpChat } from "@/components/help/HelpChat";
 
 interface DashboardLayoutProps {
   children: ReactNode;
