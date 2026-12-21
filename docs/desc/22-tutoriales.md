@@ -111,17 +111,17 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | **Retenciones** ✅ prod | `/pagos/nomina/retenciones` | 5 videos: IVA por quincena, comprobante PDF o correo, declarar y enterar, ISLR, comprobante anual |
 | **Correos enviados** ✅ prod | `/pagos/nomina/correos` | 4 videos con correos de ejemplo (dev no tiene): resumen, buscar y filtrar, detalle, Excel |
 | Gestión de Correos | `/utilidades/correo` | |
-| **Años y Secciones** ✅ dev | `/school/configuraciones/anos-secciones` | 3 videos: año nuevo, año activo, agregar sección |
-| **Formularios** ✅ dev | `/school/configuraciones/formularios` | 4 videos: cuáles hay, agregar campo, obligatorio u oculto, grupos |
-| **Planilla de Inscripción** ✅ dev | `/school/configuraciones/inscripcion-campos` | 4 videos: encabezado y pie, firmas, modal de inscripción, secciones |
-| **Carnet** ✅ dev | `/school/configuraciones/utilidades` | 3 videos: colores, tamaños y posición, guardar o restablecer |
-| **Usuarios y Permisos** ✅ dev | `/school/configuraciones/usuarios` | 3 videos: usuario nuevo, perfil de permisos, editar, contraseña o quitar acceso |
-| **Templates de Correo** ✅ dev | `/school/configuraciones/correos` | 4 videos: cuáles hay, editar, snippets, enviar prueba y guardar |
-| **Ajustes de Notas** ✅ dev | `/school/configuraciones/ajustes-notas` | 3 videos: tipo de boleta, componentes de preescolar, firmas del diagnóstico |
-| **Formatos** ✅ dev | `/formatos` | 3 videos: ajustar factura, calibrar, boletas |
-| **Config. Pagos** ✅ dev | `/pagos/configuracion` | 5 videos: conceptos, copiar de otro año, planes, métodos de pago, modo de facturación |
-| **Config. Morosidad** ✅ dev | `/pagos/morosidad` | 2 videos: día de corte, recordatorios (enlace a Templates de Correo) |
-| **Config. Nómina** ✅ dev | `/pagos/nomina/configuracion` | 4 videos: conceptos, períodos, retenciones, parafiscales |
+| **Años y Secciones** ✅ prod | `/school/configuraciones/anos-secciones` | 3 videos: año nuevo, año activo, agregar sección |
+| **Formularios** ✅ prod | `/school/configuraciones/formularios` | 4 videos: cuáles hay, agregar campo, obligatorio u oculto, grupos |
+| **Planilla de Inscripción** ✅ prod | `/school/configuraciones/inscripcion-campos` | 4 videos: encabezado y pie, firmas, modal de inscripción, secciones |
+| **Carnet** ✅ prod | `/school/configuraciones/utilidades` | 3 videos: colores, tamaños y posición, guardar o restablecer |
+| **Usuarios y Permisos** ✅ prod | `/school/configuraciones/usuarios` | 3 videos: usuario nuevo, perfil de permisos, editar, contraseña o quitar acceso |
+| **Templates de Correo** ✅ prod | `/school/configuraciones/correos` | 4 videos: cuáles hay, editar, snippets, enviar prueba y guardar |
+| **Ajustes de Notas** ✅ prod | `/school/configuraciones/ajustes-notas` | 3 videos: tipo de boleta, componentes de preescolar, firmas del diagnóstico |
+| **Formatos** ✅ prod | `/formatos` | 3 videos: ajustar factura, calibrar, boletas |
+| **Config. Pagos** ✅ prod | `/pagos/configuracion` | 5 videos: conceptos, copiar de otro año, planes, métodos de pago, modo de facturación |
+| **Config. Morosidad** ✅ prod | `/pagos/morosidad` | 2 videos: día de corte, recordatorios (enlace a Templates de Correo) |
+| **Config. Nómina** ✅ prod | `/pagos/nomina/configuracion` | 4 videos: conceptos, períodos, retenciones, parafiscales |
 
 ### teacher (segunda tanda)
 Bienvenida (`/teacher/dashboard`), Áreas (`/teacher/materias`), Registrar notas
