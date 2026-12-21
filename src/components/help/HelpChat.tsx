@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useHelpChat } from "@/hooks/useHelpChat";
+import { useSidebarState } from "@/hooks/useSidebarState";
+import { SIDEBAR_WIDTH } from "@/lib/layout-constants";
 import { useTutorials } from "@/hooks/useTutorials";
 import { Mascot } from "@/components/tutorials/Mascot";
 import { findTutorialForPath } from "@/lib/tutorials/tutorialRules";
@@ -15,7 +17,8 @@ import { HelpChatMessage } from "./HelpChatMessage";
 
 /**
  * Free help chat (docs/desc/21-modulo-ia.md, etapa 2): a floating button with the tutorials'
- * mascot, bottom left (the menu is on the right). Answers only about using SAT Escolar.
+ * mascot, bottom right of the content (left of the menu; bottom left is the exchange-rate widget).
+ * Answers only about using SAT Escolar.
  */
 export function HelpChat() {
   const { user, userRole } = useAuth();
@@ -26,6 +29,9 @@ export function HelpChat() {
 function HelpChatPanel({ userId }: { userId: string }) {
   const { pathname } = useLocation();
   const isMobile = useIsMobile();
+  const { collapsed } = useSidebarState();
+  // Same rule as DashboardLayout: the menu takes the right edge on desktop when expanded.
+  const right = !isMobile && !collapsed ? `calc(${SIDEBAR_WIDTH} + 1rem)` : "1rem";
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const { entries, sending, ask, rate, reset, name, loadName } = useHelpChat(userId, pathname);
@@ -70,7 +76,8 @@ function HelpChatPanel({ userId }: { userId: string }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="group fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border bg-background/95 py-1 pl-1 pr-4 shadow-lg backdrop-blur transition hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{ right }}
+          className="group fixed bottom-4 z-40 flex items-center gap-2 rounded-full border bg-background/95 py-1 pl-1 pr-4 shadow-lg backdrop-blur transition hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Abrir el chat de ayuda"
         >
           <span className="flex h-11 w-11 items-end justify-center overflow-hidden rounded-full bg-gradient-to-br from-primary/25 to-primary/5">
@@ -86,8 +93,9 @@ function HelpChatPanel({ userId }: { userId: string }) {
           aria-label="Chat de ayuda de SAT Escolar"
           className={cn(
             "fixed z-50 flex flex-col overflow-hidden border bg-background shadow-2xl",
-            isMobile ? "inset-0" : "bottom-4 left-4 h-[min(640px,calc(100vh-6rem))] w-[400px] rounded-2xl",
+            isMobile ? "inset-0" : "bottom-4 h-[min(640px,calc(100vh-6rem))] w-[400px] rounded-2xl",
           )}
+          style={isMobile ? undefined : { right }}
         >
           <header className="relative flex shrink-0 items-end gap-3 border-b bg-gradient-to-br from-primary/15 via-primary/5 to-background px-4 pt-3">
             <Mascot pose={sending ? "thinking" : "wave"} className="h-20 w-20 shrink-0" float={!sending} />

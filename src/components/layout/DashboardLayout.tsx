@@ -75,6 +75,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             {routeModule ? <ModuleGate module={routeModule}>{children}</ModuleGate> : children}
           </main>
         </div>
+        <HelpChat />
       </div>
     </TutorialProvider>
   );
