@@ -90,10 +90,10 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | Pantalla | Ruta | Contenido |
 |---|---|---|
 | **Bienvenida** | `/school/dashboard` | Mensaje de bienvenida + videos de configuración: Años y Secciones, Formularios, Planilla de Inscripción, Usuarios y Permisos, Carnet, Templates de Correo (y Config. Pagos / Notas si el colegio tiene esos módulos) |
-| **Familias** ✅ dev | `/registros/familias` | 6 videos: familia nueva, agregar representante o estudiante, ver y corregir, acceso (contraseña o bienvenida), bloquear notas, buscar |
-| **Inscripciones** ✅ dev | `/inscripciones` | 5 videos: inscribir, por qué no deja inscribir (enlace a Planilla de Inscripción), pendientes, menú de la fila, lista y exportar |
-| **Docentes** ✅ dev | `/registros/docentes` | 5 videos: docente nuevo, ver y corregir, acceso, suspender, lista y exportar |
-| **Centro de Consultas** ✅ dev | `/registros/centro-consultas` | 5 videos: buscar en todos los campos, acciones de la fila, representantes y docentes, columnas y exportar, estadística de matrícula |
+| **Familias** ✅ prod | `/registros/familias` | 6 videos: familia nueva, agregar representante o estudiante, ver y corregir, acceso (contraseña o bienvenida), bloquear notas, buscar |
+| **Inscripciones** ✅ prod | `/inscripciones` | 5 videos: inscribir, por qué no deja inscribir (enlace a Planilla de Inscripción), pendientes, menú de la fila, lista y exportar |
+| **Docentes** ✅ prod | `/registros/docentes` | 5 videos: docente nuevo, ver y corregir, acceso, suspender, lista y exportar |
+| **Centro de Consultas** ✅ prod | `/registros/centro-consultas` | 5 videos: buscar en todos los campos, acciones de la fila, representantes y docentes, columnas y exportar, estadística de matrícula |
 | Áreas / Asignación de Áreas | `/registros/areas`, `/registros/asignacion-areas` | |
 | Notas y Boletas | `/notas/consulta` | |
 | Planillas | `/planillas` | |
