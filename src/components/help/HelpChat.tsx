@@ -17,6 +17,8 @@ import { HelpChatMessage } from "./HelpChatMessage";
  * Free help chat (docs/desc/21-modulo-ia.md, etapa 2): a floating button with the tutorials'
  * mascot, bottom left (the menu is on the right). Answers only about using SAT Escolar.
  */
+const OPEN_KEY = "sat-help-chat:open";
+
 export function HelpChat() {
   const { user, userRole } = useAuth();
   if (!user || !isHelpChatRole(userRole)) return null;
@@ -28,7 +30,14 @@ function HelpChatPanel({ userId }: { userId: string }) {
   const isMobile = useIsMobile();
   // Payment and payroll registration have the exchange-rate box bottom left: sit next to it.
   const left = !isMobile && hasRateWidget(pathname) ? "calc(16rem + 2rem)" : "1rem";
-  const [open, setOpen] = useState(false);
+  // Each screen mounts its own layout: keep the panel open across "Ir a …" (per tab).
+  const [open, setOpenState] = useState(() => {
+    try { return sessionStorage.getItem(OPEN_KEY) === "1"; } catch { return false; }
+  });
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    try { sessionStorage.setItem(OPEN_KEY, v ? "1" : "0"); } catch { /* ignore */ }
+  };
   const [draft, setDraft] = useState("");
   const { entries, sending, ask, rate, reset, name, loadName } = useHelpChat(userId, pathname);
   const { role, tutorials } = useTutorials();
