@@ -144,9 +144,22 @@ Publicar, crear y guardar finales solo se señalan.
 | **Mi Carnet** | `/teacher/carnet` | 1 video (el demo de dev no tiene diseño de carnet: se simula uno) |
 | **Asistencia de Clases** | `/teacher/asistencias` | 3 videos: pasar la lista, historial, resumen |
 
-### representative (segunda tanda)
-Bienvenida (`/representative/dashboard`), Estudiantes, Representantes, Datos de la familia, Pagos,
-Notas del estudiante.
+### representative (segunda tanda) — 🟡 dev
+Migración `20261221800000_tutoriales_representante.sql` (keys `representative.*`, videos en
+`tutorials/representative/`). Se graba con la familia sintética `familia.hernandez.paredes@example.com`
+del demo (guiones `scripts/tutorial-videos/videos/representante-*.mjs`). Los métodos de pago y los
+reportes de pago son ficticios (no salen las cuentas del colegio de dev); verificar el Código Aula se
+simula. Guardar, eliminar y «Reportar pago» solo se señalan.
+
+| Pantalla | Ruta | Videos |
+|---|---|---|
+| **Inicio** | `/representative/dashboard` | 1 video: recorrido por el menú (enlace a Mis Estudiantes) |
+| **Mis Representantes** | `/representative/representantes` | 3 videos: lista (principal, carnet, eliminar), editar, agregar |
+| **Mis Estudiantes** | `/representative/estudiantes` | 3 videos: tarjeta (notas, descargas, editar), Código Aula, agregar |
+| **Datos de Familia** | `/representative/datos-familia` | 1 video: actualizar los datos |
+| **Notas y Boletas** | `/representative/estudiante/:studentId/notas` | 4 videos: notas por momento, primaria (informe y literal), boleta PDF, cómo leer las notas |
+| **Aula Virtual** | `/representative/aula-virtual/:studentId` | 2 videos: código de acceso, dentro del aula (enlace al Código Aula) |
+| **Mis Pagos** | `/representative/pagos` | 4 videos: cuotas, métodos de pago, reportar un pago, mis reportes |
 
 ## Videos
 - **Cortos y sin voz**: un video por tarea (15–30 s) que muestra dónde entrar. Tarjeta de título
@@ -205,5 +218,5 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
-  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias; Gestión de Correos. Con eso queda todo el sidebar de la escuela. Teacher en prod (8 pantallas, 19 videos). Falta `/ayuda` (1.3) y representative (1.4).
+  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias; Gestión de Correos. Con eso queda todo el sidebar de la escuela. Teacher en prod (8 pantallas, 19 videos). Representative hecho en dev (7 pantallas, 18 videos). Falta `/ayuda` (1.3).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
