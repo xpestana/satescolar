@@ -101,4 +101,4 @@ La lógica de servidor vive en `supabase/functions/` (Deno). Cada archivo de tem
 | 19 | [19-modulos.md](19-modulos.md) | Módulos habilitables por colegio (venta por módulos) |
 | 20 | [20-clientes-y-cobros.md](20-clientes-y-cobros.md) | Clientes y cobros de SAT Escolar (CRM, recordatorios y agradecimientos) |
 | 21 | [21-modulo-ia.md](21-modulo-ia.md) | Ayuda, tutoriales y Módulo IA ⏳ hoja de ruta (tutoriales → chat de ayuda gratis → Módulo IA de pago) |
-| 22 | [22-tutoriales.md](22-tutoriales.md) | Tutoriales dentro de la app ⏳ etapa 1 (bienvenida, tutorial por pantalla, completado / saltar / cerrar) |
+| 22 | [22-tutoriales.md](22-tutoriales.md) | Tutoriales dentro de la app ✅ listo (school, teacher y representative; mantenerlos al día: Convenciones §7) |

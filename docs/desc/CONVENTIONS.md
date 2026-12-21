@@ -118,6 +118,26 @@ supera ~300–400 líneas o mezcla temas, divídelo.
     `search_path ''`, `REVOKE … FROM PUBLIC, anon`, `GRANT EXECUTE … TO authenticated`).
 - **Commits:** Conventional Commits (`feat(...)`, `fix(...)`) como ya usa el repo.
 
+## 7. Tutoriales: mantenerlos al día (obligatorio)
+Cada pantalla del menú de school, teacher y representative tiene su tutorial con videos
+([22-tutoriales](22-tutoriales.md)). Un tutorial desactualizado enseña algo que ya no existe, así
+que **es parte del cambio, no un extra**.
+- **Cuándo:** en toda modificación fuerte de una pantalla con tutorial: cambia el flujo, se mueve,
+  renombra o quita un botón, pestaña o campo que sale en un video, cambia la ruta, o se agrega una
+  función que la gente va a preguntar. Un ajuste de color o de texto menor no obliga.
+- **Qué revisar:** busca la pantalla en la tabla `tutorials` (por `route`) y en los guiones de
+  `scripts/tutorial-videos/videos/`. Mira los videos de esa pantalla y compara con lo nuevo.
+- **Cómo actualizar:**
+  1. Ajusta el guion y vuelve a grabar el video (mismo grabador y mismas reglas de datos
+     anonimizados; los guardados se simulan o solo se señalan).
+  2. Súbelo a S3 con un **nombre nuevo** (ej. `02-registrar-v2.mp4`): el navegador guarda el
+     anterior hasta 7 días.
+  3. Migración nueva que actualiza `steps` (título, descripción y `video_path`) del tutorial.
+     Si sale un paso o una pregunta nueva, se agrega; si la función ya no existe, se quita el paso.
+  4. **Borra el video antiguo de S3** una vez que el nuevo esté en dev y en prod (dev y prod leen
+     los mismos archivos: no lo borres antes de aplicar la migración en prod).
+- Se prueba en dev como el resto del cambio y pasa a prod junto con él.
+
 ---
 
 ## Cómo se conecta con los demás `desc/`

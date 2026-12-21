@@ -279,8 +279,8 @@ una representante registrada como docente. La suplantación también fallaba, po
 proveedores investigados, riesgos y fases en [desc/21-modulo-ia.md](desc/21-modulo-ia.md).
 Orden acordado:
 1. **Tutoriales dentro de la app** para school, luego teacher y representative (admin no):
-   [desc/22-tutoriales.md](desc/22-tutoriales.md). Estado por usuario. Fase 1.1 (ventana +
-   bienvenida de school) hecha en dev el 2026-12-20; falta pasarla a producción.
+   [desc/22-tutoriales.md](desc/22-tutoriales.md). Estado por usuario. ✅ **Listo en producción** el 2026-12-21 para los tres
+   roles. Al cambiar una pantalla, actualizar su tutorial ([Convenciones §7](desc/CONVENTIONS.md)).
 2. **Chat de ayuda** gratis (Gemma 4 en Cloudflare Workers AI), solo temas de SAT Escolar.
 3. **Módulo IA** de pago: chat de docentes, administradores y coordinadores; consejo por estudiante
    según sus notas (siempre con aviso de IA); redacción asistida de boletas de primaria, preescolar

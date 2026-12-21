@@ -1,11 +1,15 @@
-# Tutoriales dentro de la app (en desarrollo)
+# Tutoriales dentro de la app ✅ listo
 
 > 🧭 Al implementar cambios de este tema, sigue las [Convenciones de desarrollo](CONVENTIONS.md)
 > (código en inglés, SOLID, pruebas, formato, una responsabilidad por archivo).
 
-> 🚧 **Estado: fase 1.1 hecha en dev** (2026-12-20): tablas, ventana, botón "Ver tutorial" y la
-> bienvenida de school con sus 4 videos. Falta producción y el resto de pantallas. Es la **etapa 1**
-> de la hoja de ruta de [21-modulo-ia](21-modulo-ia.md).
+> ✅ **Estado: listo en producción** (2026-12-21). Todas las pantallas del menú de school, teacher y
+> representative tienen su tutorial con videos. Es la **etapa 1** de la hoja de ruta de
+> [21-modulo-ia](21-modulo-ia.md).
+>
+> 🔁 **Mantenimiento:** en cada modificación fuerte de una pantalla hay que revisar su tutorial,
+> regrabar el video, subirlo con nombre nuevo y borrar el antiguo. Ver
+> [Convenciones §7](CONVENTIONS.md#7-tutoriales-mantenerlos-al-día-obligatorio).
 
 ## Resumen
 Cada pantalla del colegio tiene su tutorial: la primera vez que se entra, aparece una ventana con
@@ -217,6 +221,8 @@ flota suave solo si el usuario no pidió menos movimiento.
   `TutorialVideo`, `TutorialButton` (en `TopBar`), `Mascot`, textos en `tutorialTexts.ts`.
 
 ## Pendiente
-- Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
-  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias; Gestión de Correos. Con eso queda todo el sidebar de la escuela. Teacher en prod (8 pantallas, 19 videos). Representative en prod (7 pantallas, 18 videos). Falta `/ayuda` (1.3).
-- Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
+Nada para cerrar el área: school, teacher y representative están en producción. Ideas opcionales
+para más adelante:
+- Página `/ayuda` que liste todos los tutoriales del rol.
+- Pantalla de admin para editar el catálogo y ver el avance por colegio.
+- Videos de Registro de Pagos en modo **por estudiante** (hoy están grabados en modo por familia).
