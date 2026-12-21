@@ -77,13 +77,24 @@ function HelpChatPanel({ userId }: { userId: string }) {
           type="button"
           onClick={() => setOpen(true)}
           style={{ right }}
-          className="group fixed bottom-4 z-40 flex items-center gap-2 rounded-full border bg-background/95 py-1 pl-1 pr-4 shadow-lg backdrop-blur transition hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group fixed bottom-3 z-40 flex flex-col items-center rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           aria-label="Abrir el chat de ayuda"
         >
-          <span className="flex h-11 w-11 items-end justify-center overflow-hidden rounded-full bg-gradient-to-br from-primary/25 to-primary/5">
-            <Mascot pose="wave" className="h-12 w-12 translate-y-1 transition-transform group-hover:-translate-y-0" />
+          {/* Soft halo behind the mascot so she stands out on any page. */}
+          <span className="relative flex h-24 w-24 items-end justify-center">
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-2 bottom-1 top-4 rounded-full bg-gradient-to-br from-primary/30 via-primary/15 to-transparent blur-[2px] transition-transform duration-300 group-hover:scale-110"
+            />
+            <Mascot
+              pose="wave"
+              float
+              className="relative h-24 w-24 transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-105"
+            />
           </span>
-          <span className="text-sm font-medium text-foreground">¿Necesitas ayuda?</span>
+          <span className="-mt-1 rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-lg ring-2 ring-background transition-colors group-hover:bg-primary/90">
+            ¿Necesitas ayuda?
+          </span>
         </button>
       )}
 
