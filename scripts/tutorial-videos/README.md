@@ -46,3 +46,9 @@ un selector o un locator de Playwright.
 - `prepare(context, { ref })`: rutas propias antes de cargar la página; tienen prioridad sobre el
   anonimizador. Úsalas para datos de ejemplo que dev no tiene (`videos/fake-email-log.mjs`).
 - El grabador oculta el aviso «Error BCV» (en dev falta la llave del BCV).
+
+## Seguro de escritura
+
+Durante la grabación y la exploración (`anonymize.mjs`) se bloquea toda escritura a tablas y las
+funciones o RPC con nombre de acción (`create`, `update`, `pay`, `send`…); se registra como
+`BLOQUEADO`. Solo pasa `user_tutorial_status`. Así un clic de más nunca cambia datos de dev.

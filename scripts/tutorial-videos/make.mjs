@@ -22,7 +22,7 @@ for (const id of ids.length ? ids : Object.keys(VIDEOS)) {
   } catch (e) {
     await rec.page.screenshot({ path: join(OUT, `${id}${suffix}-error.png`) }).catch(() => {});
     await rec.abort();
-    console.error(id, "falló:", e.message.split("\n")[0]);
+    console.error(id, "falló:", e.message.split("\n").slice(0, 3).join(" | "));
     continue;
   }
   const { seconds } = await assemble(dir, { screen: v.screen ?? SCREEN, title: v.title, subtitle: v.subtitle, captionTop: v.captionTop }, join(OUT, `${id}${suffix}.mp4`));

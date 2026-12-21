@@ -111,7 +111,17 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | **Retenciones** ✅ prod | `/pagos/nomina/retenciones` | 5 videos: IVA por quincena, comprobante PDF o correo, declarar y enterar, ISLR, comprobante anual |
 | **Correos enviados** ✅ prod | `/pagos/nomina/correos` | 4 videos con correos de ejemplo (dev no tiene): resumen, buscar y filtrar, detalle, Excel |
 | Gestión de Correos | `/utilidades/correo` | |
-| Ajustes (Notas, Formatos, Config. Pagos, Morosidad, Nómina) | ver `AppSidebar.tsx` | |
+| **Años y Secciones** ✅ dev | `/school/configuraciones/anos-secciones` | 3 videos: año nuevo, año activo, agregar sección |
+| **Formularios** ✅ dev | `/school/configuraciones/formularios` | 4 videos: cuáles hay, agregar campo, obligatorio u oculto, grupos |
+| **Planilla de Inscripción** ✅ dev | `/school/configuraciones/inscripcion-campos` | 4 videos: encabezado y pie, firmas, modal de inscripción, secciones |
+| **Carnet** ✅ dev | `/school/configuraciones/utilidades` | 3 videos: colores, tamaños y posición, guardar o restablecer |
+| **Usuarios y Permisos** ✅ dev | `/school/configuraciones/usuarios` | 3 videos: usuario nuevo, perfil de permisos, editar, contraseña o quitar acceso |
+| **Templates de Correo** ✅ dev | `/school/configuraciones/correos` | 4 videos: cuáles hay, editar, snippets, enviar prueba y guardar |
+| **Ajustes de Notas** ✅ dev | `/school/configuraciones/ajustes-notas` | 3 videos: tipo de boleta, componentes de preescolar, firmas del diagnóstico |
+| **Formatos** ✅ dev | `/formatos` | 3 videos: ajustar factura, calibrar, boletas |
+| **Config. Pagos** ✅ dev | `/pagos/configuracion` | 5 videos: conceptos, copiar de otro año, planes, métodos de pago, modo de facturación |
+| **Config. Morosidad** ✅ dev | `/pagos/morosidad` | 2 videos: día de corte, recordatorios (enlace a Templates de Correo) |
+| **Config. Nómina** ✅ dev | `/pagos/nomina/configuracion` | 4 videos: conceptos, períodos, retenciones, parafiscales |
 
 ### teacher (segunda tanda)
 Bienvenida (`/teacher/dashboard`), Áreas (`/teacher/materias`), Registrar notas
@@ -164,6 +174,7 @@ flota suave solo si el usuario no pidió menos movimiento.
 - `supabase/migrations/20261220180000_tutoriales_pagos_dashboard_estado_morosos.sql` — Dashboard de Pagos, Estado de Cuenta y Morosos.
 - `supabase/migrations/20261220200000_tutoriales_pagos_ingresos_reporte.sql` — Ingresos y Reporte de Pagos.
 - `supabase/migrations/20261221100000_tutoriales_nomina.sql` — las 5 pantallas de Nómina.
+- `supabase/migrations/20261221200000_tutoriales_ajustes.sql` — las 11 pantallas de Ajustes del Colegio.
 - `scripts/tutorial-videos/` — grabador de los videos (guiones por pantalla en `videos/`).
 - `src/lib/tutorials/` — tipos y reglas puras (qué tutorial toca en una ruta, cuándo se abre solo,
   URL de los videos), con tests.
@@ -173,5 +184,5 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
-  Nómina; siguen los Ajustes (Config. Nómina, Config. Pagos…) y el resto. `/ayuda` (1.3), teacher y representative (1.4).
+  Nómina y las 11 de Ajustes del Colegio; sigue el resto. `/ayuda` (1.3), teacher y representative (1.4).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).

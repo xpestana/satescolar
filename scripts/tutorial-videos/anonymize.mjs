@@ -28,7 +28,11 @@ const ADDRESS = /(address|direccion|domicilio)/i;
 const PHOTO = /(photo|foto|avatar)/i;
 const FREE_TEXT = /^(notes?|notas?|observations?|observaciones|comentarios?)$/i;
 // "name" es ambiguo (planes, conceptos, colegio): solo se cambia dentro de personas.
-const PERSON_PARENT = /^(\w*profiles?|\w*invoice\w*|representatives?|students?|families|family|rows|members|people|persons|guardians?|\w*beneficiar\w*|beneficiary_snapshot|teachers?)$/i;
+const PERSON_PARENT = /^(users?|user_metadata|\w*profiles?|\w*invoice\w*|representatives?|students?|families|family|rows|members|people|persons|guardians?|\w*beneficiar\w*|beneficiary_snapshot|teachers?)$/i;
+
+// Funciones o RPC que cambian datos (por su nombre) y escrituras permitidas.
+const WRITE_NAME = /(^|[_-])(create|update|delete|insert|upsert|set|save|remove|add|approve|pay|void|cancel|undo|mark|register|record|send|toggle|import|copy|clone|close|open|reset|invite|enroll|assign|generate)([_-]|$)/i;
+const WRITE_ALLOWED = /^user_tutorial_status$/;
 
 function hash(s) {
   let h = 2166136261;
@@ -71,7 +75,7 @@ export function createAnonymizer() {
     if (ADDRESS.test(key)) return `Av. Principal, casa ${(hash(v) % 90) + 10}, Ciudad Guayana`;
     if (NAME_FIRST.test(key)) return mapName(v, FIRST);
     if (NAME_LAST.test(key)) return mapName(v, LAST);
-    if (key === "name" && PERSON_PARENT.test(parent)) return mapName(v, LAST);
+    if (key === "name" && PERSON_PARENT.test(parent) && !/^permission_profiles?$|template/i.test(parent)) return mapName(v, LAST);
     // Red de seguridad: cualquier correo que quede dentro de un texto.
     return v.includes("@") ? v.replace(ANY_EMAIL, (m) => `persona${digits(m, 4)}@correo.com`) : v;
   };
@@ -111,10 +115,25 @@ export function createAnonymizer() {
 /** Conecta el anonimizador a todas las llamadas a la API de Supabase del contexto. */
 export async function anonymizeContext(context, ref) {
   const anon = createAnonymizer();
-  await context.route(`https://${ref}.supabase.co/rest/v1/**`, async (route) => {
+  // También las funciones (p. ej. get-user-emails trae nombres y correos de los usuarios).
+  await context.route(new RegExp(`^https://${ref}\\.supabase\\.co/(rest|functions)/v1/`), async (route) => {
     const req = route.request();
+    // Seguro: durante la grabación nada se guarda. Se bloquea toda escritura a tablas y las
+    // funciones o RPC con nombre de acción; solo pasa el estado visto de los tutoriales.
+    const name = new URL(req.url()).pathname.split("/").pop() ?? "";
+    const callable = /\/(rpc|functions\/v1)\//.test(new URL(req.url()).pathname);
+    const writes = callable ? WRITE_NAME.test(name) : !["GET", "HEAD", "OPTIONS"].includes(req.method());
+    if (writes && !WRITE_ALLOWED.test(name)) {
+      console.warn(`  BLOQUEADO ${req.method()} ${name}`);
+      return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ message: "Bloqueado en la grabación" }) });
+    }
     const post = req.postData();
-    const res = await route.fetch({ url: anon.unfake(req.url()), postData: post ? anon.unfake(post) : undefined });
+    let res;
+    try {
+      res = await route.fetch({ url: anon.unfake(req.url()), postData: post ? anon.unfake(post) : undefined });
+    } catch {
+      return route.abort().catch(() => {}); // contexto cerrado o red caída: no tumbar la grabación
+    }
     const type = res.headers()["content-type"] ?? "";
     if (!type.includes("json")) return route.fulfill({ response: res });
     let body;
