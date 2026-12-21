@@ -3,6 +3,7 @@ import {
   buildHistory,
   cleanAnswerText,
   isHelpChatRole,
+  hasRateWidget,
   isSafeAppRoute,
   lastTopicRoute,
   suggestionsFor,
@@ -45,5 +46,10 @@ describe("helpChat", () => {
   it("suggests the screen's questions, or general ones", () => {
     expect(suggestionsFor(["¿Cómo registro un pago?", "Intro"])).toEqual(["¿Cómo registro un pago?"]);
     expect(suggestionsFor([])).toHaveLength(3);
+  });
+
+  it("knows the screens with the exchange-rate box", () => {
+    expect(hasRateWidget("/pagos/registro")).toBe(true);
+    expect(hasRateWidget("/school/dashboard")).toBe(false);
   });
 });

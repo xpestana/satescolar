@@ -93,3 +93,10 @@ export function suggestionsFor(stepTitles: string[]): string[] {
   const own = stepTitles.filter((t) => t.trim().endsWith("?")).slice(0, 3);
   return own.length ? own : GENERAL_SUGGESTIONS;
 }
+
+/** Screens with the floating exchange-rate box at the bottom left (ExchangeRateWidget). */
+const RATE_WIDGET_ROUTES = ["/pagos/registro", "/pagos/nomina/registro"];
+
+export function hasRateWidget(pathname: string): boolean {
+  return RATE_WIDGET_ROUTES.includes(pathname.replace(/\/+$/, ""));
+}
