@@ -17,21 +17,33 @@ ROMERO ROSALES RUIZ SALAZAR SALAS SANCHEZ SANTANA SILVA SOTO SUAREZ TORRES URDAN
 VELASQUEZ VERA VILLEGAS ZAMBRANO ZAMORA ALFONZO ARAUJO BRITO CABRERA COLMENARES GUEVARA MATA MOTA OSORIO`.split(/\s+/);
 
 const NAME_FIRST = /(^|_)(primer_nombre|segundo_nombre|nombres?|first_name)($|_)/i;
-const NAME_LAST = /(apellido|last_name|surname|display_name|family_name|full_name|invoice_name|razon_social|representative_name|student_name|beneficiary_name|sent_by_name|titular|account_holder)/i;
+const NAME_LAST = /(apellido|last_name|surname|display_name|family_name|full_name|invoice_name|razon_social|representative_name|student_name|beneficiary_name|sent_by_name|titular|account_holder|contact_name)/i;
 const EMAIL = /(email|correo)/i;
+// Nombres de cargos en planillas y certificaciones (director, coordinador, funcionario…).
+const ROLE_NAME = /^(director|coordinador_control_estudio|funcionario_ministerio|\w*director_name)$/i;
 const PHONE = /(phone|telefono|celular|movil|numero_contacto)/i;
-const DOC = /(^|(?<!tipo)_)(documento|document_id|cedula|rif|ci|tax_id)($|_)/i;
+const DOC = /(^|(?<!tipo)_)(documento|document_id|cedula|rif|ci|tax_id)($|_)|_document$/i;
 const ACCOUNT = /(account_number|numero_cuenta|cuenta)/i;
 const EMAIL_BODY = /^(html_body|body_html|html|message_html)$/i;
 const ANY_EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
 const ADDRESS = /(address|direccion|domicilio)/i;
 const PHOTO = /(photo|foto|avatar)/i;
-const FREE_TEXT = /^(notes?|notas?|observations?|observaciones|comentarios?)$/i;
+const FREE_TEXT = /^(notes?|notas?|comentarios?)$/i;
+const OBSERVATION = /^(observations?|observaciones)$/i;
+// Informes y diagnósticos que redacta el docente: suelen nombrar al estudiante.
+const REPORT_TEXT = {
+  descriptive_report: "El estudiante mostró un buen desempeño durante el momento. Participa en clase, cumple con sus asignaciones y colabora con sus compañeros.",
+  strengths: "Reconoce vocales y consonantes y sigue instrucciones sencillas.",
+  weaknesses: "Se encuentra en proceso de adaptación a las rutinas del aula.",
+  improvements: "Reforzar el proceso de lectura en casa.",
+};
+// Imágenes de firmas y sellos de personas.
+const SIGN_IMAGE = /(firma|sello|signature)_?(url|image|img)$/i;
 // Textos libres de las fichas (trabajo, salud): se cambian por un valor genérico.
 const WORK_TEXT = /(empresa|trabajo|profesion|ocupacion|oficio|cursos)/i;
 const HEALTH_TEXT = /(alergi|medicament|enfermedad|seguro_medico|tratamiento|diagnostico|discapacidad)/i;
 // "name" es ambiguo (planes, conceptos, colegio): solo se cambia dentro de personas.
-const PERSON_PARENT = /^(users?|user_metadata|\w*profiles?|\w*invoice\w*|representatives?|students?|families|family|rows|members|people|persons|guardians?|\w*beneficiar\w*|beneficiary_snapshot|teachers?)$/i;
+const PERSON_PARENT = /^(users?|user_metadata|\w*profiles?|\w*invoice\w*|representatives?|students?|families|family|rows|members|people|persons|guardians?|\w*beneficiar\w*|beneficiary_snapshot|teachers?|\w*signatures?)$/i;
 
 // Funciones o RPC que cambian datos (por su nombre) y escrituras permitidas.
 const WRITE_NAME = /(^|[_-])(create|update|delete|insert|upsert|set|save|remove|add|approve|pay|void|cancel|undo|mark|register|record|send|toggle|import|copy|clone|close|open|reset|invite|enroll|assign|generate)([_-]|$)/i;
@@ -73,12 +85,16 @@ export function createAnonymizer() {
     if (EMAIL_BODY.test(key)) return "<p>Buen día,</p><p>Le enviamos adjunto su recibo de pago.</p><p>Saludos.</p>";
     if (ACCOUNT.test(key)) return `0102${digits(v, 8)}${digits(v + "c", 8)}`;
     if (FREE_TEXT.test(key)) return "Pago de la mensualidad";
+    if (OBSERVATION.test(key)) return "Buen desempeño durante el período.";
+    if (Object.hasOwn(REPORT_TEXT, key)) return REPORT_TEXT[key];
+    if (SIGN_IMAGE.test(key)) return null;
     if (HEALTH_TEXT.test(key)) return "Ninguna";
     if (WORK_TEXT.test(key)) return /empresa/i.test(key) ? "Empresa privada" : "Comerciante";
     if (EMAIL.test(key)) return v.includes("@") ? `familia${digits(v, 4)}@correo.com` : v;
     if (PHONE.test(key)) return `0414-${digits(v, 3)}-${digits(v + "x", 4)}`;
     if (DOC.test(key)) return (v.match(/^[VEJGPvejgp]-?/)?.[0] ?? "") + digits(v, 8);
     if (ADDRESS.test(key)) return `Av. Principal, casa ${(hash(v) % 90) + 10}, Ciudad Guayana`;
+    if (ROLE_NAME.test(key)) return mapName(v, LAST);
     if (NAME_FIRST.test(key)) return mapName(v, FIRST);
     if (NAME_LAST.test(key)) return mapName(v, LAST);
     if (key === "name" && PERSON_PARENT.test(parent) && !/^permission_profiles?$|template/i.test(parent)) return mapName(v, LAST);
