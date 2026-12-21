@@ -288,6 +288,8 @@ Orden acordado:
 3. **Módulo IA** de pago: chat de docentes, administradores y coordinadores; consejo por estudiante
    según sus notas (siempre con aviso de IA); redacción asistida de boletas de primaria, preescolar
    y diagnóstico.
+   Incluye consultas de datos reales con herramientas (morosos, notas, asistencia), solo lectura y
+   con los permisos del usuario: ver 4d de desc/21.
 
 ## Otros cabos sueltos (menores)
 

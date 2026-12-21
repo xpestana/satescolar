@@ -234,6 +234,30 @@ módulo). Nunca estudiantes ni, por ahora, representantes.
   guarda solo.**
 - Mismas reglas de privacidad que 4b (sin nombres al modelo).
 
+### 4d. Consultas de datos reales (herramientas tipo MCP) — anotado 2026-12-21
+Preguntas como *"dame las notas de tal alumno"*, *"¿qué familias están morosas?"* o *"¿quién faltó
+hoy?"*. Gemma 4 en Workers AI acepta herramientas (`tools`, *function calling*): la IA elige la
+función, la Edge Function la ejecuta y la IA responde con el resultado. **Va en el Módulo IA de
+pago, no en el chat de ayuda gratis.**
+
+- **Solo lectura.** Primeras funciones: morosos, notas de un estudiante, asistencia del día; luego
+  estado de cuenta de una familia, inscritos por grado, buscar estudiante. Nunca funciones que
+  guarden, paguen o borren.
+- **Con la sesión del usuario**, no con `service_role`: RLS decide qué ve. Además cada función
+  revisa el permiso (`payments.view`, `grades.view`, …) y el módulo antes de correr.
+- **Los datos los muestra la app**, en una tabla con los valores reales; la IA solo explica o
+  resume, para que nunca invente ni cambie una nota o un monto.
+- **Varias coincidencias** ("María"): pregunta cuál antes de mostrar; siempre dice de quién son.
+- **Privacidad:** nombres y notas de menores viajan a Cloudflare (no los guarda ni entrena). Mandar
+  lo mínimo (sin cédulas), ponerlo en los términos de uso y registrar quién consultó qué y cuándo.
+- **Inyección por los datos:** un nombre u observación puede traer texto que intente dar órdenes;
+  los resultados se pasan como datos y la IA no tiene más poder que leer.
+- **Costo:** dos llamadas a la IA más el resultado en contexto, ~60–150 neurons por pregunta (frente
+  a ~21 del chat de ayuda): sale del plan gratis rápido, ~$0,001 por pregunta. Encaja con el cobro
+  del módulo y sus límites de uso.
+- **Trabajo estimado:** unos días para las 4–5 primeras funciones, sobre la misma Edge Function,
+  el mismo chat y la mascota.
+
 ### Otras ideas (después)
 - Observación de la boleta sugerida a partir de las notas.
 - Resumen de un estudiante (notas, asistencia) para el colegio.
@@ -318,6 +342,7 @@ Notas:
 | | 3.3 | Consejo por estudiante con aviso de IA y revisión humana | ⏳ |
 | | 3.4 | Chat de trabajo de docentes, administradores y coordinadores | ⏳ |
 | | 3.5 | Esquema de tokens / créditos | ⏳ |
+| | 3.6 | Consultas de datos reales con herramientas (morosos, notas, asistencia), ver 4d | ⏳ |
 | — | — | Evaluar equipo propio cuando el gasto mensual lo justifique | ⏳ |
 
 ## Por decidir
