@@ -166,8 +166,14 @@ function HelpChatPanel({ userId }: { userId: string }) {
               )}
             </div>
 
-            {entries.map((e) => (
-              <HelpChatMessage key={e.id} entry={e} onRate={rate} onNavigate={() => isMobile && setOpen(false)} />
+            {entries.map((e, i) => (
+              <HelpChatMessage
+                key={e.id}
+                entry={e}
+                question={e.role === "assistant" ? entries[i - 1]?.text : undefined}
+                onRate={rate}
+                onNavigate={() => isMobile && setOpen(false)}
+              />
             ))}
 
             {sending && (

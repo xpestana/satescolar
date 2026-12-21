@@ -90,6 +90,10 @@ describe("parseModelAnswer", () => {
     expect(parseModelAnswer('{"answer":"Escríbenos por WhatsApp.\n\ncategory: bug","category":"bug","route":null,"sources":[]}').answer)
       .toBe("Escríbenos por WhatsApp.");
   });
+  it("removes 'clasifiqué tu solicitud…' sentences", () => {
+    expect(parseModelAnswer('{"answer":"No la tenemos. Clasifiqué tu solicitud como petición.","category":"feature_request","route":null,"sources":[]}').answer)
+      .toBe("No la tenemos.");
+  });
   it("adds the whole best screen so follow-ups find their step", () => {
     const chunks = buildChunks(tutorials, [], menu, owner);
     const ids = retrieve(chunks, { question: "registro un pago", limit: 1 }).map((c) => c.id);
@@ -139,6 +143,16 @@ describe("finalizeAnswer", () => {
       clerkChunks, menu, clerk,
     );
     expect(out.answer).toContain("Usuarios y Permisos");
+  });
+
+  it("gives no button for something SAT Escolar doesn't have, and mentions WhatsApp", () => {
+    const out = finalizeAnswer(
+      { answer: "SAT Escolar todavía no tiene la planilla 31070.", category: "feature_request", route: "/planillas", sources: ["school.pagos-registro#1"] },
+      given, menu, owner,
+    );
+    expect(out.link).toBeNull();
+    expect(out.videos).toEqual([]);
+    expect(out.answer).toContain("WhatsApp");
   });
 
   it("answers off-topic questions with the fixed text", () => {

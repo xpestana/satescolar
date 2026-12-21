@@ -1,20 +1,23 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, PlayCircle, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowRight, MessageCircle, PlayCircle, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { TutorialVideo } from "@/components/tutorials/TutorialVideo";
 import { tutorialMediaUrl } from "@/lib/tutorials/tutorialRules";
 import { cleanAnswerText, isSafeAppRoute, type HelpChatEntry } from "@/lib/help/helpChat";
+import { buildWhatsappUrl, SALES_WHATSAPP_PHONE } from "@/lib/modules/salesContact";
 
 interface HelpChatMessageProps {
   entry: HelpChatEntry;
+  /** The user's question this entry answers (for the pre-filled WhatsApp message). */
+  question?: string;
   onRate: (entryId: string, value: 1 | -1) => void;
   /** Closes the panel after "Ir a …" on small screens. */
   onNavigate: () => void;
 }
 
-export function HelpChatMessage({ entry, onRate, onNavigate }: HelpChatMessageProps) {
+export function HelpChatMessage({ entry, question, onRate, onNavigate }: HelpChatMessageProps) {
   const navigate = useNavigate();
   const [openVideo, setOpenVideo] = useState<string | null>(null);
 
@@ -39,6 +42,22 @@ export function HelpChatMessage({ entry, onRate, onNavigate }: HelpChatMessagePr
       >
         {cleanAnswerText(entry.text)}
       </p>
+
+      {entry.category === "feature_request" && (
+        <Button asChild size="sm" className="h-8 w-fit gap-1.5 bg-emerald-600 hover:bg-emerald-700">
+          <a
+            href={buildWhatsappUrl(
+              SALES_WHATSAPP_PHONE,
+              `Hola 👋. Quiero pedir que SAT Escolar agregue esto: ${(question ?? "").slice(0, 300)}`,
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            Pedirla por WhatsApp
+          </a>
+        </Button>
+      )}
 
       {(entry.link || (entry.videos?.length ?? 0) > 0) && (
         <div className="flex flex-wrap gap-2">
