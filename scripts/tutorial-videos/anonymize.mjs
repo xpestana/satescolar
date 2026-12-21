@@ -26,6 +26,8 @@ const DOC = /(^|(?<!tipo)_)(documento|document_id|cedula|rif|ci|tax_id)($|_)|_do
 const ACCOUNT = /(account_number|numero_cuenta|cuenta)/i;
 const EMAIL_BODY = /^(html_body|body_html|html|message_html)$/i;
 const ANY_EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+// Fecha de nacimiento: se conserva el año (la edad) y se cambian mes y día.
+const BIRTH = /(birth_?date|date_of_birth|fecha_(de_)?nacimiento)/i;
 const ADDRESS = /(address|direccion|domicilio)/i;
 const PHOTO = /(photo|foto|avatar)/i;
 const FREE_TEXT = /^(notes?|notas?|comentarios?)$/i;
@@ -93,6 +95,10 @@ export function createAnonymizer() {
     if (EMAIL.test(key)) return v.includes("@") ? `familia${digits(v, 4)}@correo.com` : v;
     if (PHONE.test(key)) return `0414-${digits(v, 3)}-${digits(v + "x", 4)}`;
     if (DOC.test(key)) return (v.match(/^[VEJGPvejgp]-?/)?.[0] ?? "") + digits(v, 8);
+    if (BIRTH.test(key)) {
+      const m = /^(\d{4})-\d{2}-\d{2}/.exec(v);
+      if (m) return `${m[1]}-${String((hash(v) % 12) + 1).padStart(2, "0")}-${String((hash(v + "d") % 28) + 1).padStart(2, "0")}${v.slice(10)}`;
+    }
     if (ADDRESS.test(key)) return `Av. Principal, casa ${(hash(v) % 90) + 10}, Ciudad Guayana`;
     if (ROLE_NAME.test(key)) return mapName(v, LAST);
     if (NAME_FIRST.test(key)) return mapName(v, FIRST);

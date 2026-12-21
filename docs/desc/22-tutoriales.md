@@ -94,10 +94,11 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | **Inscripciones** ✅ prod | `/inscripciones` | 5 videos: inscribir, por qué no deja inscribir (enlace a Planilla de Inscripción), pendientes, menú de la fila, lista y exportar |
 | **Docentes** ✅ prod | `/registros/docentes` | 5 videos: docente nuevo, ver y corregir, acceso, suspender, lista y exportar |
 | **Centro de Consultas** ✅ prod | `/registros/centro-consultas` | 5 videos: buscar en todos los campos, acciones de la fila, representantes y docentes, columnas y exportar, estadística de matrícula |
-| Áreas / Asignación de Áreas | `/registros/areas`, `/registros/asignacion-areas` | |
-| Notas y Boletas | `/notas/consulta` | |
-| Planillas | `/planillas` | |
-| Supervisión de Aulas | `/school/aula-virtual/supervision` | |
+| **Áreas** ✅ dev | `/registros/areas` | 3 videos: crear, editar y orden, suspender |
+| **Asignación de Áreas** ✅ dev | `/registros/asignacion-areas` | 4 videos: asignar, GCRP (estudiantes uno a uno), informe principal, suspender o eliminar |
+| **Notas y Boletas** ✅ dev | `/notas/consulta` | 9 videos: consultar el plan del docente, nota de bachillerato (enlace a Ajustes de Notas), ajuste ±1, Definitiva Final, primaria (literal e informe), preescolar (informe), boletas, diagnóstico, visibilidad. Las casillas de nota se guardan al salir: en los videos solo se señalan |
+| **Planillas** ✅ dev | `/planillas` | 6 videos: Constructor, plantillas, Sábana de Notas, Resumen Final, Certificación de Notas, datos comunes |
+| **Supervisión de Aulas** ✅ dev | `/school/aula-virtual/supervision` | 2 videos: resumen de aulas, buscar |
 | Asistencias (escáner, registro, dashboard) | `/utilidades/escaner-qr`, `/utilidades/asistencias`, `/utilidades/asistencias-dashboard` | |
 | **Registro de Pagos** ✅ prod | `/pagos/registro` | 9 videos cortos, grabados en modo **por familia** (decisión del 2026-12-20: por ahora solo familia): registrar un pago, abono, descuento, exonerar, historial, asignar/cambiar plan, crear plan o cuota (con botón a Configuración de Pagos), reportes de representantes, tasa del día |
 | **Dashboard Pagos** ✅ prod | `/pagos` | 4 videos: tarjetas de ingresos, tarjetas de deuda, resumen del día y últimos pagos, USD/Bs |
@@ -176,6 +177,7 @@ flota suave solo si el usuario no pidió menos movimiento.
 - `supabase/migrations/20261221100000_tutoriales_nomina.sql` — las 5 pantallas de Nómina.
 - `supabase/migrations/20261221200000_tutoriales_ajustes.sql` — las 11 pantallas de Ajustes del Colegio.
 - `supabase/migrations/20261221300000_tutoriales_comunidad.sql` — las 4 pantallas de Comunidad Escolar.
+- `supabase/migrations/20261221400000_tutoriales_academico.sql` — las 5 pantallas de Académico.
 - `scripts/tutorial-videos/` — grabador de los videos (guiones por pantalla en `videos/`).
 - `src/lib/tutorials/` — tipos y reglas puras (qué tutorial toca en una ruta, cuándo se abre solo,
   URL de los videos), con tests.
@@ -185,5 +187,5 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
-  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; sigue el resto. `/ayuda` (1.3), teacher y representative (1.4).
+  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico en dev; sigue el resto. `/ayuda` (1.3), teacher y representative (1.4).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
