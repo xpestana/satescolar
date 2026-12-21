@@ -99,7 +99,9 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | **Notas y Boletas** ✅ prod | `/notas/consulta` | 9 videos: consultar el plan del docente, nota de bachillerato (enlace a Ajustes de Notas), ajuste ±1, Definitiva Final, primaria (literal e informe), preescolar (informe), boletas, diagnóstico, visibilidad. Las casillas de nota se guardan al salir: en los videos solo se señalan |
 | **Planillas** ✅ prod | `/planillas` | 6 videos: Constructor, plantillas, Sábana de Notas, Resumen Final, Certificación de Notas, datos comunes |
 | **Supervisión de Aulas** ✅ prod | `/school/aula-virtual/supervision` | 2 videos: resumen de aulas, buscar |
-| Asistencias (escáner, registro, dashboard) | `/utilidades/escaner-qr`, `/utilidades/asistencias`, `/utilidades/asistencias-dashboard` | |
+| **Escáner QR** ✅ dev | `/utilidades/escaner-qr` | 3 videos: lector USB (enlace al diseño del carnet), carnet ya registrado, cámara. La respuesta del escaneo se simula con una persona ficticia: no se guarda nada |
+| **Registro de Asistencias** ✅ dev | `/utilidades/asistencias` | 4 videos: consultar, buscar, columnas, exportar. Se graba solo con nombre, cédula y datos de clase visibles (el formulario trae datos de salud) |
+| **Dashboard de Asistencia** ✅ dev | `/utilidades/asistencias-dashboard` | 3 videos: período, gráficos, estudiantes con más inasistencias |
 | **Registro de Pagos** ✅ prod | `/pagos/registro` | 9 videos cortos, grabados en modo **por familia** (decisión del 2026-12-20: por ahora solo familia): registrar un pago, abono, descuento, exonerar, historial, asignar/cambiar plan, crear plan o cuota (con botón a Configuración de Pagos), reportes de representantes, tasa del día |
 | **Dashboard Pagos** ✅ prod | `/pagos` | 4 videos: tarjetas de ingresos, tarjetas de deuda, resumen del día y últimos pagos, USD/Bs |
 | **Estado de Cuenta** ✅ prod | `/pagos/estado-cuenta` | 5 videos: año escolar y buscador, resumen, saldos por concepto, descargar recibo, anular pago. Sin imprimir factura: el botón de la impresora se quitó del estado de cuenta (2026-12-20), ya no se entrega factura por ahí |
@@ -178,6 +180,7 @@ flota suave solo si el usuario no pidió menos movimiento.
 - `supabase/migrations/20261221200000_tutoriales_ajustes.sql` — las 11 pantallas de Ajustes del Colegio.
 - `supabase/migrations/20261221300000_tutoriales_comunidad.sql` — las 4 pantallas de Comunidad Escolar.
 - `supabase/migrations/20261221400000_tutoriales_academico.sql` — las 5 pantallas de Académico.
+- `supabase/migrations/20261221500000_tutoriales_asistencias.sql` — las 3 pantallas de Asistencias.
 - `scripts/tutorial-videos/` — grabador de los videos (guiones por pantalla en `videos/`).
 - `src/lib/tutorials/` — tipos y reglas puras (qué tutorial toca en una ruta, cuándo se abre solo,
   URL de los videos), con tests.
@@ -187,5 +190,5 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
-  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; sigue el resto. `/ayuda` (1.3), teacher y representative (1.4).
+  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias en dev; sigue el resto. `/ayuda` (1.3), teacher y representative (1.4).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
