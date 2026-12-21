@@ -282,9 +282,8 @@ Orden acordado:
    [desc/22-tutoriales.md](desc/22-tutoriales.md). Estado por usuario. ✅ **Listo en producción** el 2026-12-21 para los tres
    roles. Al cambiar una pantalla, actualizar su tutorial ([Convenciones §7](desc/CONVENTIONS.md)).
 2. **Chat de ayuda** gratis (Gemma 4 en Cloudflare Workers AI), solo temas de SAT Escolar.
-   🚧 **En dev** desde el 2026-12-21 para school (detalle en *Chat de ayuda: cómo quedó* de
-   desc/21). Falta: pasarlo a producción (migración 20261221900000, función `help-assistant` y los
-   secretos de Cloudflare en prod) y la pantalla de admin para revisar las preguntas.
+   ✅ **En producción** desde el 2026-12-21 para school (detalle en *Chat de ayuda: cómo quedó*
+   de desc/21). Falta la pantalla de admin para revisar las preguntas sin respuesta.
 3. **Módulo IA** de pago: chat de docentes, administradores y coordinadores; consejo por estudiante
    según sus notas (siempre con aviso de IA); redacción asistida de boletas de primaria, preescolar
    y diagnóstico.

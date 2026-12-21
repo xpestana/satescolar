@@ -3,8 +3,8 @@
 > 🧭 Al implementar cambios de este tema, sigue las [Convenciones de desarrollo](CONVENTIONS.md)
 > (código en inglés, SOLID, pruebas, formato, una responsabilidad por archivo).
 
-> **Estado (2026-12-21):** etapa 1 (tutoriales) ✅ en producción · etapa 2 (chat de ayuda) 🚧 en
-> dev para school, ver *Chat de ayuda: cómo quedó* · etapa 3 (Módulo IA) ⏳. Los precios y
+> **Estado (2026-12-21):** etapa 1 (tutoriales) ✅ en producción · etapa 2 (chat de ayuda) ✅ en
+> producción para school desde el 2026-12-21, ver *Chat de ayuda: cómo quedó* · etapa 3 (Módulo IA) ⏳. Los precios y
 > condiciones de terceros son del 2026-12-20: revisarlos antes de cambiar de proveedor.
 
 ## Hoja de ruta (orden acordado el 2026-12-20)
@@ -162,9 +162,10 @@ detecta (cree que acertó).
 - Cada pregunta resuelta pasa al set de prueba (unas 30 preguntas reales: normales, sin cobertura,
   fuera de tema y con trampa) para comprobar que el chat no empeora al cambiar la guía o el modelo.
 
-## Chat de ayuda: cómo quedó (2026-12-21, en dev)
+## Chat de ayuda: cómo quedó (✅ producción, 2026-12-21)
 - **Quién lo ve:** solo el rol `school` (dueño y sub-usuarios). Botón flotante con la mascota
-  abajo, a la izquierda del menú; en celular ocupa la pantalla.
+  abajo a la izquierda (al lado del cuadro de tasas en Registro de Pagos y de Nómina); en celular
+  ocupa la pantalla.
 - **Fuentes:** los **tutoriales** de la tabla `tutorials` (cada pregunta de un tutorial es una
   guía, con su pantalla y su video) y las **guías generales** de [docs/ayuda](../ayuda/README.md)
   (acceso, menú y módulos, soporte). El menú se lee de `AppSidebar.tsx`. Las dos últimas se
@@ -183,16 +184,19 @@ detecta (cree que acertó).
 - **Gratis:** Cloudflare regala 10.000 neurons al día (se reinicia a las 00:00 UTC). Una pregunta
   usa ~20–40 neurons sin razonamiento. Tope de la función: `HELP_DAILY_NEURON_BUDGET` (9.000 por
   defecto, en `help_usage_daily`) y `HELP_PER_USER_DAILY` (30 preguntas por usuario al día).
-  Al llegar al tope, el chat dice que vuelve mañana.
+  Al llegar al tope, el chat dice que vuelve mañana. Los 10.000 son **por cuenta de Cloudflare**
+  (dev y prod los comparten): prod usa el tope por defecto (9.000) y dev tiene
+  `HELP_DAILY_NEURON_BUDGET=1000`.
+- **Lo que SAT Escolar no tiene** (otra planilla, otro código): lo dice, no manda a una pantalla
+  parecida y muestra «Pedirla por WhatsApp» con el mensaje listo.
 - **Registro:** `help_messages` guarda pregunta, respuesta, categoría (`answered`, `partial`,
   `guide_missing`, `feature_request`, `bug`, `out_of_scope`, `no_access`, `error`,
   `limited`), guías usadas, neurons y el 👍/👎. Solo el admin SAT lee.
 - **Secretos** (Supabase → Edge Functions → Secrets): `CLOUDFLARE_ACCOUNT_ID` y
   `CLOUDFLARE_AI_TOKEN` (token con solo *Workers AI*). Opcionales: `HELP_AI_MODEL`,
   `HELP_DAILY_NEURON_BUDGET`, `HELP_PER_USER_DAILY`.
-- **Pendiente:** pasar a prod (con los secretos en el proyecto de prod), pantalla
-  `/admin/ayuda/preguntas` para revisar lo que falta, y decidir si llega a docentes y
-  representantes.
+- **Pendiente:** pantalla `/admin/ayuda/preguntas` para revisar lo que falta, y decidir si
+  llega a docentes y representantes.
 
 ## Pieza 4 — Módulo IA (etapa 3, de pago)
 Módulo vendible `ai_assistant` en [19-modulos](19-modulos.md). Lo usan **docentes**, el
@@ -332,11 +336,11 @@ Notas:
 | | 1.2 | Catálogo y textos de `school` (bienvenida + cada pantalla); videos de configuración | ⏳ |
 | | 1.3 | Área `/ayuda` y botón "Ver tutorial" | ⏳ |
 | | 1.4 | Catálogo de `teacher` y `representative` | ⏳ |
-| 2 Chat de ayuda | 2.1 | Guía de usuario: los tutoriales + `docs/ayuda/` | 🚧 dev |
-| | 2.2 | Prueba con ~30 preguntas (normales, seguimiento, sin permiso, fuera de tema y trampas): Gemma 4 responde bien | 🚧 dev |
-| | 2.3 | Edge Function `help-assistant` con adaptador de proveedor, límites y registro | 🚧 dev |
-| | 2.4 | Ventana del chat en `DashboardLayout` con la mascota | 🚧 dev |
-| | 2.5 | `help_messages` + 👍/👎 (hecho en dev) · pantalla `/admin/ayuda/preguntas` | ⏳ |
+| 2 Chat de ayuda | 2.1 | Guía de usuario: los tutoriales + `docs/ayuda/` | ✅ prod |
+| | 2.2 | Prueba con ~35 preguntas (normales, seguimiento, sin permiso, fuera de tema y trampas): Gemma 4 responde bien | ✅ |
+| | 2.3 | Edge Function `help-assistant` con adaptador de proveedor, límites y registro | ✅ prod |
+| | 2.4 | Ventana del chat en `DashboardLayout` con la mascota | ✅ prod |
+| | 2.5 | `help_messages` + 👍/👎 (✅ prod) · pantalla `/admin/ayuda/preguntas` | ⏳ |
 | 3 Módulo IA | 3.1 | Módulo `ai_assistant`, permiso para coordinadores, límites de uso | ⏳ |
 | | 3.2 | Redacción asistida: boleta de primaria, preescolar y diagnóstico | ⏳ |
 | | 3.3 | Consejo por estudiante con aviso de IA y revisión humana | ⏳ |
