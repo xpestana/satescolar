@@ -126,7 +126,7 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | **Config. Morosidad** ✅ prod | `/pagos/morosidad` | 2 videos: día de corte, recordatorios (enlace a Templates de Correo) |
 | **Config. Nómina** ✅ prod | `/pagos/nomina/configuracion` | 4 videos: conceptos, períodos, retenciones, parafiscales |
 
-### teacher (segunda tanda) — 🟡 dev
+### teacher (segunda tanda) — ✅ prod
 Migración `20261221700000_tutoriales_docente.sql` (keys `teacher.*`, videos en `tutorials/teacher/`).
 Se graba con `docenteprueba1@email.com` del demo (guiones `scripts/tutorial-videos/videos/docente-*.mjs`).
 Guardar notas, boletas, diagnósticos y asistencias se **simula en el navegador** (`fakeWrites` en
@@ -205,5 +205,5 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
-  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias; Gestión de Correos. Con eso queda todo el sidebar de la escuela. Teacher hecho en dev (8 pantallas, 19 videos). Falta `/ayuda` (1.3) y representative (1.4).
+  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias; Gestión de Correos. Con eso queda todo el sidebar de la escuela. Teacher en prod (8 pantallas, 19 videos). Falta `/ayuda` (1.3) y representative (1.4).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
