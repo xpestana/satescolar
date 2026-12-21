@@ -167,7 +167,10 @@ export async function anonymizeContext(context, ref) {
     let body;
     try {
       const table = new URL(req.url()).pathname.split("/").pop() ?? "";
-      body = JSON.stringify(anon.walk(await res.json(), table, table));
+      let data = anon.walk(await res.json(), table, table);
+      // Un guion puede reflejar aquí lo que simuló guardar (videos/docente-common.mjs, fakeWrites).
+      if (context.__patchResponse) data = context.__patchResponse(table, data);
+      body = JSON.stringify(data);
     } catch {
       return route.fulfill({ response: res });
     }

@@ -7,7 +7,7 @@ import { anonymizeContext } from "./anonymize.mjs";
 import { devSession, VIEW, APP_URL } from "./recorder.mjs";
 
 const [path, out, steps] = process.argv.slice(2);
-const { ref, session } = await devSession("school@email.com");
+const { ref, session } = await devSession(process.env.EMAIL ?? "school@email.com");
 const browser = await chromium.launch({ channel: "msedge", headless: true });
 const context = await browser.newContext({ viewport: { width: Number(process.env.W || 1280), height: Number(process.env.H || 720) }, deviceScaleFactor: 1, locale: "es-VE" });
 await context.addInitScript(
