@@ -144,7 +144,7 @@ Publicar, crear y guardar finales solo se señalan.
 | **Mi Carnet** | `/teacher/carnet` | 1 video (el demo de dev no tiene diseño de carnet: se simula uno) |
 | **Asistencia de Clases** | `/teacher/asistencias` | 3 videos: pasar la lista, historial, resumen |
 
-### representative (segunda tanda) — 🟡 dev
+### representative (segunda tanda) — ✅ prod
 Migración `20261221800000_tutoriales_representante.sql` (keys `representative.*`, videos en
 `tutorials/representative/`). Se graba con la familia sintética `familia.hernandez.paredes@example.com`
 del demo (guiones `scripts/tutorial-videos/videos/representante-*.mjs`). Los métodos de pago y los
@@ -218,5 +218,5 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
-  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias; Gestión de Correos. Con eso queda todo el sidebar de la escuela. Teacher en prod (8 pantallas, 19 videos). Representative hecho en dev (7 pantallas, 18 videos). Falta `/ayuda` (1.3).
+  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias; Gestión de Correos. Con eso queda todo el sidebar de la escuela. Teacher en prod (8 pantallas, 19 videos). Representative en prod (7 pantallas, 18 videos). Falta `/ayuda` (1.3).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
