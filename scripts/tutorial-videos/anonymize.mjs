@@ -19,7 +19,7 @@ VELASQUEZ VERA VILLEGAS ZAMBRANO ZAMORA ALFONZO ARAUJO BRITO CABRERA COLMENARES 
 const NAME_FIRST = /(^|_)(primer_nombre|segundo_nombre|nombres?|first_name)($|_)/i;
 const NAME_LAST = /(apellido|last_name|surname|display_name|family_name|full_name|invoice_name|razon_social|representative_name|student_name|beneficiary_name|sent_by_name|titular|account_holder)/i;
 const EMAIL = /(email|correo)/i;
-const PHONE = /(phone|telefono|celular|movil)/i;
+const PHONE = /(phone|telefono|celular|movil|numero_contacto)/i;
 const DOC = /(^|(?<!tipo)_)(documento|document_id|cedula|rif|ci|tax_id)($|_)/i;
 const ACCOUNT = /(account_number|numero_cuenta|cuenta)/i;
 const EMAIL_BODY = /^(html_body|body_html|html|message_html)$/i;
@@ -27,6 +27,9 @@ const ANY_EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
 const ADDRESS = /(address|direccion|domicilio)/i;
 const PHOTO = /(photo|foto|avatar)/i;
 const FREE_TEXT = /^(notes?|notas?|observations?|observaciones|comentarios?)$/i;
+// Textos libres de las fichas (trabajo, salud): se cambian por un valor genérico.
+const WORK_TEXT = /(empresa|trabajo|profesion|ocupacion|oficio|cursos)/i;
+const HEALTH_TEXT = /(alergi|medicament|enfermedad|seguro_medico|tratamiento|diagnostico|discapacidad)/i;
 // "name" es ambiguo (planes, conceptos, colegio): solo se cambia dentro de personas.
 const PERSON_PARENT = /^(users?|user_metadata|\w*profiles?|\w*invoice\w*|representatives?|students?|families|family|rows|members|people|persons|guardians?|\w*beneficiar\w*|beneficiary_snapshot|teachers?)$/i;
 
@@ -51,10 +54,11 @@ export function createAnonymizer() {
     let i = hash(key) % pool.length;
     let fake = pool[i];
     for (let tries = 0; used.has(fake) && tries < pool.length; tries++) fake = pool[(i = (i + 1) % pool.length)];
-    if (used.has(fake)) fake = `${pool[i]}${words.size}`;
+    // Si ya se usaron todos, se repite un nombre (sin números raros); la búsqueda usa el primero.
+    if (used.has(fake)) fake = pool[hash(key) % pool.length];
     used.add(fake);
     words.set(key, fake);
-    back.set(fake, key);
+    if (!back.has(fake)) back.set(fake, key);
     return fake;
   };
   const sameCase = (model, fake) =>
@@ -69,6 +73,8 @@ export function createAnonymizer() {
     if (EMAIL_BODY.test(key)) return "<p>Buen día,</p><p>Le enviamos adjunto su recibo de pago.</p><p>Saludos.</p>";
     if (ACCOUNT.test(key)) return `0102${digits(v, 8)}${digits(v + "c", 8)}`;
     if (FREE_TEXT.test(key)) return "Pago de la mensualidad";
+    if (HEALTH_TEXT.test(key)) return "Ninguna";
+    if (WORK_TEXT.test(key)) return /empresa/i.test(key) ? "Empresa privada" : "Comerciante";
     if (EMAIL.test(key)) return v.includes("@") ? `familia${digits(v, 4)}@correo.com` : v;
     if (PHONE.test(key)) return `0414-${digits(v, 3)}-${digits(v + "x", 4)}`;
     if (DOC.test(key)) return (v.match(/^[VEJGPvejgp]-?/)?.[0] ?? "") + digits(v, 8);

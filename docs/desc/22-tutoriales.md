@@ -90,10 +90,10 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | Pantalla | Ruta | Contenido |
 |---|---|---|
 | **Bienvenida** | `/school/dashboard` | Mensaje de bienvenida + videos de configuración: Años y Secciones, Formularios, Planilla de Inscripción, Usuarios y Permisos, Carnet, Templates de Correo (y Config. Pagos / Notas si el colegio tiene esos módulos) |
-| Familias | `/registros/familias` | |
-| Inscripciones | `/inscripciones` | |
-| Docentes | `/registros/docentes` | |
-| Centro de Consultas | `/registros/centro-consultas` | |
+| **Familias** ✅ dev | `/registros/familias` | 6 videos: familia nueva, agregar representante o estudiante, ver y corregir, acceso (contraseña o bienvenida), bloquear notas, buscar |
+| **Inscripciones** ✅ dev | `/inscripciones` | 5 videos: inscribir, por qué no deja inscribir (enlace a Planilla de Inscripción), pendientes, menú de la fila, lista y exportar |
+| **Docentes** ✅ dev | `/registros/docentes` | 5 videos: docente nuevo, ver y corregir, acceso, suspender, lista y exportar |
+| **Centro de Consultas** ✅ dev | `/registros/centro-consultas` | 5 videos: buscar en todos los campos, acciones de la fila, representantes y docentes, columnas y exportar, estadística de matrícula |
 | Áreas / Asignación de Áreas | `/registros/areas`, `/registros/asignacion-areas` | |
 | Notas y Boletas | `/notas/consulta` | |
 | Planillas | `/planillas` | |
@@ -175,6 +175,7 @@ flota suave solo si el usuario no pidió menos movimiento.
 - `supabase/migrations/20261220200000_tutoriales_pagos_ingresos_reporte.sql` — Ingresos y Reporte de Pagos.
 - `supabase/migrations/20261221100000_tutoriales_nomina.sql` — las 5 pantallas de Nómina.
 - `supabase/migrations/20261221200000_tutoriales_ajustes.sql` — las 11 pantallas de Ajustes del Colegio.
+- `supabase/migrations/20261221300000_tutoriales_comunidad.sql` — las 4 pantallas de Comunidad Escolar.
 - `scripts/tutorial-videos/` — grabador de los videos (guiones por pantalla en `videos/`).
 - `src/lib/tutorials/` — tipos y reglas puras (qué tutorial toca en una ruta, cuándo se abre solo,
   URL de los videos), con tests.
@@ -184,5 +185,5 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
-  Nómina y las 11 de Ajustes del Colegio; sigue el resto. `/ayuda` (1.3), teacher y representative (1.4).
+  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; sigue el resto. `/ayuda` (1.3), teacher y representative (1.4).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
