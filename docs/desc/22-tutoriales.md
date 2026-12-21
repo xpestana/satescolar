@@ -113,7 +113,7 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 | **Beneficiarios** ✅ prod | `/pagos/nomina/beneficiarios` | 5 videos: nuevo beneficiario, métodos de pago, conceptos fijos, historial y recibo, buscar y datos incompletos |
 | **Retenciones** ✅ prod | `/pagos/nomina/retenciones` | 5 videos: IVA por quincena, comprobante PDF o correo, declarar y enterar, ISLR, comprobante anual |
 | **Correos enviados** ✅ prod | `/pagos/nomina/correos` | 4 videos con correos de ejemplo (dev no tiene): resumen, buscar y filtrar, detalle, Excel |
-| **Gestión de Correos** ✅ dev | `/utilidades/correo` | 3 videos: destinatarios, escribir y enviar (enlace a los colores del carnet), historial. «Enviar Correo» solo se señala. La vista previa (iframe aislado) se pinta a medias en la captura: al grabar se muestra su mismo HTML en un bloque de la página |
+| **Gestión de Correos** ✅ prod | `/utilidades/correo` | 3 videos: destinatarios, escribir y enviar (enlace a los colores del carnet), historial. «Enviar Correo» solo se señala. La vista previa (iframe aislado) se pinta a medias en la captura: al grabar se muestra su mismo HTML en un bloque de la página |
 | **Años y Secciones** ✅ prod | `/school/configuraciones/anos-secciones` | 3 videos: año nuevo, año activo, agregar sección |
 | **Formularios** ✅ prod | `/school/configuraciones/formularios` | 4 videos: cuáles hay, agregar campo, obligatorio u oculto, grupos |
 | **Planilla de Inscripción** ✅ prod | `/school/configuraciones/inscripcion-campos` | 4 videos: encabezado y pie, firmas, modal de inscripción, secciones |
@@ -191,5 +191,5 @@ flota suave solo si el usuario no pidió menos movimiento.
 
 ## Pendiente
 - Tutoriales de cada pantalla de school (fase 1.2): hechas las 6 pantallas de Pagos y las 5 de
-  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias; Gestión de Correos en dev. Con eso queda todo el sidebar de la escuela. `/ayuda` (1.3), teacher y representative (1.4).
+  Nómina, las 11 de Ajustes del Colegio y las 4 de Comunidad Escolar; las 5 de Académico; las 3 de Asistencias; Gestión de Correos. Con eso queda todo el sidebar de la escuela. `/ayuda` (1.3), teacher y representative (1.4).
 - Pantalla de admin para editar el catálogo y ver el avance por colegio (puede esperar).
