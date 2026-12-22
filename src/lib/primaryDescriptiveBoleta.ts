@@ -11,6 +11,7 @@ import {
 import { fetchAsBase64, resolveSignatureImages } from "@/lib/image-resolve";
 import { loadLetterheadImages } from "@/lib/ministryLetterhead";
 import { pickBoletaTemplate } from "@/lib/boletaTemplateSelection";
+import { assignmentReportTitle } from "@/lib/assignmentReportTitle";
 
 export { fetchAsBase64 };
 
@@ -127,7 +128,7 @@ async function fetchAssignmentsAndReports(
 ) {
   const { data: assignments } = await supabase
     .from("subject_teacher_assignments" as any)
-    .select("id, is_main_report, teacher_id, subject:subject_id(name, display_order)")
+    .select("id, is_main_report, teacher_id, report_title, subject:subject_id(name, display_order)")
     .eq("school_id", schoolId)
     .eq("section_id", sectionId)
     .eq("school_year_id", yearId)
@@ -161,12 +162,12 @@ async function fetchAssignmentsAndReports(
 
   const main_report =
     mainAssignment && reportMap[mainAssignment.id]
-      ? { subject_name: mainAssignment.subject.name, html: reportMap[mainAssignment.id] }
+      ? { subject_name: assignmentReportTitle(mainAssignment.report_title, mainAssignment.subject.name), html: reportMap[mainAssignment.id] }
       : null;
 
   const especialistas = especialistaAssignments
     .filter((a) => reportMap[a.id])
-    .map((a) => ({ subject_name: a.subject.name, html: reportMap[a.id] }));
+    .map((a) => ({ subject_name: assignmentReportTitle(a.report_title, a.subject.name), html: reportMap[a.id] }));
 
   // FinalGradesTab saves literal/literal_numerico to assignmentIds[0] (not necessarily is_main_report),
   // so search all fetched records for whichever has the values set.

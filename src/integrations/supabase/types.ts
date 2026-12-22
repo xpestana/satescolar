@@ -6561,6 +6561,7 @@ export type Database = {
           id: string
           is_main_report: boolean
           is_suspended: boolean
+          report_title: string | null
           school_id: string
           school_year_id: string
           section_id: string | null
@@ -6573,6 +6574,7 @@ export type Database = {
           id?: string
           is_main_report?: boolean
           is_suspended?: boolean
+          report_title?: string | null
           school_id: string
           school_year_id: string
           section_id?: string | null
@@ -6585,6 +6587,7 @@ export type Database = {
           id?: string
           is_main_report?: boolean
           is_suspended?: boolean
+          report_title?: string | null
           school_id?: string
           school_year_id?: string
           section_id?: string | null

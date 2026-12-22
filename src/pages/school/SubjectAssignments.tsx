@@ -25,12 +25,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardSkeleton } from "@/components/ui/loading-skeletons";
 import { sectionDisplayName } from "@/lib/gradeLevels";
 import { getSubjectTypeLabel, getSubjectTypeShortLabel } from "@/lib/subjectType";
+import { normalizeReportTitle } from "@/lib/assignmentReportTitle";
 
 interface SchoolYear { id: string; year_range: string; is_active: boolean; }
 interface Subject { id: string; name: string; subject_type: string; is_suspended: boolean; }
 interface Teacher { id: string; form_data: any; is_suspended: boolean; document_id: string | null; }
 interface Section { id: string; name: string; grade_level: string; is_technical?: boolean; }
-interface Assignment { id: string; subject_id: string; teacher_id: string; school_year_id: string; school_id: string; section_id: string | null; is_suspended: boolean; }
+interface Assignment { id: string; subject_id: string; teacher_id: string; school_year_id: string; school_id: string; section_id: string | null; is_suspended: boolean; is_main_report?: boolean; report_title?: string | null; }
 
 const GRADE_LABELS: Record<string, string> = {
   pre_maternal: "Pre-Maternal", maternal: "Maternal", inicial: "Inicial",
@@ -342,6 +343,19 @@ export default function SubjectAssignments() {
     onError: () => toast({ variant: "destructive", title: "Error", description: "No se pudo actualizar" }),
   });
 
+  // The heading of this assignment's part of the primaria boleta (specialists sharing the grade's subject).
+  const reportTitleMutation = useMutation({
+    mutationFn: async ({ id, value }: { id: string; value: string | null }) => {
+      const { error } = await supabase.from("subject_teacher_assignments").update({ report_title: value }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["subject-teacher-assignments", schoolId, selectedYearId] });
+      toast({ title: "Título guardado", description: "Así sale esta parte en la boleta" });
+    },
+    onError: () => toast({ variant: "destructive", title: "Error", description: "No se pudo guardar el título" }),
+  });
+
   const suspendMutation = useMutation({
     mutationFn: async ({ id, suspend }: { id: string; suspend: boolean }) => {
       const { error } = await supabase.from("subject_teacher_assignments" as any).update({ is_suspended: suspend } as any).eq("id", id);
@@ -518,6 +532,7 @@ export default function SubjectAssignments() {
                       <TableHead>Docente</TableHead>
                       <TableHead>Sección / Estudiantes</TableHead>
                       <TableHead className="text-center">Inf. Principal</TableHead>
+                      <TableHead title="Cómo se titula esta parte en la boleta descriptiva de primaria">Título en la boleta</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -553,6 +568,27 @@ export default function SubjectAssignments() {
                               disabled={mainReportMutation.isPending}
                               title="Marcar como informe principal en la boleta descriptiva"
                             />
+                          </TableCell>
+                          <TableCell className="min-w-[11rem]">
+                            {a.subjectType === "gcrp" ? (
+                              <span className="text-muted-foreground">—</span>
+                            ) : (
+                              <Input
+                                key={`${a.id}-${a.report_title ?? ""}`}
+                                defaultValue={a.report_title ?? ""}
+                                placeholder={a.subjectName}
+                                maxLength={80}
+                                className="h-8 text-sm"
+                                aria-label={`Título en la boleta de ${a.teacherName}`}
+                                onBlur={(e) => {
+                                  const value = normalizeReportTitle(e.target.value, a.subjectName);
+                                  if (value !== (a.report_title ?? null)) reportTitleMutation.mutate({ id: a.id, value });
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") e.currentTarget.blur();
+                                }}
+                              />
+                            )}
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
