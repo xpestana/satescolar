@@ -29,6 +29,7 @@ import {
   BarChart3,
   Wallet,
   HandCoins,
+  MessageCircleQuestion,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -77,6 +78,7 @@ const navSections: NavSection[] = [
       { label: "Administradores", href: "/admin/administradores", icon: ShieldAlert, requiredRole: "admin" },
       { label: "Colegios", href: "/admin/colegios", icon: GraduationCap, requiredRole: "admin" },
       { label: "Clientes y Cobros", href: "/admin/clientes", icon: HandCoins, requiredRole: "admin" },
+      { label: "Preguntas del Chat", href: "/admin/ayuda/preguntas", icon: MessageCircleQuestion, requiredRole: "admin" },
       { label: "Enviar Email", href: "/admin/enviar-email", icon: Mail, requiredRole: "admin" },
       { label: "Importar Datos", href: "/admin/importar-datos", icon: Upload, requiredRole: "admin" },
       { label: "Importar Calificaciones", href: "/admin/importar-calificaciones", icon: ClipboardCheck, requiredRole: "admin" },

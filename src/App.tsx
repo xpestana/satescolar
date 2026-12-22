@@ -42,6 +42,7 @@ import ImportData from "./pages/admin/ImportData";
 import ImportGrades from "./pages/admin/ImportGrades";
 import ClientsList from "./pages/admin/ClientsList";
 import ClientDetail from "./pages/admin/ClientDetail";
+import HelpQuestions from "./pages/admin/HelpQuestions";
 import RepresentativeDashboard from "./pages/representative/RepresentativeDashboard";
 import RepresentativesList from "./pages/representative/RepresentativesList";
 import RepStudentsList from "./pages/representative/StudentsList";
@@ -391,6 +392,14 @@ const App = () => (
                 element={
                   <ProtectedRoute requiredRole="admin">
                     <ImportGrades />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/ayuda/preguntas"
+                element={
+                  <ProtectedRoute requiredRole="admin">
+                    <HelpQuestions />
                   </ProtectedRoute>
                 }
               />
