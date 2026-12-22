@@ -164,7 +164,7 @@ detecta (cree que acertó).
 
 ## Chat de ayuda: cómo quedó (✅ producción, 2026-12-21)
 - **Quién lo ve:** `school` (dueño y sub-usuarios); `teacher` y `representative` desde el
-  2026-12-22 (🚧 en dev). Botón flotante con la mascota
+  2026-12-22 (✅ producción). Botón flotante con la mascota
   abajo a la izquierda (al lado del cuadro de tasas en Registro de Pagos y de Nómina); en celular
   ocupa la pantalla.
 - **Fuentes:** los **tutoriales** de la tabla `tutorials` (cada pregunta de un tutorial es una
