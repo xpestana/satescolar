@@ -107,6 +107,32 @@ async function loadUserAccess(
   return { role, isOwner: role === "school" && isOwner, permissions, activeModules };
 }
 
+/** Name for "¡Hola, …!": the teacher's first name, the family's surname (one shared account). */
+async function helloName(
+  admin: SupabaseClient,
+  userId: string,
+  email: string | undefined,
+  role: HelpRole,
+  schoolId: string,
+): Promise<string | null> {
+  if (role === "teacher") {
+    const { data } = await admin
+      .from("teachers").select("form_data").eq("user_id", userId).eq("school_id", schoolId).limit(1).maybeSingle();
+    const first = (data as { form_data?: Record<string, unknown> } | null)?.form_data?.primer_nombre;
+    if (typeof first === "string" && first.trim()) return greetingName(first, null);
+  }
+  if (role === "representative") {
+    const { data } = await admin
+      .from("families").select("father_last_name, mother_last_name").eq("user_id", userId).limit(1).maybeSingle();
+    const f = data as { father_last_name?: string | null; mother_last_name?: string | null } | null;
+    const surname = [f?.father_last_name, f?.mother_last_name].filter(Boolean).join(" ").trim();
+    if (surname) return `familia ${surname.toLowerCase().replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase())}`;
+    return null;
+  }
+  const { data: profile } = await admin.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+  return greetingName((profile as { full_name?: string } | null)?.full_name, email);
+}
+
 function utcDayStart(): string {
   const d = new Date();
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString();
@@ -147,10 +173,7 @@ export default async function handler(req: Request): Promise<Response> {
     const role = roleRow.role as HelpRole;
     const schoolId = roleRow.school_id;
 
-    if (body.action === "hello") {
-      const { data: profile } = await admin.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
-      return json({ name: greetingName((profile as { full_name?: string } | null)?.full_name, user.email) });
-    }
+    if (body.action === "hello") return json({ name: await helloName(admin, user.id, user.email, role, schoolId) });
 
     if (body.action === "feedback") {
       const value = Number(body.value);

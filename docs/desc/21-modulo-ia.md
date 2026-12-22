@@ -163,7 +163,8 @@ detecta (cree que acertó).
   fuera de tema y con trampa) para comprobar que el chat no empeora al cambiar la guía o el modelo.
 
 ## Chat de ayuda: cómo quedó (✅ producción, 2026-12-21)
-- **Quién lo ve:** solo el rol `school` (dueño y sub-usuarios). Botón flotante con la mascota
+- **Quién lo ve:** `school` (dueño y sub-usuarios); `teacher` y `representative` desde el
+  2026-12-22 (🚧 en dev). Botón flotante con la mascota
   abajo a la izquierda (al lado del cuadro de tasas en Registro de Pagos y de Nómina); en celular
   ocupa la pantalla.
 - **Fuentes:** los **tutoriales** de la tabla `tutorials` (cada pregunta de un tutorial es una
@@ -195,8 +196,14 @@ detecta (cree que acertó).
 - **Secretos** (Supabase → Edge Functions → Secrets): `CLOUDFLARE_ACCOUNT_ID` y
   `CLOUDFLARE_AI_TOKEN` (token con solo *Workers AI*). Opcionales: `HELP_AI_MODEL`,
   `HELP_DAILY_NEURON_BUDGET`, `HELP_PER_USER_DAILY`.
-- **Pendiente:** pantalla `/admin/ayuda/preguntas` para revisar lo que falta, y decidir si
-  llega a docentes y representantes.
+- **Docentes y representantes:** la app manda el rol con el que actúa el usuario (un empleado puede
+  ser también representante) y cada rol tiene su conversación. Guías propias en
+  `docs/ayuda/teacher` y `docs/ayuda/representative`. No ven módulos inactivos (su menú los
+  oculta) ni el WhatsApp de ventas: lo que no está en su usuario, los errores y los pagos mal
+  registrados se consultan con el colegio; lo que SAT Escolar no tiene queda como sugerencia. Las
+  pantallas con ids (notas de una sección, aula de un estudiante) se ligan a la opción del menú desde
+  la que se abren. Saludo: nombre del docente; «familia <apellidos>» (la cuenta es de la familia).
+- **Pendiente:** pantalla `/admin/ayuda/preguntas` para revisar lo que falta.
 
 ## Pieza 4 — Módulo IA (etapa 3, de pago)
 Módulo vendible `ai_assistant` en [19-modulos](19-modulos.md). Lo usan **docentes**, el
@@ -357,4 +364,3 @@ Notas:
   docentes.
 - Fuente de los datos de comportamiento para los consejos.
 - Texto final del aviso de IA (con abogado).
-- Si el chat de ayuda llega a docentes y representantes, y cuándo.
