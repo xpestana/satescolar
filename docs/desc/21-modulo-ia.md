@@ -203,7 +203,12 @@ detecta (cree que acertó).
   registrados se consultan con el colegio; lo que SAT Escolar no tiene queda como sugerencia. Las
   pantallas con ids (notas de una sección, aula de un estudiante) se ligan a la opción del menú desde
   la que se abren. Saludo: nombre del docente; «familia <apellidos>» (la cuenta es de la familia).
-- **Pendiente:** pantalla `/admin/ayuda/preguntas` para revisar lo que falta.
+- **Revisión del admin (🚧 en dev, 2026-12-22):** `/admin/ayuda/preguntas` (menú *Preguntas del
+  Chat*). Agrupa las preguntas parecidas del mismo rol, sin IA (palabras en común y los mismos
+  números), con conteo de preguntas y colegios. Cada tema se marca Pendiente, Revisada, Guía lista o
+  Descartada (`review_status`). Muestra respuesta, guías usadas, pregunta anterior, 👍/👎 y el uso
+  del día. Lee hasta 1.000 preguntas del período. Lógica en `src/lib/help/helpReview.ts`.
+- **Pendiente del ciclo de mejora:** enlazar el tema con la guía escrita y avisar a quien preguntó.
 
 ## Pieza 4 — Módulo IA (etapa 3, de pago)
 Módulo vendible `ai_assistant` en [19-modulos](19-modulos.md). Lo usan **docentes**, el
@@ -347,7 +352,7 @@ Notas:
 | | 2.2 | Prueba con ~35 preguntas (normales, seguimiento, sin permiso, fuera de tema y trampas): Gemma 4 responde bien | ✅ |
 | | 2.3 | Edge Function `help-assistant` con adaptador de proveedor, límites y registro | ✅ prod |
 | | 2.4 | Ventana del chat en `DashboardLayout` con la mascota | ✅ prod |
-| | 2.5 | `help_messages` + 👍/👎 (✅ prod) · pantalla `/admin/ayuda/preguntas` | ⏳ |
+| | 2.5 | `help_messages` + 👍/👎 (✅ prod) · pantalla `/admin/ayuda/preguntas` (🚧 dev) | 🚧 |
 | 3 Módulo IA | 3.1 | Módulo `ai_assistant`, permiso para coordinadores, límites de uso | ⏳ |
 | | 3.2 | Redacción asistida: boleta de primaria, preescolar y diagnóstico | ⏳ |
 | | 3.3 | Consejo por estudiante con aviso de IA y revisión humana | ⏳ |
