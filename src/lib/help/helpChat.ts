@@ -48,10 +48,11 @@ export interface HelpChatEntry {
 export const HELP_MAX_QUESTION = 500;
 export const HELP_HISTORY_TURNS = 6;
 
-/** Roles that see the chat. School first (the Edge Function checks it too). */
-export const HELP_CHAT_ROLES = ["school"] as const;
+/** Roles that see the chat (the Edge Function checks it too). */
+export const HELP_CHAT_ROLES = ["school", "teacher", "representative"] as const;
+export type HelpChatRole = (typeof HELP_CHAT_ROLES)[number];
 
-export function isHelpChatRole(role: string | null | undefined): boolean {
+export function isHelpChatRole(role: string | null | undefined): role is HelpChatRole {
   return !!role && (HELP_CHAT_ROLES as readonly string[]).includes(role);
 }
 
@@ -82,16 +83,28 @@ export function isSafeAppRoute(route: string | null | undefined): route is strin
   return !!route && route.startsWith("/") && !route.startsWith("//") && !/[\s\\]/.test(route);
 }
 
-const GENERAL_SUGGESTIONS = [
-  "¿Dónde registro un pago?",
-  "¿Cómo inscribo a un estudiante?",
-  "¿Cómo le doy acceso a otra persona del colegio?",
-];
+const GENERAL_SUGGESTIONS: Record<HelpChatRole, string[]> = {
+  school: [
+    "¿Dónde registro un pago?",
+    "¿Cómo inscribo a un estudiante?",
+    "¿Cómo le doy acceso a otra persona del colegio?",
+  ],
+  teacher: [
+    "¿Cómo cargo las notas de una sección?",
+    "¿Cómo paso asistencia de mi clase?",
+    "¿Cómo publico una tarea en el aula virtual?",
+  ],
+  representative: [
+    "¿Dónde veo las notas de mi hijo?",
+    "¿Cómo reporto un pago?",
+    "¿Cómo actualizo los datos de mi familia?",
+  ],
+};
 
-/** Quick questions: the ones the current screen's tutorial answers, or general ones. */
-export function suggestionsFor(stepTitles: string[]): string[] {
+/** Quick questions: the ones the current screen's tutorial answers, or general ones of the role. */
+export function suggestionsFor(stepTitles: string[], role: HelpChatRole = "school"): string[] {
   const own = stepTitles.filter((t) => t.trim().endsWith("?")).slice(0, 3);
-  return own.length ? own : GENERAL_SUGGESTIONS;
+  return own.length ? own : GENERAL_SUGGESTIONS[role];
 }
 
 /** Screens with the floating exchange-rate box at the bottom left (ExchangeRateWidget). */

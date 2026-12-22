@@ -15,9 +15,11 @@ interface HelpChatMessageProps {
   onRate: (entryId: string, value: 1 | -1) => void;
   /** Closes the panel after "Ir a …" on small screens. */
   onNavigate: () => void;
+  /** School staff get «Pedirla por WhatsApp» for things SAT Escolar doesn't have. */
+  offerWhatsapp?: boolean;
 }
 
-export function HelpChatMessage({ entry, question, onRate, onNavigate }: HelpChatMessageProps) {
+export function HelpChatMessage({ entry, question, onRate, onNavigate, offerWhatsapp = false }: HelpChatMessageProps) {
   const navigate = useNavigate();
   const [openVideo, setOpenVideo] = useState<string | null>(null);
 
@@ -43,7 +45,7 @@ export function HelpChatMessage({ entry, question, onRate, onNavigate }: HelpCha
         {cleanAnswerText(entry.text)}
       </p>
 
-      {entry.category === "feature_request" && (
+      {offerWhatsapp && entry.category === "feature_request" && (
         <Button asChild size="sm" className="h-8 w-fit gap-1.5 bg-emerald-600 hover:bg-emerald-700">
           <a
             href={buildWhatsappUrl(

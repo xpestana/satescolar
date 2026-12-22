@@ -31,7 +31,7 @@ function load(userId: string): Stored {
  * State of the help chat. The conversation lives in sessionStorage (per user): it survives page
  * changes and reloads, and is gone when the tab closes.
  */
-export function useHelpChat(userId: string | null, route: string) {
+export function useHelpChat(userId: string | null, route: string, role: string = "school") {
   const [state, setState] = useState<Stored>(() =>
     userId ? load(userId) : { conversationId: crypto.randomUUID(), entries: [] },
   );
@@ -65,6 +65,7 @@ export function useHelpChat(userId: string | null, route: string) {
           "help-assistant",
           {
             question: text,
+            role,
             route,
             conversation_id: conversationId,
             history: buildHistory(entries),
@@ -105,7 +106,7 @@ export function useHelpChat(userId: string | null, route: string) {
         setSending(false);
       }
     },
-    [route, sending],
+    [route, role, sending],
   );
 
   const rate = useCallback(async (entryId: string, value: 1 | -1) => {
@@ -118,7 +119,7 @@ export function useHelpChat(userId: string | null, route: string) {
     try {
       await invokeEdgeFunction(
         "help-assistant",
-        { action: "feedback", message_id: entry.messageId, value },
+        { action: "feedback", role, message_id: entry.messageId, value },
         "No se pudo guardar tu opinión.",
       );
     } catch {
@@ -127,14 +128,14 @@ export function useHelpChat(userId: string | null, route: string) {
         entries: s.entries.map((e) => (e.id === entryId ? { ...e, feedback: entry.feedback ?? null } : e)),
       }));
     }
-  }, []);
+  }, [role]);
 
   // First name for "¡Hola, Xavier!": asked once per tab, no AI involved.
   const [name, setName] = useState<string | null>(() => sessionStorage.getItem(`${STORAGE_KEY}:name:${userId}`));
   const loadName = useCallback(async () => {
     if (!userId || name) return;
     try {
-      const r = await invokeEdgeFunction<{ name: string | null }>("help-assistant", { action: "hello" }, "");
+      const r = await invokeEdgeFunction<{ name: string | null }>("help-assistant", { action: "hello", role }, "");
       if (r.name) {
         setName(r.name);
         sessionStorage.setItem(`${STORAGE_KEY}:name:${userId}`, r.name);
@@ -142,7 +143,7 @@ export function useHelpChat(userId: string | null, route: string) {
     } catch {
       /* the greeting works without a name */
     }
-  }, [userId, name]);
+  }, [userId, name, role]);
 
   const reset = useCallback(() => {
     setState({ conversationId: crypto.randomUUID(), entries: [] });

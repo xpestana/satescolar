@@ -10,7 +10,13 @@ import { useHelpChat } from "@/hooks/useHelpChat";
 import { useTutorials } from "@/hooks/useTutorials";
 import { Mascot } from "@/components/tutorials/Mascot";
 import { findTutorialForPath } from "@/lib/tutorials/tutorialRules";
-import { hasRateWidget, HELP_MAX_QUESTION, isHelpChatRole, suggestionsFor } from "@/lib/help/helpChat";
+import {
+  hasRateWidget,
+  HELP_MAX_QUESTION,
+  isHelpChatRole,
+  suggestionsFor,
+  type HelpChatRole,
+} from "@/lib/help/helpChat";
 import { HelpChatMessage } from "./HelpChatMessage";
 
 /**
@@ -22,10 +28,11 @@ const OPEN_KEY = "sat-help-chat:open";
 export function HelpChat() {
   const { user, userRole } = useAuth();
   if (!user || !isHelpChatRole(userRole)) return null;
-  return <HelpChatPanel userId={user.id} />;
+  // One conversation per role: a school employee who is also a representative keeps them apart.
+  return <HelpChatPanel key={userRole} userId={userRole === "school" ? user.id : `${user.id}:${userRole}`} chatRole={userRole} />;
 }
 
-function HelpChatPanel({ userId }: { userId: string }) {
+function HelpChatPanel({ userId, chatRole }: { userId: string; chatRole: HelpChatRole }) {
   const { pathname } = useLocation();
   const isMobile = useIsMobile();
   // Payment and payroll registration have the exchange-rate box bottom left: sit next to it.
@@ -39,15 +46,15 @@ function HelpChatPanel({ userId }: { userId: string }) {
     try { sessionStorage.setItem(OPEN_KEY, v ? "1" : "0"); } catch { /* ignore */ }
   };
   const [draft, setDraft] = useState("");
-  const { entries, sending, ask, rate, reset, name, loadName } = useHelpChat(userId, pathname);
+  const { entries, sending, ask, rate, reset, name, loadName } = useHelpChat(userId, pathname, chatRole);
   const { role, tutorials } = useTutorials();
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const suggestions = useMemo(() => {
     const t = findTutorialForPath(tutorials, role, pathname);
-    return suggestionsFor((t?.steps ?? []).map((s) => s.title ?? ""));
-  }, [tutorials, role, pathname]);
+    return suggestionsFor((t?.steps ?? []).map((s) => s.title ?? ""), chatRole);
+  }, [tutorials, role, pathname, chatRole]);
 
   useEffect(() => {
     if (open) listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -172,6 +179,7 @@ function HelpChatPanel({ userId }: { userId: string }) {
 
             {entries.map((e, i) => (
               <HelpChatMessage
+                offerWhatsapp={chatRole === "school"}
                 key={e.id}
                 entry={e}
                 question={e.role === "assistant" ? entries[i - 1]?.text : undefined}
