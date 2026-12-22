@@ -187,6 +187,10 @@ export function buildSalaryReceipt(input: SalaryReceiptInput): SalaryReceiptData
 
   const grossVes = sumOf(earnings);
   const deductionsVes = sumOf(deductions);
+  // From the lines themselves, not the rounded subtotals: a school that rounds only the net keeps
+  // more decimals per line, and this is the net that was saved and transferred.
+  const rawSum = (list: SalaryReceiptLine[]) => list.reduce((s, l) => s + lineVes(l), 0);
+  const netVes = Math.max(0, round2(rawSum(earnings) - rawSum(deductions)));
 
   return {
     schoolName: input.school.name?.trim() || "—",
@@ -207,7 +211,7 @@ export function buildSalaryReceipt(input: SalaryReceiptInput): SalaryReceiptData
     deductions: [...fixed, ...others.flatMap(rowsOf)],
     grossVes: bs(grossVes),
     deductionsVes: bs(deductionsVes),
-    netVes: bs(Math.max(0, round2(grossVes - deductionsVes))),
+    netVes: bs(netVes),
     notes: input.notes?.trim() || "",
   };
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PayrollPaymentFormModal } from "./PayrollPaymentFormModal";
 import type { MonthPaymentRow } from "@/lib/payroll/contributions/monthBase";
@@ -15,7 +15,12 @@ vi.mock("@/hooks/payroll/usePayrollBeneficiaryConcepts", () => ({
   usePayrollBeneficiaryConcepts: () => ({ own, isFetched: true }),
 }));
 vi.mock("@/hooks/payroll/usePayrollMethods", () => ({ usePayrollMethods: () => ({ methods: [] }) }));
-vi.mock("@/hooks/payroll/usePayrollUsdRate", () => ({ usePayrollUsdRate: () => ({ data: 0 }) }));
+let usdRateMock = 0;
+vi.mock("@/hooks/payroll/usePayrollUsdRate", () => ({ usePayrollUsdRate: () => ({ data: usdRateMock }) }));
+let roundingMock: "line" | "net" = "line";
+vi.mock("@/hooks/payroll/usePayrollSettings", () => ({
+  usePayrollSettings: () => ({ rounding: roundingMock, isFetched: true, isLoading: false }),
+}));
 const edit = vi.fn();
 let editData: unknown = undefined;
 vi.mock("@/hooks/payroll/usePayrollPayments", () => ({
@@ -163,6 +168,57 @@ describe("PayrollPaymentFormModal: conceptos por defecto", () => {
       "Sueldo base",
       "Cesta ticket",
     ]);
+  });
+});
+
+describe("PayrollPaymentFormModal: deducciones en bolívares en un pago en dólares", () => {
+  const concept = (id: string, extra: Record<string, unknown>) => ({
+    id, school_id: "s1", name: id, concept_kind: "earning", default_amount: 0, currency: "USD", is_active: true,
+    is_islr_taxable: true, is_contribution_base: false, is_base_salary: false, is_default: true, default_categories: [], ...extra,
+  });
+
+  beforeEach(() => {
+    register.mockReset();
+    monthRows = [];
+    periodApplies = false;
+    own = [];
+    usdRateMock = 926.36;
+    concepts = [
+      concept("Sueldo base", { default_amount: 25, is_base_salary: true }),
+      concept("S.S.O.", { concept_kind: "deduction", currency: "VES", default_amount: 16.875 }),
+    ];
+  });
+  afterEach(() => {
+    usdRateMock = 0;
+    roundingMock = "line";
+  });
+
+  const open = () =>
+    render(
+      <PayrollPaymentFormModal open onOpenChange={vi.fn()} schoolId="s1" periodId="q2" beneficiary={{ id: "b1", full_name: "Ana Pérez", category: "admin" }} />
+    );
+  const sso = () => register.mock.calls[0][0].items.find((i: { description: string }) => i.description === "S.S.O.");
+
+  it("abre en dólares y deja el SSO en bolívares exactos", () => {
+    open();
+    expect((screen.getByPlaceholderText("Monto") as HTMLInputElement).value).toBe("25");
+    expect((screen.getByPlaceholderText("Monto en Bs") as HTMLInputElement).value).toBe("16.88");
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pago" }));
+    expect(register.mock.calls[0][0].currency).toBe("USD");
+    expect(sso()).toMatchObject({ amount: 0.0182, amount_ves: 16.88 });
+  });
+
+  it("con redondeo solo del neto guarda todos los decimales", () => {
+    roundingMock = "net";
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pago" }));
+    expect(sso().amount_ves).toBe(16.875);
+  });
+
+  it("una línea en dólares se puede pasar a bolívares", () => {
+    open();
+    fireEvent.click(screen.getAllByRole("button", { name: "$" })[0]);
+    expect((screen.getAllByPlaceholderText("Monto en Bs")[0] as HTMLInputElement).value).toBe("23159");
   });
 });
 

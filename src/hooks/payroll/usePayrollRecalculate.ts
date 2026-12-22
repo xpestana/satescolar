@@ -12,6 +12,7 @@ import { usePayrollConcepts } from "@/hooks/payroll/usePayrollConcepts";
 import { usePayrollTaxConfig } from "@/hooks/payroll/usePayrollTaxConfig";
 import { usePayrollContributionConfig } from "@/hooks/payroll/usePayrollContributionConfig";
 import { fetchMonthPayments } from "@/hooks/payroll/usePayrollMonthPayments";
+import { usePayrollSettings } from "@/hooks/payroll/usePayrollSettings";
 
 /**
  * Re-applies the rates in force today to an unpaid payment, and for salaries re-reads the
@@ -24,6 +25,7 @@ export function usePayrollRecalculate(schoolId: string | null | undefined) {
   const { ratesByBeneficiary } = usePayrollAriRates(schoolId);
   const { concepts } = usePayrollConcepts(schoolId);
   const { enabled: contributionsEnabled, parameters: contributionParameters } = usePayrollContributionConfig(schoolId);
+  const { rounding } = usePayrollSettings(schoolId);
 
   return useMutation({
     mutationFn: async (payment: PayrollPaymentRow) => {
@@ -99,6 +101,7 @@ export function usePayrollRecalculate(schoolId: string | null | undefined) {
               unpaidHours: Number((itemsResult.data ?? []).find((i) => i.unpaid_hours)?.unpaid_hours) || 0,
               monthlyHours: beneficiary.monthly_hours,
               paymentsPerMonth: period.period_type === "biweekly" ? 2 : 1,
+              rounding,
               lines: (itemsResult.data ?? [])
                 .filter((i) => !i.withholding_id && !i.contribution_id && !i.unpaid_hours)
                 .map((i) => ({
@@ -106,6 +109,8 @@ export function usePayrollRecalculate(schoolId: string | null | undefined) {
                   concept_kind: i.concept_kind as ConceptKind,
                   description: i.description,
                   amount: i.amount,
+                  // The bolívares saved stay: a line typed in bolívares keeps them exact.
+                  amount_ves: i.amount_ves ?? undefined,
                   receipt_text: i.receipt_text,
                   ...lineFlags(i.concept_id, concepts),
                 })),

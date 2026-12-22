@@ -2,6 +2,7 @@
 
 import type { EditableDocument } from "@/components/payroll/PurchaseDocumentFields";
 import type { PaymentForEdit } from "@/hooks/payroll/usePayrollPaymentForEdit";
+import { round2 } from "@/lib/payroll/calculateNet";
 import type { ConceptKind } from "@/lib/payroll/types";
 import { NO_ISLR_CONCEPT } from "@/lib/payroll/withholdings/beneficiaryFormSchema";
 
@@ -18,12 +19,21 @@ export interface SavedLine {
   concept_id: string | null;
   description: string;
   concept_kind: ConceptKind;
+  /** In the payment's currency, or in bolívares when `inVes`. */
   amount: string;
+  /** A line of a payment in dollars that was typed in bolívares. */
+  inVes: boolean;
   receipt_text: string;
 }
 
 /** The lines typed on a salary payment, without the automatic ones (AR-I, parafiscales, hours). */
-export function linesFromPayment(payment: Pick<PaymentForEdit, "items">): { lines: SavedLine[]; unpaidHours: string } {
+export function linesFromPayment(
+  payment: Pick<PaymentForEdit, "items"> & Partial<Pick<PaymentForEdit, "currency" | "exchange_rate">>
+): { lines: SavedLine[]; unpaidHours: string } {
+  const rate = payment.exchange_rate ?? 0;
+  // In dollars, a line whose bolívares aren't its dollars at the rate was typed in bolívares.
+  const typedInVes = (i: PaymentForEdit["items"][number]) =>
+    payment.currency === "USD" && i.amount_ves != null && round2(i.amount * rate) !== round2(i.amount_ves);
   const hours = payment.items.find((i) => i.unpaid_hours != null)?.unpaid_hours;
   const lines = payment.items
     .filter((i) => !i.withholding_id && !i.contribution_id && i.unpaid_hours == null)
@@ -31,7 +41,8 @@ export function linesFromPayment(payment: Pick<PaymentForEdit, "items">): { line
       concept_id: i.concept_id,
       description: i.description,
       concept_kind: i.concept_kind,
-      amount: String(i.amount),
+      amount: String(typedInVes(i) ? i.amount_ves : i.amount),
+      inVes: typedInVes(i),
       receipt_text: i.receipt_text ?? "",
     }));
   return { lines, unpaidHours: hours ? String(hours) : "" };

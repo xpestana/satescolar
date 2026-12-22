@@ -19,6 +19,8 @@ export interface PaymentForEdit {
     concept_kind: ConceptKind;
     description: string;
     amount: number;
+    /** Exact bolívares of the line; null on lines saved before it existed. */
+    amount_ves: number | null;
     receipt_text: string | null;
     unpaid_hours: number | null;
     withholding_id: string | null;
@@ -65,7 +67,7 @@ export function usePayrollPaymentForEdit(paymentId: string | null | undefined) {
         .from("payroll_payments")
         .select(
           "id, status, currency, exchange_rate, payment_method_id, payment_date, payment_reference, notes, " +
-            "payroll_payment_items(id, concept_id, concept_kind, description, amount, receipt_text, unpaid_hours, withholding_id, contribution_id, created_at), " +
+            "payroll_payment_items(id, concept_id, concept_kind, description, amount, amount_ves, receipt_text, unpaid_hours, withholding_id, contribution_id, created_at), " +
             "payroll_purchase_documents(id, document_type, document_number, control_number, issue_date, taxable_base, exempt_amount, vat_rate_pct, vat_amount, total_amount, islr_concept_id, is_petty_cash, is_vat_not_itemized, is_non_compliant, created_at), " +
             "payroll_withholdings!payroll_withholdings_payment_id_fkey(id, document_id, tax_type, status, rate_pct, is_override, override_reason, voucher_number, requested_voucher_number)"
         )
@@ -94,6 +96,7 @@ export function usePayrollPaymentForEdit(paymentId: string | null | undefined) {
         items: [...(raw.payroll_payment_items ?? [])].sort(byCreation).map((i) => ({
           ...i,
           amount: num(i.amount),
+          amount_ves: i.amount_ves == null ? null : num(i.amount_ves),
           unpaid_hours: i.unpaid_hours == null ? null : num(i.unpaid_hours),
         })),
         documents: [...(raw.payroll_purchase_documents ?? [])].sort(byCreation).map((d) => ({

@@ -847,7 +847,7 @@ El gating es el mismo del resto: `permission` en `AppSidebar.tsx`, `ProtectedRou
 | Beneficiarios (alta, métodos de pago, ficha/historial + recibo PDF) | `/pagos/nomina/beneficiarios` | `payroll.view` / `payroll.register` |
 | Retenciones (IVA, ISLR y comprobante anual) | `/pagos/nomina/retenciones` | `payroll.withholdings` |
 | Correos enviados (registro de correos de nómina + Excel con logo) | `/pagos/nomina/correos` | `payroll.view` |
-| Configuración de Nómina (conceptos, períodos, retenciones y parafiscales) | `/pagos/nomina/configuracion` | `payroll.config` |
+| Configuración de Nómina (conceptos, períodos, retenciones, parafiscales y redondeo) | `/pagos/nomina/configuracion` | `payroll.config` |
 
 ### Datos / Tablas (Supabase, todas con RLS por `school_id`)
 - `payroll_beneficiaries` — beneficiario: `category` (`teacher`/`admin`/`worker`/`other`),
@@ -866,6 +866,8 @@ El gating es el mismo del resto: `permission` en `AppSidebar.tsx`, `ProtectedRou
   no pagar dos veces el mismo período.
 - `payroll_payment_items` — líneas por concepto (earnings/deductions).
 - `payroll_audit_log` — quién creó/aprobó/pagó/anuló y cuándo.
+- `payroll_settings` — ajustes generales por colegio (una fila, se crea al elegir): `rounding_mode`
+  (`line`/`net`, ver *Redondeo de los bolívares*). Sin fila, `line`.
 - `payroll_email_log` — un registro por cada correo de nómina (ver *Correos enviados*). Solo lo
   escriben las Edge Functions (service role); el colegio solo lo lee (`payroll.view`).
 
@@ -1112,6 +1114,30 @@ bolívares (`net_amount_ves`) es la suma de las líneas, no neto en $ × tasa. L
 decimales del BCV. El recibo (PDF y correo) muestra cada línea en dólares y en bolívares. Las líneas
 anteriores, sin `amount_ves`, se convierten como antes. Migración `20261106120000_payroll_item_amount_ves.sql`;
 prueba en `src/lib/payroll/contributions/usdSheet.test.ts`.
+
+**Líneas en bolívares dentro de un pago en dólares (desde el 22/12/2026).** En un pago en USD cada línea
+tiene un botón **$ / Bs** al lado del monto. Una línea en Bs (por ejemplo el SSO fijo de 16,88 Bs, o un
+concepto en VES que sale puesto) guarda sus bolívares exactos en `amount_ves` y en dólares lleva 4
+decimales (0,0182 $), igual que los parafiscales. Antes se convertía a dólares con 2 decimales y se volvía
+a pasar a Bs: 16,88 Bs quedaban en 0,02 $ = 18,53 Bs. Al cambiar de $ a Bs (o al revés) el monto se
+convierte con la tasa del pago. Al editar, una línea cuyos Bs no son sus $ × tasa abre en Bs. Recalcular
+conserva los Bs guardados. El pago abre en la moneda de las **asignaciones** que salen puestas: un sueldo
+en dólares con deducciones en Bs abre en dólares. Código: `src/lib/payroll/lineAmounts.ts` (con pruebas),
+`itemVes` en `buildPaymentDraft.ts` y `linesFromPayment` en `paymentEditForm.ts`.
+
+**Redondeo de los bolívares (Configuración de Nómina → Redondeo, desde el 22/12/2026).** Cada colegio elige:
+- **Cada línea** (`line`, por defecto, como siempre): cada línea se redondea a 2 decimales en Bs y el neto
+  es su suma. SSO 16,88 + LPH 3,66 = 20,54. Así trabaja El Buen Maestro.
+- **Solo el neto** (`net`): las líneas guardan sus Bs con 6 decimales y solo se redondea el neto, como en
+  una hoja de cálculo. SSO 16,875 + LPH 3,65625 = 20,53. Así trabaja Pastor Cortes Vásquez.
+
+`write_payroll_payment_lines` redondea cada `amount_ves` a 2 o 6 decimales según
+`payroll_rounding_mode(school_id)`; `net_amount_ves` siempre se redondea a 2. En la app,
+`buildSalaryPaymentDraft` recibe `rounding` (`roundVes` en `calculateNet.ts`). Las retenciones y los
+parafiscales siguen a 2 decimales. El recibo, el correo y la planilla muestran cada línea con 2 decimales y
+calculan el neto desde las líneas sin redondear, así coincide con el guardado. Cambiar la opción no toca
+pagos registrados: aplica a los que se registren, editen o recalculen después. Migración
+`20261222130000_payroll_rounding_mode.sql`.
 
 **Permiso no justificado por horas.** No es un concepto: al registrar el pago se escriben las horas
 no trabajadas y el sistema agrega la línea "Permiso no justificado (N h)" = horas × (sueldo base del

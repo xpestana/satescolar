@@ -59,7 +59,11 @@ describe("conceptos por defecto al registrar un pago", () => {
 
   it("elige la moneda del pago cuando todos coinciden", () => {
     expect(sharedCurrency(defaultConceptLines([salary, bonus], "worker", []))).toBe("USD");
-    expect(sharedCurrency(defaultConceptLines([salary, loan], "worker", [{ concept_id: "Préstamo", enabled: true, amount: 1 }]))).toBeNull();
+    // A deduction in bolívares doesn't change it: the salary is in dollars.
+    expect(sharedCurrency(defaultConceptLines([salary, loan], "worker", [{ concept_id: "Préstamo", enabled: true, amount: 1 }]))).toBe("USD");
+    const salaryVes = concept("Sueldo Bs", { currency: "VES", is_default: true });
+    expect(sharedCurrency(defaultConceptLines([salary, salaryVes], "worker", []))).toBeNull();
+    expect(sharedCurrency(defaultConceptLines([loan], "worker", [{ concept_id: "Préstamo", enabled: true, amount: 1 }]))).toBe("VES");
   });
 
   it("convierte a la moneda del pago", () => {

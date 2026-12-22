@@ -43,9 +43,14 @@ export function defaultConceptLines(
   );
 }
 
-/** The currency to open the payment in: the one all the filled-in concepts share, if any. */
+/**
+ * The currency to open the payment in: the one the filled-in earnings share, if any. Deductions
+ * don't decide it: a salary in dollars with a fixed deduction in bolívares (the SSO) opens in
+ * dollars, and that line keeps its exact bolívares.
+ */
 export function sharedCurrency(lines: DefaultConceptLine[]): PayrollCurrency | null {
-  const currencies = new Set(lines.map((l) => l.concept.currency));
+  const earnings = lines.filter((l) => l.concept.concept_kind === "earning");
+  const currencies = new Set((earnings.length > 0 ? earnings : lines).map((l) => l.concept.currency));
   return currencies.size === 1 ? [...currencies][0] : null;
 }
 

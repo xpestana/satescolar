@@ -74,7 +74,8 @@ export function buildPayrollSheetRows(payments: SheetPaymentInput[]): SheetRow[]
       type Item = SheetPaymentInput["items"][number];
       const ves = (item: Item) =>
         item.amount_ves != null ? Number(item.amount_ves) : round2((Number(item.amount) || 0) * (isUsd ? rate : 1));
-      const sum = (items: Item[]) => round2(items.reduce((s, i) => s + ves(i), 0));
+      const raw = (items: Item[]) => items.reduce((s, i) => s + ves(i), 0);
+      const sum = (items: Item[]) => round2(raw(items));
 
       const earnings = p.items.filter((i) => i.concept_kind === "earning");
       const deductions = p.items.filter((i) => i.concept_kind === "deduction");
@@ -117,7 +118,8 @@ export function buildPayrollSheetRows(payments: SheetPaymentInput[]): SheetRow[]
         islr,
         otherDeductions: Math.max(0, round2(totalDeductions - ivss - faov - rpe - islr - unpaidHoursVes)),
         totalDeductions,
-        netVes: round2(grossVes - totalDeductions),
+        // From the lines, not the rounded totals: equals the saved net when only the net is rounded.
+        netVes: round2(raw(earnings) - raw(deductions)),
         reference: p.payment_reference?.trim() ?? "",
       };
     })

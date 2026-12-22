@@ -6,6 +6,13 @@ import type { PaymentRegime, PersonType, VatWithholdingMode } from "./withholdin
 export type PayrollCategory = "teacher" | "admin" | "worker" | "board" | "supplier" | "other";
 export type ConceptKind = "earning" | "deduction";
 export type PayrollCurrency = "VES" | "USD";
+
+/**
+ * How a school rounds bolívares (Configuración de Nómina → General). line: each line to 2
+ * decimals and the net is their sum. net: lines keep all their decimals and only the net is
+ * rounded, as on a spreadsheet (16,875 + 3,65625 = 20,53).
+ */
+export type PayrollRounding = "line" | "net";
 export type PayrollPaymentStatus = "draft" | "approved" | "paid" | "voided";
 export type PayrollMethodType = "transfer" | "mobile_payment" | "cash" | "check";
 export type PayrollPeriodType = "biweekly" | "monthly";

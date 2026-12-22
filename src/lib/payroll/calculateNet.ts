@@ -1,7 +1,7 @@
 // Pure payroll math: derive gross/deductions/net from line items and convert to VES.
 // The net is always computed here so the UI never asks the user to type it by hand.
 
-import type { PayrollCurrency, PayrollLineItem } from "./types";
+import type { PayrollCurrency, PayrollLineItem, PayrollRounding } from "./types";
 
 export interface PayrollTotals {
   gross: number;
@@ -13,6 +13,13 @@ export interface PayrollTotals {
 export function round2(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/** Bolívares of one line as the school rounds them: 2 decimals, or 6 when only the net is rounded. */
+export function roundVes(value: number, rounding: PayrollRounding = "line"): number {
+  if (!Number.isFinite(value)) return 0;
+  if (rounding === "line") return round2(value);
+  return Math.round((value + Number.EPSILON) * 1e6) / 1e6;
 }
 
 /** Negative or non-finite amounts are treated as 0 (money is never negative here). */
@@ -50,10 +57,11 @@ export function deductionsExceedEarnings(items: PayrollLineItem[]): boolean {
 export function convertToVes(
   amount: number,
   currency: PayrollCurrency,
-  rateToVes: number
+  rateToVes: number,
+  rounding: PayrollRounding = "line"
 ): number {
   const safe = safeAmount(amount);
-  if (currency === "VES") return round2(safe);
+  if (currency === "VES") return roundVes(safe, rounding);
   const rate = Number.isFinite(rateToVes) && rateToVes > 0 ? rateToVes : 0;
-  return round2(safe * rate);
+  return roundVes(safe * rate, rounding);
 }

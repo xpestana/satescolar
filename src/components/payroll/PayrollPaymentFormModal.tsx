@@ -18,8 +18,10 @@ import { usePayrollContributionConfig } from "@/hooks/payroll/usePayrollContribu
 import { usePayrollMonthPayments } from "@/hooks/payroll/usePayrollMonthPayments";
 import { lineFlags, splitMonthPayments } from "@/lib/payroll/contributions/monthBase";
 import { usePayrollBeneficiaryConcepts } from "@/hooks/payroll/usePayrollBeneficiaryConcepts";
-import { amountInPaymentCurrency, defaultConceptLines, sharedCurrency } from "@/lib/payroll/defaultConcepts";
-import { deductionsExceedEarnings, round2 } from "@/lib/payroll/calculateNet";
+import { usePayrollSettings } from "@/hooks/payroll/usePayrollSettings";
+import { defaultConceptLines, sharedCurrency } from "@/lib/payroll/defaultConcepts";
+import { lineAmounts, prefillAmount, toggleLineCurrency } from "@/lib/payroll/lineAmounts";
+import { deductionsExceedEarnings } from "@/lib/payroll/calculateNet";
 import { formatMoney } from "@/lib/payroll/buildPayrollReceiptData";
 import { METHOD_LABELS, type ConceptKind, type PayrollCategory, type PayrollCurrency } from "@/lib/payroll/types";
 import { buildSalaryPaymentDraft, type MonthBaseSummary } from "@/lib/payroll/withholdings/buildPaymentDraft";
@@ -45,6 +47,8 @@ interface EditableLine {
   description: string;
   concept_kind: ConceptKind;
   amount: string;
+  /** Typed in bolívares inside a payment in dollars: keeps its exact bolívares. */
+  inVes: boolean;
   /** How the line prints on the receipt; copied from the concept and editable for this payment. */
   receipt_text: string;
   showReceiptText?: boolean;
@@ -57,6 +61,7 @@ const newLine = (): EditableLine => ({
   description: "",
   concept_kind: "earning",
   amount: "",
+  inVes: false,
   receipt_text: "",
 });
 
@@ -87,6 +92,7 @@ export function PayrollPaymentFormModal({
   const { ratesByBeneficiary } = usePayrollAriRates(schoolId);
   const { periods } = usePayrollPeriods(schoolId);
   const { enabled: contributionsEnabled, parameters: contributionParameters } = usePayrollContributionConfig(schoolId);
+  const { rounding, isFetched: settingsFetched } = usePayrollSettings(schoolId);
   const period = periods.find((p) => p.id === periodId);
   const applyDeductions = period?.apply_deductions ?? true;
   const monthQuery = usePayrollMonthPayments(beneficiary.id, period?.end_date, open, editPaymentId);
@@ -141,7 +147,7 @@ export function PayrollPaymentFormModal({
   // Once its data is loaded, fill in the concepts this worker usually gets, in the currency they
   // share (so a salary in dollars opens the payment in dollars).
   useEffect(() => {
-    if (!open || prefilled.current || conceptsLoading || !ownFetched) return;
+    if (!open || prefilled.current || conceptsLoading || !ownFetched || !settingsFetched) return;
     prefilled.current = true;
     const defaults = defaultConceptLines(concepts, beneficiary.category ?? "other", own);
     if (defaults.length === 0) return;
@@ -149,24 +155,27 @@ export function PayrollPaymentFormModal({
     changeCurrency(paymentCurrency);
     setLines(
       defaults.map(({ concept, amount }) => {
-        const converted = amountInPaymentCurrency(amount, concept.currency, paymentCurrency, usdRate);
+        const typed = prefillAmount(amount, concept.currency, paymentCurrency, usdRate, rounding);
         return {
           ...newLine(),
           concept_id: concept.id,
           description: concept.name,
           concept_kind: concept.concept_kind,
-          amount: converted ? String(converted) : "",
+          amount: typed?.amount ? String(typed.amount) : "",
+          inVes: typed?.inVes ?? false,
           receipt_text: concept.receipt_text ?? "",
         };
       })
     );
     setPrefilledCount(defaults.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, conceptsLoading, ownFetched, concepts, own, beneficiary.category, usdRate]);
+  }, [open, conceptsLoading, ownFetched, settingsFetched, concepts, own, beneficiary.category, usdRate, rounding]);
 
   // When switching to USD, prefill the current rate.
   function changeCurrency(next: PayrollCurrency) {
     setCurrency(next);
+    // In bolívares every line already is in bolívares.
+    if (next === "VES") setLines((prev) => prev.map((l) => (l.inVes ? { ...l, inVes: false } : l)));
     setExchangeRate(next === "USD" ? (usdRate > 0 ? String(usdRate) : "0") : "1");
   }
   // The dollar rate may arrive after USD was picked.
@@ -196,13 +205,14 @@ export function PayrollPaymentFormModal({
         unpaidHours: Number(unpaidHours) || 0,
         monthlyHours: beneficiary.monthly_hours ?? null,
         paymentsPerMonth: period?.period_type === "biweekly" ? 2 : 1,
+        rounding,
         lines: lines
           .filter((l) => l.amount !== "" && Number(l.amount) > 0)
           .map((l) => ({
             concept_id: l.concept_id,
             description: l.description,
             concept_kind: l.concept_kind,
-            amount: Number(l.amount),
+            ...lineAmounts({ amount: Number(l.amount), inVes: l.inVes }, currency, rate, rounding),
             receipt_text: l.receipt_text.trim() || null,
             ...lineFlags(l.concept_id, concepts),
           })),
@@ -210,7 +220,7 @@ export function PayrollPaymentFormModal({
     [
       lines, concepts, vatEnabled, islrEnabled, parameters, currency, rate, ratesByBeneficiary, beneficiary.id,
       applyDeductions, period?.end_date, month.prior, contributionsEnabled, contributionParameters,
-      unpaidHours, beneficiary.monthly_hours, period?.period_type, draftDate,
+      unpaidHours, beneficiary.monthly_hours, period?.period_type, draftDate, rounding,
     ]
   );
 
@@ -227,18 +237,15 @@ export function PayrollPaymentFormModal({
   const onPickConcept = (key: string, conceptId: string) => {
     const c = concepts.find((x) => x.id === conceptId);
     if (!c) return;
-    // A concept priced in the other currency is converted at the dollar rate: the one typed in a
-    // payment in dollars, the school's current one in a payment in bolívares (whose rate field is 1).
-    let amount = c.default_amount || 0;
-    if (amount && c.currency !== currency) {
-      const usdToVes = currency === "USD" ? rate : usdRate;
-      amount = usdToVes > 0 ? round2(c.currency === "USD" ? amount * usdToVes : amount / usdToVes) : 0;
-    }
+    // A concept in dollars in a payment in bolívares is converted at the school's current rate (the
+    // rate field is 1); one in bolívares in a payment in dollars stays in bolívares, exact.
+    const typed = prefillAmount(c.default_amount || 0, c.currency, currency, currency === "USD" ? rate : usdRate, rounding);
     updateLine(key, {
       concept_id: c.id,
       description: c.name,
       concept_kind: c.concept_kind,
-      amount: amount ? String(amount) : "",
+      amount: typed?.amount ? String(typed.amount) : "",
+      inVes: typed?.inVes ?? false,
       receipt_text: c.receipt_text ?? "",
     });
   };
@@ -447,15 +454,31 @@ export function PayrollPaymentFormModal({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="col-span-4">
+                <div className="col-span-4 flex gap-1">
                   <Input
                     className="h-8 text-xs"
                     type="number"
-                    step="0.01"
-                    placeholder="Monto"
+                    step={rounding === "net" ? "any" : "0.01"}
+                    placeholder={currency === "USD" && l.inVes ? "Monto en Bs" : "Monto"}
+                    aria-label={`Monto de ${l.description || "la línea"}${currency === "USD" ? (l.inVes ? " en bolívares" : " en dólares") : ""}`}
                     value={l.amount}
                     onChange={(e) => updateLine(l.key, { amount: e.target.value })}
                   />
+                  {currency === "USD" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 w-10 shrink-0 px-0 text-xs"
+                      title={l.inVes ? "Monto en bolívares. Pulse para escribirlo en dólares" : "Monto en dólares. Pulse para escribirlo en bolívares"}
+                      onClick={() => {
+                        const next = toggleLineCurrency({ amount: Number(l.amount) || 0, inVes: l.inVes }, rate);
+                        updateLine(l.key, { inVes: next.inVes, amount: next.amount ? String(next.amount) : l.amount === "" ? "" : "0" });
+                      }}
+                    >
+                      {l.inVes ? "Bs" : "$"}
+                    </Button>
+                  )}
                 </div>
                 <div className="col-span-1">
                   <Button

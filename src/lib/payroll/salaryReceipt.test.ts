@@ -28,6 +28,28 @@ const base: SalaryReceiptInput = {
 };
 
 describe("salary receipt", () => {
+  it("a school that rounds only the net: lines at 2 decimals, the net from all their decimals", () => {
+    const r = buildSalaryReceipt({
+      ...base,
+      currency: "USD",
+      exchangeRate: 926.36,
+      contributionsEnabled: false,
+      islrEnabled: false,
+      lines: [
+        { concept_kind: "earning", description: "Salario", amount: 25, amount_ves: 23159, is_base_salary: true },
+        { concept_kind: "earning", description: "Bono", amount: 315, amount_ves: 291803.4 },
+        { concept_kind: "deduction", description: "S.S.O.", amount: 0.0182, amount_ves: 16.875 },
+        { concept_kind: "deduction", description: "L.P.H.", amount: 0.0039, amount_ves: 3.65625 },
+      ],
+    });
+    expect(r.deductions.filter((d) => d.label.startsWith("S.S.O") || d.label.startsWith("L.P.H")).map((d) => d.amount)).toEqual([
+      "16,88",
+      "3,66",
+    ]);
+    expect(r.deductionsVes).toBe("20,53");
+    expect(r.netVes).toBe("314.941,87");
+  });
+
   it("fills the header and the worker grid", () => {
     const r = buildSalaryReceipt(base);
     expect(r).toMatchObject({

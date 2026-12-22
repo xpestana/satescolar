@@ -2,8 +2,8 @@
 // the register RPC. Pure: the same builder fills the preview on screen and the saved payload,
 // and it's reused when a payment is recalculated.
 
-import { calculatePayrollTotals, convertToVes, round2 } from "../calculateNet";
-import type { PayrollCurrency, PayrollLineItem } from "../types";
+import { calculatePayrollTotals, convertToVes, round2, roundVes } from "../calculateNet";
+import type { PayrollCurrency, PayrollLineItem, PayrollRounding } from "../types";
 import { calculateContributions } from "../contributions/calculateContributions";
 import type { PriorPayment } from "../contributions/monthBase";
 import {
@@ -163,8 +163,19 @@ function currencyAmount(ves: number, currency: PayrollCurrency, rate: number): n
 }
 
 /** A typed line in bolívares: converted at the payment's rate and rounded to 2 decimals. */
-export function lineVes(amount: number, currency: PayrollCurrency, rate: number): number {
-  return convertToVes(Math.max(0, amount || 0), currency, rate);
+export function lineVes(amount: number, currency: PayrollCurrency, rate: number, rounding: PayrollRounding = "line"): number {
+  return convertToVes(Math.max(0, amount || 0), currency, rate, rounding);
+}
+
+/** A line's bolívares: its own exact ones when it was typed in bolívares, else the conversion. */
+export function itemVes(
+  item: Pick<PayrollLineItem, "amount" | "amount_ves">,
+  currency: PayrollCurrency,
+  rate: number,
+  rounding: PayrollRounding = "line"
+): number {
+  if (currency === "USD" && item.amount_ves != null) return roundVes(Math.max(0, item.amount_ves), rounding);
+  return lineVes(item.amount, currency, rate, rounding);
 }
 
 function finish(
@@ -178,11 +189,14 @@ function finish(
     contributions: [],
     monthBasePaymentIds: null,
     monthBase: null,
-  }
+  },
+  rounding: PayrollRounding = "line"
 ): PaymentDraft {
   // Lines without their bolívares yet (typed ones, invoices) are converted one by one.
   const withVes = items.map((item) =>
-    item.amount_ves === undefined ? { ...item, amount_ves: lineVes(item.amount, currency, rate) } : item
+    item.amount_ves == null
+      ? { ...item, amount_ves: lineVes(item.amount, currency, rate, rounding) }
+      : { ...item, amount_ves: itemVes(item, currency, rate, rounding) }
   );
   const totals = calculatePayrollTotals(withVes);
   const sumVes = (kind: "earning" | "deduction") =>
@@ -393,6 +407,8 @@ export interface SalaryDraftInput extends TaxContext {
   monthlyHours?: number | null;
   /** Payments the period makes a month: 2 in a fortnight. The base salary line × this = the month. */
   paymentsPerMonth?: number;
+  /** How the school rounds bolívares; "line" when omitted. */
+  rounding?: PayrollRounding;
 }
 
 /**
@@ -406,7 +422,11 @@ function unpaidHoursLine(input: SalaryDraftInput, errors: string[]): { item: Dra
   const usdToVes = input.currency === "USD" ? input.exchangeRate : 1;
   const baseVes = input.lines
     .filter((l) => l.concept_kind === "earning" && l.isBaseSalary)
-    .reduce((sum, l) => sum + Math.max(0, l.amount || 0) * usdToVes, 0);
+    .reduce(
+      (sum, l) =>
+        sum + (input.currency === "USD" && l.amount_ves != null ? Math.max(0, l.amount_ves) : Math.max(0, l.amount || 0) * usdToVes),
+      0
+    );
   if (!input.monthlyHours || input.monthlyHours <= 0) {
     errors.push("Indique en la ficha del trabajador cuántas horas trabaja al mes para descontar las horas no trabajadas.");
     return { item: null, hourlyVes: null };
@@ -455,15 +475,15 @@ export function buildSalaryPaymentDraft(input: SalaryDraftInput): PaymentDraft {
       monthBasePaymentIds: null,
       monthBase: null,
       hourlyVes: unpaid.hourlyVes,
-    });
+    }, input.rounding);
   }
 
   const prior = input.priorPayments ?? [];
   const earnings = input.lines.filter((l) => l.concept_kind === "earning");
   // Each line is converted and rounded on its own, as the school does on its sheet.
-  const ownIslrVes = round2(earnings.filter((l) => l.isTaxable).reduce((sum, l) => sum + lineVes(l.amount, currency, rate), 0));
+  const ownIslrVes = round2(earnings.filter((l) => l.isTaxable).reduce((sum, l) => sum + itemVes(l, currency, rate, input.rounding), 0));
   const ownContributionVes = round2(
-    earnings.filter((l) => l.isContributionBase ?? true).reduce((sum, l) => sum + lineVes(l.amount, currency, rate), 0)
+    earnings.filter((l) => l.isContributionBase ?? true).reduce((sum, l) => sum + itemVes(l, currency, rate, input.rounding), 0)
   );
   // AR-I is a flat %, so only what wasn't discounted yet is added.
   const islrBaseVes = round2(ownIslrVes + prior.filter((p) => !p.applyDeductions).reduce((s, p) => s + p.islrBaseVes, 0));
@@ -572,6 +592,6 @@ export function buildSalaryPaymentDraft(input: SalaryDraftInput): PaymentDraft {
     monthBasePaymentIds: prior.map((p) => p.id),
     monthBase,
     hourlyVes: unpaid.hourlyVes,
-  });
+  }, input.rounding);
 }
 

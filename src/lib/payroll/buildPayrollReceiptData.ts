@@ -88,11 +88,12 @@ export function buildPayrollReceiptData(input: PayrollReceiptInput): PayrollRece
   // Lines saved with their bolívares add up exactly; older lines are converted.
   const lineVes = (item: PayrollLineItem) =>
     !isUsd ? Number(item.amount) || 0 : item.amount_ves != null ? Number(item.amount_ves) : round2((Number(item.amount) || 0) * rate);
-  const sumVes = (kind: "earning" | "deduction") =>
-    round2(input.items.filter((i) => i.concept_kind === kind).reduce((sum, i) => sum + lineVes(i), 0));
-  const grossVes = sumVes("earning");
-  const deductionsVes = sumVes("deduction");
-  const netVes = Math.max(0, round2(grossVes - deductionsVes));
+  const rawVes = (kind: "earning" | "deduction") =>
+    input.items.filter((i) => i.concept_kind === kind).reduce((sum, i) => sum + lineVes(i), 0);
+  const grossVes = round2(rawVes("earning"));
+  const deductionsVes = round2(rawVes("deduction"));
+  // From the lines, not the rounded totals: equals the saved net when the school rounds only the net.
+  const netVes = Math.max(0, round2(rawVes("earning") - rawVes("deduction")));
 
   const toLine = (item: PayrollLineItem): PayrollReceiptLine => ({
     description: item.description?.trim() || "Concepto",

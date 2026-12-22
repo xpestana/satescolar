@@ -137,6 +137,21 @@ export function conceptsGuide(options: { islrEnabled: boolean; contributionsEnab
   };
 }
 
+export function generalConfigGuide(): PayrollGuideContent {
+  return {
+    id: "general-config",
+    title: "¿Cómo redondea la nómina?",
+    steps: [
+      <>Elige cómo redondea el colegio los bolívares: <B>Cada línea</B> o <B>Solo el neto</B>.</>,
+      <>Si la nómina se hace en una hoja de cálculo, compara un recibo: si el neto no da la suma de las líneas redondeadas, el colegio redondea <B>solo el neto</B>.</>,
+    ],
+    notes: [
+      <>Cambiarlo no altera los pagos ya registrados. Aplica a los pagos que se registren, editen o recalculen después.</>,
+      <>En un pago en dólares, cada línea se puede escribir en <B>$</B> o en <B>Bs</B>. Las de bolívares (como el SSO) se guardan con sus bolívares exactos.</>,
+    ],
+  };
+}
+
 export function periodsGuide(): PayrollGuideContent {
   return {
     id: "periods",

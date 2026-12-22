@@ -4499,6 +4499,38 @@ export type Database = {
           },
         ]
       }
+      payroll_settings: {
+        Row: {
+          created_at: string
+          rounding_mode: string
+          school_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          rounding_mode?: string
+          school_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          rounding_mode?: string
+          school_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_settings_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: true
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payroll_tax_parameters: {
         Row: {
           created_at: string
@@ -6944,6 +6976,7 @@ export type Database = {
         Args: { _payment_id: string }
         Returns: string[]
       }
+      payroll_rounding_mode: { Args: { _school_id: string }; Returns: string }
       payroll_sorted_ids: { Args: { _ids: string[] }; Returns: string[] }
       populate_default_primary_indicators: {
         Args: { p_school_id: string }

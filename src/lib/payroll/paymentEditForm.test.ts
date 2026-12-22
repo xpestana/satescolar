@@ -9,6 +9,7 @@ const item = (patch: Partial<PaymentForEdit["items"][number]>): PaymentForEdit["
   concept_kind: "earning",
   description: "",
   amount: 0,
+  amount_ves: null,
   receipt_text: null,
   unpaid_hours: null,
   withholding_id: null,
@@ -39,6 +40,30 @@ describe("linesFromPayment", () => {
     expect(lines.map((l) => l.description)).toEqual(["Sueldo base", "Préstamo"]);
     expect(lines[0]).toMatchObject({ concept_id: "c1", amount: "1500", receipt_text: "Sueldo | {dias} días | {monto}" });
     expect(unpaidHours).toBe("8");
+  });
+});
+
+describe("linesFromPayment in dollars", () => {
+  it("opens in bolívares the lines that were typed in bolívares", () => {
+    const { lines } = linesFromPayment({
+      currency: "USD",
+      exchange_rate: 926.36,
+      items: [
+        item({ description: "Sueldo", amount: 50, amount_ves: 46318 }),
+        item({ concept_kind: "deduction", description: "SSO", amount: 0.0182, amount_ves: 16.88 }),
+        item({ description: "Viejo", amount: 10, amount_ves: null }),
+      ],
+    });
+    expect(lines.map((l) => [l.amount, l.inVes])).toEqual([
+      ["50", false],
+      ["16.88", true],
+      ["10", false],
+    ]);
+  });
+
+  it("never in a payment in bolívares", () => {
+    const { lines } = linesFromPayment({ currency: "VES", exchange_rate: 1, items: [item({ amount: 16.88, amount_ves: 16.88 })] });
+    expect(lines[0]).toMatchObject({ amount: "16.88", inVes: false });
   });
 });
 
