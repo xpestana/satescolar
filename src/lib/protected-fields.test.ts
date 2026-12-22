@@ -14,10 +14,14 @@ describe("student protected fields", () => {
   });
 });
 
-describe("teacher protected fields", () => {
-  it("does not force a second name or second surname, which some teachers lack", () => {
-    expect(isEffectivelyRequired("teacher", "segundo_nombre", false)).toBe(false);
-    expect(isEffectivelyRequired("teacher", "segundo_apellido", false)).toBe(false);
-    expect(isEffectivelyRequired("teacher", "primer_apellido", false)).toBe(true);
+describe("second name and second surname", () => {
+  it("are never forced in any form, since some people lack them", () => {
+    for (const formType of ["teacher", "representative", "student"] as const) {
+      expect(isEffectivelyRequired(formType, "segundo_nombre", false)).toBe(false);
+      expect(isEffectivelyRequired(formType, "segundo_apellido", false)).toBe(false);
+      expect(isEffectivelyRequired(formType, "primer_apellido", false)).toBe(true);
+      // A school can still choose to require them.
+      expect(isEffectivelyRequired(formType, "segundo_apellido", true)).toBe(true);
+    }
   });
 });

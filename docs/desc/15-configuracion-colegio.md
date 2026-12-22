@@ -90,6 +90,10 @@ selects), `placeholder`. Hay **campos protegidos** (siempre obligatorios, no eli
 `src/lib/protected-fields.ts`). En estudiantes incluyen **`fecha_nacimiento`** y **`genero`**
 (o `sexo`), porque la Estadística de matrícula calcula edad y sexo de ellos
 (ver [16-centro-de-consultas](16-centro-de-consultas.md)).
+**Segundo nombre y segundo apellido no son protegidos** en ningún formulario (hay personas que no
+los tienen): vienen como no obligatorios y cada colegio puede marcarlos requeridos con el
+interruptor. Desde `20261222120000_second_name_surname_not_required` (todos los colegios y la
+plantilla base `create_default_form_fields`).
 
 **Tipo de documento (`tipo_documento`, select):** las opciones viven en `form_fields.options`
 (el editor no las cambia). Por defecto: estudiantes `V`, `E`, `CE`, `P`; representantes y docentes
