@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { asksAboutForbidden, buildChunks, greetingName, retrieve, screenAccess, stem, type UserAccess } from "./knowledge";
-import { finalizeAnswer, menuIndex, OUT_OF_SCOPE_ANSWER, parseModelAnswer } from "./prompt";
+import {
+  asksAboutForbidden,
+  buildChunks,
+  entryRoute,
+  greetingName,
+  menuByRoute,
+  retrieve,
+  routeMatches,
+  screenAccess,
+  stem,
+  type UserAccess,
+} from "./knowledge";
+import { buildMessages, finalizeAnswer, menuIndex, noAccessAnswer, OUT_OF_SCOPE_ANSWER, parseModelAnswer } from "./prompt";
 import type { MenuItem, TutorialRow } from "./types";
 
 const menu: MenuItem[] = [
@@ -185,5 +196,54 @@ describe("greetingName", () => {
   it("skips generic mailboxes", () => {
     expect(greetingName(null, "school@email.com")).toBeNull();
     expect(greetingName(null, "info@colegio.com")).toBeNull();
+  });
+});
+
+describe("teachers and representatives", () => {
+  const teacherMenu: MenuItem[] = [
+    { section: "Académico", label: "Áreas", route: "/teacher/materias", permission: null, modules: [] },
+    { section: "Académico", label: "Aula Virtual", route: "/teacher/aula-virtual", permission: null, modules: ["virtual_classroom"] },
+  ];
+  const teacher: UserAccess = { role: "teacher", isOwner: false, permissions: new Set(), activeModules: new Set() };
+  const notas: TutorialRow = {
+    key: "teacher.notas", role: "teacher", route: "/teacher/materias/:assignmentId/notas", title: "Registro de Notas",
+    message: "Aquí cargas las notas.", steps: [{ title: "¿Cómo cargo una nota?", description: "Escribe la nota en la casilla.", video_path: "teacher/notas/01.mp4" }],
+  } as TutorialRow;
+
+  it("matches routes with ids", () => {
+    expect(routeMatches("/teacher/materias/:assignmentId/notas", "/teacher/materias/abc-123/notas")).toBe(true);
+    expect(routeMatches("/teacher/materias/:assignmentId/notas", "/teacher/materias")).toBe(false);
+  });
+
+  it("links nested screens to the menu entry they open from", () => {
+    const by = menuByRoute(teacherMenu);
+    expect(entryRoute("/teacher/materias/:assignmentId/notas", by)).toBe("/teacher/materias");
+    const repBy = menuByRoute([{ section: "", label: "Estudiantes", route: "/representative/estudiantes", permission: null, modules: [] }]);
+    expect(entryRoute("/representative/estudiante/:studentId/notas", repBy)).toBe("/representative/estudiantes");
+    expect(entryRoute("/representative/aula-virtual/:studentId", repBy)).toBe("/representative/estudiantes");
+    const chunks = buildChunks([notas], [], teacherMenu, teacher);
+    expect(chunks.every((c) => c.route === "/teacher/materias")).toBe(true);
+    expect(chunks[0].title).toContain("se abre desde Académico → Áreas");
+  });
+
+  it("hides modules the school doesn't have (teachers don't see locked items)", () => {
+    expect(screenAccess(teacherMenu[1], teacher)).toBe("no_permission");
+    expect(screenAccess(teacherMenu[1], { ...teacher, role: "school" })).toBe("locked");
+    expect(menuIndex(teacherMenu, teacher)).not.toContain("Aula Virtual");
+  });
+
+  it("uses the role's texts: no WhatsApp sales, ask the school", () => {
+    expect(noAccessAnswer("teacher")).toContain("coordinación");
+    expect(noAccessAnswer("representative")).toContain("secretaría");
+    const sys = buildMessages({ question: "x", history: [], menu: teacherMenu, chunks: [], user: teacher, currentRoute: null, currentScreen: null })[0].content;
+    expect(sys).toContain("Hablas con un docente");
+    expect(sys).not.toContain("412-0743558");
+    expect(sys).not.toContain("[BLOQUEADO]");
+    const out = finalizeAnswer({ answer: "SAT Escolar no tiene eso.", category: "feature_request", route: null, sources: [] }, [], teacherMenu, teacher);
+    expect(out.answer).toContain("sugerencia");
+    expect(out.answer).not.toMatch(/whatsapp/i);
+    const na = finalizeAnswer({ answer: "Eso lo maneja el colegio.", category: "no_access", route: "/teacher/materias", sources: [] }, [], teacherMenu, teacher);
+    expect(na.link).toBeNull();
+    expect(na.answer).not.toContain("sugerencia");
   });
 });

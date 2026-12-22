@@ -20,7 +20,9 @@ const entries: HelpChatEntry[] = [
 describe("helpChat", () => {
   it("only school has the chat for now", () => {
     expect(isHelpChatRole("school")).toBe(true);
-    expect(isHelpChatRole("representative")).toBe(false);
+    expect(isHelpChatRole("representative")).toBe(true);
+    expect(isHelpChatRole("teacher")).toBe(true);
+    expect(isHelpChatRole("admin")).toBe(false);
     expect(isHelpChatRole(null)).toBe(false);
   });
 

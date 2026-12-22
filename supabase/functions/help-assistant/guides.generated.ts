@@ -378,7 +378,57 @@ export const STATIC_KNOWLEDGE: Record<string, RoleKnowledge> = {
     ]
   },
   "teacher": {
-    "guides": [],
+    "guides": [
+      {
+        "id": "teacher/acceso#1",
+        "title": "¿Olvidé mi contraseña, cómo entro?",
+        "keywords": "contraseña clave olvidé olvide entrar acceso login recuperar correo",
+        "route": null,
+        "body": "En la pantalla de inicio de sesión pulsa «¿Olvidó su contraseña?», escribe tu correo y te llegará un enlace para crear una contraseña nueva. Revisa también la carpeta de spam. Si no te llega, el colegio puede cambiarte la contraseña: pídeselo a la coordinación o a la secretaría."
+      },
+      {
+        "id": "teacher/acceso#2",
+        "title": "¿Cómo cambio mi contraseña?",
+        "keywords": "cambiar contraseña clave mía propia perfil",
+        "route": null,
+        "body": "SAT Escolar no tiene una opción para cambiar tu contraseña desde adentro. Cierra sesión y usa «¿Olvidó su contraseña?» en la pantalla de inicio, o pídele al colegio que te la cambie."
+      },
+      {
+        "id": "teacher/acceso#3",
+        "title": "¿Cómo cierro sesión?",
+        "keywords": "cerrar sesión salir logout",
+        "route": null,
+        "body": "Pulsa el logo del colegio arriba a la izquierda y elige «Cerrar Sesión». También está el botón de salida abajo del menú, al lado del nombre del colegio."
+      },
+      {
+        "id": "teacher/soporte#1",
+        "title": "Algo no funciona o veo un error, ¿a quién aviso?",
+        "keywords": "soporte ayuda contacto error falla problema no funciona no carga humano persona hablar",
+        "route": null,
+        "body": "Avísale a la coordinación del colegio y mándales una captura de la pantalla con lo que estabas haciendo. El colegio está en contacto directo con el equipo de SAT Escolar."
+      },
+      {
+        "id": "teacher/soporte#2",
+        "title": "No veo un área o una sección que doy, ¿qué hago?",
+        "keywords": "no veo área materia sección grado falta asignación asignada mis áreas",
+        "route": "/teacher/materias",
+        "body": "En «Áreas» solo salen las áreas y secciones que el colegio te asignó. Si falta una, pídele a la coordinación que te la asigne en SAT Escolar; al hacerlo te aparece sola."
+      },
+      {
+        "id": "teacher/soporte#3",
+        "title": "No veo Aula Virtual o Asistencias en mi menú",
+        "keywords": "no veo aula virtual asistencias menú falta opción módulo",
+        "route": null,
+        "body": "Esas opciones aparecen solo si el colegio las tiene activas en SAT Escolar. Si tu colegio no las usa, no salen en tu menú. Consúltalo con la coordinación o la dirección."
+      },
+      {
+        "id": "teacher/soporte#4",
+        "title": "¿Qué es SAT Escolar y qué puedo hacer como docente?",
+        "keywords": "qué es sat escolar sistema plataforma para qué sirve docente qué puedo hacer",
+        "route": null,
+        "body": "SAT Escolar es el sistema de gestión del colegio. Como docente ves tus áreas y secciones, cargas las notas y el diagnóstico, pasas asistencia de clase, usas el aula virtual y tienes tu carnet. Lo que aparece depende de lo que el colegio tenga activo."
+      }
+    ],
     "menu": [
       {
         "section": "",
@@ -422,7 +472,78 @@ export const STATIC_KNOWLEDGE: Record<string, RoleKnowledge> = {
     ]
   },
   "representative": {
-    "guides": [],
+    "guides": [
+      {
+        "id": "representative/acceso#1",
+        "title": "¿Olvidé mi contraseña, cómo entro?",
+        "keywords": "contraseña clave olvidé olvide entrar acceso login recuperar correo",
+        "route": null,
+        "body": "En la pantalla de inicio de sesión pulsa «¿Olvidó su contraseña?», escribe el correo de tu familia y te llegará un enlace para crear una contraseña nueva. Revisa también la carpeta de spam. Si no te llega, el colegio puede cambiarte la contraseña: pídeselo a la secretaría o a la administración."
+      },
+      {
+        "id": "representative/acceso#2",
+        "title": "¿Cómo cambio mi contraseña?",
+        "keywords": "cambiar contraseña clave mía propia perfil",
+        "route": null,
+        "body": "SAT Escolar no tiene una opción para cambiar la contraseña desde adentro. Cierra sesión y usa «¿Olvidó su contraseña?» en la pantalla de inicio, o pídele al colegio que te la cambie."
+      },
+      {
+        "id": "representative/acceso#3",
+        "title": "¿La cuenta es mía o de toda la familia? ¿Cómo cambio el correo de acceso?",
+        "keywords": "cuenta familia correo acceso cambiar correo otro representante entrar papá mamá",
+        "route": null,
+        "body": "La cuenta es de la familia: todos los representantes entran con el mismo correo y ven a los mismos estudiantes. El correo de acceso solo lo puede cambiar el colegio: pídeselo a la secretaría."
+      },
+      {
+        "id": "representative/acceso#4",
+        "title": "¿Cómo cierro sesión?",
+        "keywords": "cerrar sesión salir logout",
+        "route": null,
+        "body": "Pulsa el logo del colegio arriba a la izquierda y elige «Cerrar Sesión». También está el botón de salida abajo del menú."
+      },
+      {
+        "id": "representative/soporte#1",
+        "title": "Algo no funciona o veo un error, ¿a quién aviso?",
+        "keywords": "soporte ayuda contacto error falla problema no funciona no carga humano persona hablar",
+        "route": null,
+        "body": "Avísale al colegio (secretaría o administración) y mándales una captura de la pantalla con lo que estabas haciendo. El colegio está en contacto directo con el equipo de SAT Escolar."
+      },
+      {
+        "id": "representative/soporte#2",
+        "title": "Mi saldo o un pago no está bien, ¿qué hago?",
+        "keywords": "saldo deuda pago mal error monto incorrecto no aparece mi pago reclamo cobro",
+        "route": "/representative/pagos",
+        "body": "En «Pagos» ves lo que el colegio tiene registrado. Si un pago tuyo no aparece o un monto no está bien, comunícate con la administración del colegio: ellos son quienes registran y corrigen los pagos."
+      },
+      {
+        "id": "representative/soporte#3",
+        "title": "No veo a uno de mis hijos",
+        "keywords": "no veo hijo hija estudiante falta otro hermano agregar estudiante",
+        "route": "/representative/estudiantes",
+        "body": "En «Estudiantes» salen los estudiantes ligados a tu familia. Si es un hijo nuevo, agrégalo con «Agregar Estudiante» y el colegio luego lo inscribe. Si ya estudia en el colegio y no te aparece, pídele a la secretaría que lo ligue a tu familia."
+      },
+      {
+        "id": "representative/soporte#4",
+        "title": "No veo las notas o la boleta de mi hijo",
+        "keywords": "no veo notas boleta calificaciones no aparecen no salen publicadas",
+        "route": "/representative/estudiantes",
+        "body": "El colegio decide cuándo publica las notas y las boletas para los representantes. Si todavía no salen, es porque el colegio no las ha publicado; consúltalo con el colegio."
+      },
+      {
+        "id": "representative/soporte#5",
+        "title": "No veo la opción de Pagos en mi menú",
+        "keywords": "no veo pagos menú falta opción",
+        "route": null,
+        "body": "«Pagos» aparece solo si tu colegio lleva los pagos en SAT Escolar. Si no sale, consulta tus pagos directamente con el colegio."
+      },
+      {
+        "id": "representative/soporte#6",
+        "title": "¿Qué es SAT Escolar y qué puedo hacer como representante?",
+        "keywords": "qué es sat escolar sistema plataforma para qué sirve representante qué puedo hacer",
+        "route": null,
+        "body": "SAT Escolar es el sistema del colegio. Como representante ves los datos de tu familia y de tus estudiantes, sus notas y boletas, el aula virtual y tus pagos. Lo que aparece depende de lo que el colegio tenga activo y haya publicado."
+      }
+    ],
     "menu": [
       {
         "section": "",

@@ -2,6 +2,7 @@
 // Workers AI has no prompt cache, so only the relevant chunks go to the model (cheaper, and it
 // keeps the chat inside the free daily allowance).
 import type {
+  HelpRole,
   KnowledgeChunk,
   MenuItem,
   ScreenAccess,
@@ -10,6 +11,8 @@ import type {
 } from "./types.ts";
 
 export interface UserAccess {
+  /** Role the user is acting with (school when absent). */
+  role?: HelpRole;
   isOwner: boolean;
   permissions: ReadonlySet<string>;
   activeModules: ReadonlySet<string>;
@@ -19,8 +22,30 @@ export interface UserAccess {
 export function screenAccess(item: MenuItem | undefined, user: UserAccess): ScreenAccess {
   if (!item) return "ok";
   if (item.permission && !user.isOwner && !user.permissions.has(item.permission)) return "no_permission";
-  if (item.modules.length && !item.modules.some((m) => user.activeModules.has(m))) return "locked";
+  if (item.modules.length && !item.modules.some((m) => user.activeModules.has(m))) {
+    // Teachers and representatives don't see locked items in their menu (only school staff do).
+    return (user.role ?? "school") === "school" ? "locked" : "no_permission";
+  }
   return "ok";
+}
+
+/** Does a route pattern of the tutorials ("/teacher/materias/:assignmentId/notas") match a path? */
+export function routeMatches(pattern: string, path: string): boolean {
+  const a = pattern.replace(/\/+$/, "").split("/");
+  const b = path.replace(/\/+$/, "").split("/");
+  return a.length === b.length && a.every((seg, i) => seg.startsWith(":") ? !!b[i] : seg === b[i]);
+}
+
+/** Screens reached from another one (they have ids in the route) open from this menu entry. */
+const ENTRY_OVERRIDES: Record<string, string> = {
+  "/representative/aula-virtual": "/representative/estudiantes",
+};
+
+export function entryRoute(route: string, byRoute: Map<string, MenuItem>): string {
+  if (byRoute.has(route) || !route.includes("/:")) return route;
+  const base = route.slice(0, route.indexOf("/:"));
+  for (const r of [ENTRY_OVERRIDES[base], base, `${base}s`]) if (r && byRoute.has(r)) return r;
+  return route;
 }
 
 export function menuByRoute(menu: MenuItem[]): Map<string, MenuItem> {
@@ -36,14 +61,18 @@ export function buildChunks(
   const byRoute = menuByRoute(menu);
   const chunks: KnowledgeChunk[] = [];
   for (const t of tutorials) {
-    const item = byRoute.get(t.route);
+    // Nested screens (a section's grades, a student's classroom) link to the menu entry they open from.
+    const entry = entryRoute(t.route, byRoute);
+    const item = byRoute.get(entry);
+    const nested = entry !== t.route;
     const access = screenAccess(item, user);
-    const where = item ? `${item.section ? `${item.section} → ` : ""}${item.label}` : t.title;
+    const menuPath = item ? `${item.section ? `${item.section} → ` : ""}${item.label}` : t.title;
+    const where = nested ? `se abre desde ${menuPath}` : menuPath;
     const steps = (t.steps ?? []).filter((s) => s.title || s.description);
     chunks.push({
       id: t.key,
       screen: t.title,
-      route: t.route,
+      route: entry,
       title: `Pantalla ${t.title} (menú: ${where})`,
       text: `${t.message} Preguntas que explica: ${steps.map((s) => s.title).filter(Boolean).join(" / ")}`,
       keywords: `${where} ${t.title}`,
@@ -54,7 +83,7 @@ export function buildChunks(
       chunks.push({
         id: `${t.key}#${i + 1}`,
         screen: t.title,
-        route: s.link_to?.startsWith("/") ? s.link_to : t.route,
+        route: s.link_to?.startsWith("/") ? entryRoute(s.link_to, byRoute) : entry,
         title: s.title ?? t.title,
         text: s.description ?? "",
         keywords: `${where} ${t.title}`,

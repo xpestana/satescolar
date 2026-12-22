@@ -2,6 +2,8 @@
 // tutorials (read from the DB) and the general guides of docs/ayuda, through Workers AI (Gemma 4).
 // Free for the school: a daily neuron budget keeps it inside Cloudflare's free allowance.
 //
+// Every action may send role: the role the user is acting with (a school employee can also be a
+// representative); it must be one of the user's roles.
 // POST { action?: "ask", question, route?, conversation_id, history?, topic_route? }
 //   topic_route = the link route of the previous answer, so follow-ups keep that screen.
 //   → { message_id, answer, category, link, videos }
@@ -10,8 +12,17 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCallerRole } from "../_shared/callerRole.ts";
 import { createWorkersAiModel, type ChatModel } from "../_shared/ai/workersAi.ts";
-import { asksAboutForbidden, buildChunks, greetingName, retrieve, type UserAccess } from "../_shared/help/knowledge.ts";
-import { buildMessages, finalizeAnswer, NO_ACCESS_ANSWER, parseModelAnswer } from "../_shared/help/prompt.ts";
+import {
+  asksAboutForbidden,
+  buildChunks,
+  entryRoute,
+  greetingName,
+  menuByRoute,
+  retrieve,
+  routeMatches,
+  type UserAccess,
+} from "../_shared/help/knowledge.ts";
+import { buildMessages, finalizeAnswer, noAccessAnswer, parseModelAnswer } from "../_shared/help/prompt.ts";
 import type { HelpRole, TutorialRow } from "../_shared/help/types.ts";
 import { STATIC_KNOWLEDGE } from "./guides.generated.ts";
 
@@ -22,8 +33,8 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-/** Roles that have the chat. School first (docs/desc/21-modulo-ia.md). */
-const ENABLED_ROLES: HelpRole[] = ["school"];
+/** Roles that have the chat (docs/desc/21-modulo-ia.md). */
+const ENABLED_ROLES: HelpRole[] = ["school", "teacher", "representative"];
 const MAX_QUESTION_CHARS = 500;
 const MAX_HISTORY = 6;
 const MAX_HISTORY_CHARS = 600;
@@ -62,6 +73,7 @@ async function loadUserAccess(
   admin: SupabaseClient,
   userId: string,
   schoolId: string,
+  role: HelpRole,
   isOwner: boolean,
 ): Promise<UserAccess> {
   const now = new Date().toISOString();
@@ -76,7 +88,8 @@ async function loadUserAccess(
       .map((m: { module_key: string }) => m.module_key),
   );
   const permissions = new Set<string>();
-  if (!isOwner) {
+  // Teachers and representatives have no permission profiles: their menu has no permission keys.
+  if (role === "school" && !isOwner) {
     const { data: assigns } = await admin
       .from("school_user_profiles")
       .select("profile_id")
@@ -91,7 +104,7 @@ async function loadUserAccess(
       for (const i of items ?? []) permissions.add((i as { permission_key: string }).permission_key);
     }
   }
-  return { isOwner, permissions, activeModules };
+  return { role, isOwner: role === "school" && isOwner, permissions, activeModules };
 }
 
 function utcDayStart(): string {
@@ -127,12 +140,12 @@ export default async function handler(req: Request): Promise<Response> {
     const { data: { user } } = await admin.auth.getUser(authHeader.replace("Bearer ", ""));
     if (!user) return json({ error: "No autorizado" }, 401);
 
-    const roleRow = await getCallerRole(admin, user.id, ENABLED_ROLES, { requireSchool: true });
+    const body = await req.json().catch(() => ({}));
+    const wanted = ENABLED_ROLES.includes(body.role) ? [body.role as HelpRole] : ENABLED_ROLES;
+    const roleRow = await getCallerRole(admin, user.id, wanted, { requireSchool: true });
     if (!roleRow?.school_id) return json({ error: "El chat de ayuda no está disponible para tu usuario." }, 403);
     const role = roleRow.role as HelpRole;
     const schoolId = roleRow.school_id;
-
-    const body = await req.json().catch(() => ({}));
 
     if (body.action === "hello") {
       const { data: profile } = await admin.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
@@ -203,23 +216,29 @@ export default async function handler(req: Request): Promise<Response> {
     const knowledge = STATIC_KNOWLEDGE[role];
     const [tutorials, access] = await Promise.all([
       loadTutorials(admin, role),
-      loadUserAccess(admin, user.id, schoolId, roleRow.is_owner === true),
+      loadUserAccess(admin, user.id, schoolId, role, roleRow.is_owner === true),
     ]);
     const allChunks = buildChunks(tutorials, knowledge.guides, knowledge.menu, access);
+    // The path has ids (/teacher/materias/<id>/notas): find its tutorial and the menu entry it opens from.
+    const currentTutorial = route
+      ? tutorials.find((t) => t.route === route) ?? tutorials.find((t) => routeMatches(t.route, route))
+      : undefined;
+    const routeKey = route ? entryRoute(currentTutorial?.route ?? route, menuByRoute(knowledge.menu)) : null;
     const context = history.filter((h) => h.role === "user").map((h) => h.content).join(" ");
     // Permissions first: a question about a screen the user can't use gets a fixed answer, and
     // the guides of those screens never reach the model.
-    if (asksAboutForbidden(allChunks, { question, context, currentRoute: route || null })) {
-      return reply(await save({ answer: NO_ACCESS_ANSWER, category: "no_access" }), NO_ACCESS_ANSWER, "no_access");
+    if (asksAboutForbidden(allChunks, { question, context, currentRoute: routeKey })) {
+      const fixed = noAccessAnswer(role);
+      return reply(await save({ answer: fixed, category: "no_access" }), fixed, "no_access");
     }
     const chunks = allChunks.filter((c) => c.access !== "no_permission");
     const picked = retrieve(chunks, {
       question,
       context,
-      currentRoute: route || null,
+      currentRoute: routeKey,
       topicRoute: history.length ? topicRoute : null,
     });
-    const currentScreen = tutorials.find((t) => t.route === route)?.title
+    const currentScreen = currentTutorial?.title
       ?? knowledge.menu.find((m) => m.route === route)?.label
       ?? null;
 
@@ -229,7 +248,7 @@ export default async function handler(req: Request): Promise<Response> {
       result = await model.chat({
         messages: buildMessages({
           question, history, menu: knowledge.menu, chunks: picked, user: access,
-          currentRoute: route || null, currentScreen,
+          currentRoute: routeKey, currentScreen,
         }),
         maxTokens: 600,
         temperature: 0.2,

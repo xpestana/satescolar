@@ -64,5 +64,6 @@ export const HELP_CATEGORIES = [
   "feature_request",
   "bug",
   "out_of_scope",
+  "no_access",
 ] as const;
 export type HelpCategory = (typeof HELP_CATEGORIES)[number];
