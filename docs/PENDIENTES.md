@@ -285,7 +285,7 @@ Orden acordado:
    ✅ **En producción** desde el 2026-12-21 para school; docentes y representantes ✅ desde
    el 2026-12-22 (detalle en *Chat de ayuda: cómo quedó*
    de desc/21). La pantalla de admin
-   para revisar las preguntas (`/admin/ayuda/preguntas`) está 🚧 en dev.
+   para revisar las preguntas (`/admin/ayuda/preguntas`) está ✅ en producción.
 3. **Módulo IA** de pago: chat de docentes, administradores y coordinadores; consejo por estudiante
    según sus notas (siempre con aviso de IA); redacción asistida de boletas de primaria, preescolar
    y diagnóstico.
