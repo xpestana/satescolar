@@ -361,6 +361,24 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
     `usePageForFilters` vuelve a la página 1 en el mismo render en que cambia un filtro; con un
     efecto se pedía también la página vieja con la búsqueda nueva.
 
+  **Centro de Consultas (Estudiantes) e Inscripciones con paginación en el servidor (2026-12-26).**
+  Las dos bajaban todos los estudiantes del colegio (más inscripciones, familias y representantes)
+  y filtraban y paginaban en el navegador. Ahora piden su página, con un filtro de sección nuevo:
+  - `get_student_search_page(colegio, año, búsqueda, grado, sección, límite, desplazamiento)`:
+    10 filas y el total. La búsqueda mira cédula, apellidos de la familia y los campos visibles del
+    formulario, sin acentos; los selects geográficos (guardan UUID) se buscan por su nombre con un
+    conjunto de ids calculado una vez (`geo_hits AS MATERIALIZED`; buscar valor por valor tardaba
+    4,5 s y sin `MATERIALIZED` 350 ms).
+  - `get_enrollment_list_page(colegio, año, búsqueda, estado, grado, sección, límite, desplazamiento)`:
+    20 filas, el total y los inscritos (los contadores cubren toda la búsqueda). La familia y el
+    representante principal se piden solo para la página.
+  - Las dos son `INVOKER`, sin `anon`, y solo responden a personal del colegio o al admin.
+    Exportar pide todo de una vez (`_limit` NULL). La página se reinicia con `usePageForFilters`.
+  - Ensayo en dev (colegio Demo, 98 alumnos): en la base 8–23 ms por página o búsqueda y 15 ms la
+    exportación completa (126 KB). Representante, docente y usuario sin rol reciben 0 filas; `anon`
+    recibe 42501 (401 en la API).
+  - Representantes y Docentes del Centro de Consultas siguen paginando en el navegador.
+
 ### H4 — React Query vuelve a pedir en cada montaje
 - `src/App.tsx:91`: `new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })`
   → `staleTime` 0: al navegar entre pantallas se repiten las mismas consultas (años escolares,
@@ -508,6 +526,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
 | 2026-12-15 | H3 | Admin › Usuarios: la lista traía solo 1.000 cuentas (PostgREST `max_rows`). Ahora carga un rol a la vez (Colegio por defecto, sin "Todos los roles") con una sola función de base solo para admin, `admin_users_list(rol)`, en lugar de 6 tablas más la Edge Function `get-user-emails`. Representantes: 1.088 cuentas en 1,2 s con 1 pedido (antes 28 s todo junto; 8 s y 30 pedidos por rol). | 28 s | 1,2 s | `20261215120000_admin_users_list.sql` |
 | 2026-12-19 | H3 | Las 7 lecturas que se cortaban en 1.000 filas: Dashboard de pagos, Registrar pago y Pago por familia (pendientes), Dashboard y Listado de asistencia, Administradores y `s3-migrate-existing`. La base calcula los totales o la página en 4 funciones `get_*` (`SECURITY INVOKER`) y la pantalla hace un solo pedido por dato. Totales iguales al cálculo anterior (0 diferencias en 90 alumnos). El Listado de asistencia ahora pagina en el servidor de a 50, busca en la base y exporta todo al pulsar. | 5 pedidos (asistencia) y datos cortados | 1 pedido, 16–60 ms en la base | `20261219120000_unbounded_reads_rpcs.sql` |
+| 2026-12-26 | H3 | Centro de Consultas (Estudiantes) e Inscripciones piden su página al servidor, con filtro de sección nuevo (`20261226120000_student_list_pages.sql`, aplicada en dev). | — | 8–23 ms en la base | `useStudentSearchPage`, `useEnrollmentListPage` |
 | 2026-12-19 | H3 | Registrar pago y Pago por familia piden su página de 20 al servidor, con búsqueda, grado y sección en la base y los correos sin la Edge Function. 0 diferencias con la lógica anterior. | ~15 pedidos en 4 tandas, 2,8 s | 2 tandas, página en 0,3–0,5 s | `20261219150000_payment_registration_pages.sql` |
 
 ## 7. Línea base de producción (2026-12-02)

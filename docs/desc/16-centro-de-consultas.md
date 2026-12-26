@@ -36,7 +36,15 @@ Página del colegio con **dos pestañas arriba** (antes se llamaba "Búsqueda Av
 - `/registros/busqueda-avanzada` redirige a la nueva ruta (enlaces viejos).
 
 ## Endpoints / Edge Functions
-Sin Edge Function. La estadística usa dos **RPC** de Postgres (`SECURITY DEFINER`, guardia
+Sin Edge Function.
+
+**Búsqueda avanzada › Estudiantes** pide cada página a la base con
+`get_student_search_page(colegio, año, búsqueda, grado, sección, límite, desplazamiento)`
+(`SECURITY INVOKER`: RLS de quien llama, y solo personal del colegio o admin). Devuelve 10 filas y
+el total; exportar la llama sin límite. Representantes y Docentes todavía filtran y paginan en el
+navegador.
+
+La estadística usa dos **RPC** de Postgres (`SECURITY DEFINER`, guardia
 `is_school_staff(p_school_id) OR is_admin()`; evitan la RLS fila por fila):
 
 - `get_enrollment_demographics(p_school_id, p_school_year_id)` →
@@ -76,6 +84,18 @@ caché de React Query (cambio de filtro instantáneo).
 - `fecha_nacimiento` y `genero` son **campos protegidos** del formulario de estudiantes
   (obligatorios, no se pueden ocultar ni borrar). Ver [15](15-configuracion-colegio.md).
 
+## Reglas de negocio (Búsqueda avanzada › Estudiantes)
+- **Año escolar:** "Todos" muestra a todos los estudiantes del colegio; un año muestra solo a los
+  inscritos ese año.
+- **Nivel / grado:** con un año, el grado de la sección de su inscripción; con "Todos", el
+  `nivel_grado` de su ficha.
+- **Sección:** aparece al lado del grado cuando se elige uno, con las secciones de ese grado
+  (técnica tras su par normal). Con un año, la sección de esa inscripción; con "Todos", cualquier
+  inscripción del estudiante en esa sección. Cambiar el grado limpia la sección.
+- **Búsqueda:** cédula, apellidos de la familia y cualquier campo visible del formulario de
+  estudiantes, sin distinguir acentos ni mayúsculas; estados, municipios, ciudades y parroquias se
+  buscan por su nombre. Orden: apellidos y nombres.
+
 ## Acciones por fila (Búsqueda avanzada)
 La columna **Acciones** (fija a la izquierda de la tabla) ofrece: **Ver** (abre `ViewFamilyModal`,
 o `ViewTeacherModal` en la pestaña Docentes), **Editar**, **Descargar Carnet** y, según la
@@ -91,6 +111,9 @@ pestaña activa:
 ## Archivos clave (código)
 - `src/pages/school/ConsultationCenter.tsx` — página y pestañas.
 - `src/components/search/AdvancedSearchTab.tsx` — pestaña Búsqueda avanzada.
+- `src/hooks/useStudentSearchPage.ts` + `src/lib/studentLists/studentSearchPage.ts` — página de estudiantes.
+- `src/components/filters/GradeSectionFilter.tsx` + `src/lib/gradeSectionFilter.ts` — grado y sección (compartido con Inscripciones).
+- `supabase/migrations/20261226120000_student_list_pages.sql` — funciones de página.
 - `src/components/enrollment-stats/` — pestaña Estadística (`EnrollmentStatsTab`, filtros,
   `ReportTableCard`, `MissingDemographicsAlert`).
 - `src/hooks/useEnrollmentStatsReport.ts` (+ `useEnrollmentStatsData.ts`) — datos y modelo de vista.

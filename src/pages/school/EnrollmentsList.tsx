@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,7 +40,16 @@ import {
   arrayMove, SortableContext, horizontalListSortingStrategy, useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { sectionDisplayName } from "@/lib/gradeLevels";
+import { GradeSectionFilter } from "@/components/filters/GradeSectionFilter";
+import {
+  EMPTY_GRADE_SECTION_FILTER, toGradeSectionArgs, type GradeSectionFilterValue,
+} from "@/lib/gradeSectionFilter";
+import type { EnrollmentListFilters, EnrollmentStatusFilter, StudentWithEnrollment } from "@/lib/studentLists/enrollmentListPage";
+import {
+  fetchEnrollmentFamilyContext, fetchEnrollmentListPage, useEnrollmentFamilyContext, useEnrollmentListPage,
+} from "@/hooks/useEnrollmentListPage";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePageForFilters } from "@/hooks/usePageForFilters";
 
 const GRADE_LEVEL_LABELS: Record<string, string> = {
   pre_maternal: "Pre-Maternal", maternal: "Maternal", inicial: "Inicial", primaria: "Primaria",
@@ -51,33 +60,6 @@ const GRADE_LEVEL_LABELS: Record<string, string> = {
   "1_ano": "1er Año", "2_ano": "2do Año", "3_ano": "3er Año",
   "4_ano": "4to Año", "5_ano": "5to Año", "6_ano": "6to Año",
 };
-
-const GRADE_ORDER = [
-  "pre_maternal", "maternal", "i_nivel", "ii_nivel", "iii_nivel", "inicial",
-  "1_grado", "2_grado", "3_grado", "4_grado", "5_grado", "6_grado", "primaria",
-  "1_ano", "2_ano", "3_ano", "4_ano", "5_ano", "6_ano", "media_general", "media_tecnica",
-];
-
-const GRADE_GROUPS = [
-  { label: "Preescolar / Maternal", grades: ["pre_maternal", "maternal", "i_nivel", "ii_nivel", "iii_nivel", "inicial"] },
-  { label: "Primaria", grades: ["1_grado", "2_grado", "3_grado", "4_grado", "5_grado", "6_grado", "primaria"] },
-  { label: "Bachillerato", grades: ["1_ano", "2_ano", "3_ano", "4_ano", "5_ano", "6_ano", "media_general", "media_tecnica"] },
-];
-
-interface StudentWithEnrollment {
-  id: string;
-  document_id: string | null;
-  photo_url: string | null;
-  form_data: Record<string, string> | null;
-  family_id: string;
-  familyName: string;
-  isEnrolled: boolean;
-  enrollmentId?: string;
-  enrollmentSection?: string;
-  enrollmentType?: string;
-  enrollmentGradeLevel?: string;
-  enrollmentYear?: string;
-}
 
 // Sortable column header component
 function SortableColumnHeader({ id, label }: { id: string; label: string }) {
@@ -109,13 +91,13 @@ export default function EnrollmentsList() {
   const [studentToDelete, setStudentToDelete] = useState<StudentWithEnrollment | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 20;
 
   // Filters
-  const [statusFilter, setStatusFilter] = useState<"all" | "enrolled" | "pending">("all");
+  const [statusFilter, setStatusFilter] = useState<EnrollmentStatusFilter>("all");
   const [selectedYearId, setSelectedYearId] = useState<string>("active");
-  const [gradeFilter, setGradeFilter] = useState<string>("all");
+  const [gradeSection, setGradeSection] = useState<GradeSectionFilterValue>(EMPTY_GRADE_SECTION_FILTER);
+  const debouncedSearch = useDebouncedValue(searchTerm);
 
   // Fetch school data for planilla download
   const { data: school } = useQuery({
@@ -146,7 +128,7 @@ export default function EnrollmentsList() {
   });
 
   // Fetch active school year
-  const { data: activeYear } = useQuery({
+  const { data: activeYear, isFetched: activeYearFetched } = useQuery({
     queryKey: ["active-school-year", schoolId],
     queryFn: async () => {
       if (!schoolId) return null;
@@ -336,117 +318,35 @@ export default function EnrollmentsList() {
     setColumnOrder(arrayMove(currentOrder, oldIndex, newIndex));
   }, [columnOrder, dynamicColumns]);
 
-  // Fetch active students with enrollment status
-  const { data: students = [], isLoading } = useQuery({
-    queryKey: ["enrollment-students", schoolId, resolvedYear?.id, sections],
-    queryFn: async () => {
-      if (!schoolId) return [];
+  // One page of active students with their enrollment: the database filters, pages and counts
+  const listFilters = useMemo<EnrollmentListFilters>(() => ({
+    search: debouncedSearch,
+    status: statusFilter,
+    ...toGradeSectionArgs(gradeSection),
+  }), [debouncedSearch, statusFilter, gradeSection]);
 
-      const { data: studentSchools, error: ssError } = await supabase
-        .from("student_schools")
-        .select("student_id")
-        .eq("school_id", schoolId);
-      if (ssError) throw ssError;
-
-      const studentIds = studentSchools.map(ss => ss.student_id);
-      if (studentIds.length === 0) return [];
-
-      const { data: studentsData, error: stError } = await supabase
-        .from("students")
-        .select("id, document_id, photo_url, form_data, family_id, status")
-        .in("id", studentIds)
-        .eq("status", "active");
-      if (stError) throw stError;
-
-      const familyIds = [...new Set(studentsData.map(s => s.family_id))];
-      const { data: families } = await supabase
-        .from("families")
-        .select("id, father_last_name, mother_last_name")
-        .in("id", familyIds);
-
-      const familyMap = new Map(families?.map(f => [f.id, `${f.father_last_name || ""} ${f.mother_last_name || ""}`.trim() || "Sin apellido"]) || []);
-
-      let enrollmentMap = new Map<string, { id: string; section: string; type: string; gradeLevel: string; year: string }>();
-      if (resolvedYear?.id) {
-        const { data: enrollments } = await supabase
-          .from("enrollments")
-          .select("id, student_id, section_id, enrollment_type, sections(name, grade_level, is_technical)")
-          .eq("school_year_id", resolvedYear.id)
-          .eq("school_id", schoolId);
-
-        enrollments?.forEach((e: any) => {
-          enrollmentMap.set(e.student_id, {
-            id: e.id,
-            section: sectionDisplayName(e.sections),
-            type: e.enrollment_type || "",
-            gradeLevel: e.sections?.grade_level || "",
-            year: resolvedYear?.year_range || "",
-          });
-        });
-      }
-
-      return studentsData.map(s => ({
-        id: s.id,
-        document_id: s.document_id,
-        photo_url: s.photo_url,
-        form_data: s.form_data as Record<string, string> | null,
-        family_id: s.family_id,
-        familyName: familyMap.get(s.family_id) || "",
-        isEnrolled: enrollmentMap.has(s.id),
-        enrollmentId: enrollmentMap.get(s.id)?.id,
-        enrollmentSection: enrollmentMap.get(s.id)?.section,
-        enrollmentType: enrollmentMap.get(s.id)?.type,
-        enrollmentGradeLevel: enrollmentMap.get(s.id)?.gradeLevel,
-        enrollmentYear: enrollmentMap.get(s.id)?.year,
-      })) as StudentWithEnrollment[];
-    },
-    enabled: !!schoolId && sections.length >= 0,
-  });
-
-  // Fetch primary representatives for completeness check
-  const familyIds = useMemo(() => [...new Set(students.map(s => s.family_id))], [students]);
-
-    const { data: representatives = [] } = useQuery({
-    queryKey: ["primary-representatives", familyIds],
-    queryFn: async () => {
-      if (familyIds.length === 0) return [];
-      const { data, error } = await supabase
-        .from("representatives")
-        .select("id, family_id, form_data")
-        .in("family_id", familyIds)
-        .eq("is_primary", true);
-      if (error) throw error;
-      return data;
-    },
-    enabled: familyIds.length > 0,
-  });
-
-  const { data: familiesData = [] } = useQuery({
-    queryKey: ["families-data", familyIds],
-    queryFn: async () => {
-      if (familyIds.length === 0) return [];
-      const { data, error } = await supabase
-        .from("families")
-        .select("*")
-        .in("id", familyIds);
-      if (error) throw error;
-      return data;
-    },
-    enabled: familyIds.length > 0,
-  });
-
-  const availableGrades = useMemo(() =>
-    [...new Set(sections.map(s => s.grade_level))].sort((a, b) => {
-      const ai = GRADE_ORDER.indexOf(a);
-      const bi = GRADE_ORDER.indexOf(b);
-      return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
-    }),
-    [sections]
+  const yearReady = selectedYearId !== "active" || activeYearFetched;
+  // Back to page 1 in the same render a filter changes (no request for the old page)
+  const [currentPage, setCurrentPage] = usePageForFilters(JSON.stringify([resolvedYear?.id ?? null, listFilters]));
+  const { data: listPage, isLoading: listLoading } = useEnrollmentListPage(
+    schoolId, resolvedYear, listFilters, currentPage, pageSize, yearReady,
   );
+  const isLoading = listLoading || !yearReady;
+  const paginated = useMemo(() => listPage?.rows ?? [], [listPage]);
+  const totalItems = listPage?.total ?? 0;
+  const enrolledCount = listPage?.enrolled ?? 0;
+  const pendingCount = listPage?.pending ?? 0;
+  const totalPages = Math.ceil(totalItems / pageSize);
 
-  const repMap = useMemo(() => new Map(representatives.map(r => [r.family_id, r.form_data as Record<string, string> | null])), [representatives]);
+  // Primary representatives and families of the page (completeness colors and dynamic columns)
+  const pageFamilyIds = useMemo(() => [...new Set(paginated.map(s => s.family_id))], [paginated]);
+  const { data: familyContext } = useEnrollmentFamilyContext(pageFamilyIds);
+  const representatives = useMemo(() => familyContext?.representatives ?? [], [familyContext]);
+  const familiesData = useMemo(() => familyContext?.families ?? [], [familyContext]);
+
+  const repMap = useMemo(() => new Map(representatives.map(r => [r.family_id, r.form_data])), [representatives]);
   const repIdMap = useMemo(() => new Map(representatives.map(r => [r.family_id, r.id])), [representatives]);
-  const familyDataMap = useMemo(() => new Map(familiesData.map(f => [f.id, f as Record<string, any>])), [familiesData]);
+  const familyDataMap = useMemo(() => new Map(familiesData.map(f => [f.id as string, f])), [familiesData]);
 
   const getCompleteness = (student: StudentWithEnrollment) => {
     return checkStudentCompleteness(
@@ -463,59 +363,32 @@ export default function EnrollmentsList() {
     return parts.length > 0 ? parts.join(" ") : "Sin nombre";
   };
 
-  // Apply filters: search + status + grade
-  const filtered = useMemo(() => {
-    return students.filter(s => {
-      if (statusFilter === "enrolled" && !s.isEnrolled) return false;
-      if (statusFilter === "pending" && s.isEnrolled) return false;
-
-      if (gradeFilter !== "all") {
-        if (s.isEnrolled) {
-          if (s.enrollmentGradeLevel !== gradeFilter) return false;
-        } else {
-          const nivelGrado = s.form_data?.nivel_grado;
-          if (nivelGrado) {
-            const labelForGrade = GRADE_LEVEL_LABELS[gradeFilter];
-            if (nivelGrado !== labelForGrade) return false;
-          }
-        }
-      }
-
-      const name = getStudentName(s.form_data).toLowerCase();
-      const doc = (s.document_id || "").toLowerCase();
-      const family = s.familyName.toLowerCase();
-      const term = searchTerm.toLowerCase();
-      return name.includes(term) || doc.includes(term) || family.includes(term);
-    });
-  }, [students, statusFilter, gradeFilter, searchTerm]);
-
-  const totalPages = Math.ceil(filtered.length / pageSize);
-  const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-
-  const enrolledCount = filtered.filter(s => s.isEnrolled).length;
-  const pendingCount = filtered.filter(s => !s.isEnrolled).length;
-
-  const collectFormDataForGeo = useCallback((studentList: StudentWithEnrollment[]) => {
+  const collectFormDataForGeo = useCallback((
+    studentList: StudentWithEnrollment[],
+    reps: Map<string, Record<string, string> | null>,
+    families: Map<string, Record<string, unknown>>,
+  ) => {
     const formDataList: Record<string, unknown>[] = [];
     for (const s of studentList) {
       if (s.form_data) formDataList.push(s.form_data);
-      const rep = repMap.get(s.family_id);
+      const rep = reps.get(s.family_id);
       if (rep) formDataList.push(rep as Record<string, unknown>);
-      const fam = familyDataMap.get(s.family_id);
+      const fam = families.get(s.family_id);
       if (fam) formDataList.push(fam);
     }
     return formDataList;
-  }, [repMap, familyDataMap]);
+  }, []);
 
-  const filteredStudentIds = useMemo(
-    () => filtered.map(s => s.id).sort().join(","),
-    [filtered],
+  // Geographic names of the page; the key changes when the page or its families arrive
+  const pageGeoKey = useMemo(
+    () => [paginated.map(s => s.id).join(","), representatives.length, familiesData.length].join("|"),
+    [paginated, representatives, familiesData],
   );
 
   const { data: geoCache = {} } = useQuery({
-    queryKey: ["enrollment-geo-cache", filteredStudentIds],
-    queryFn: () => buildGeoCacheFromFormData(collectFormDataForGeo(filtered)),
-    enabled: filtered.length > 0,
+    queryKey: ["enrollment-geo-cache", pageGeoKey],
+    queryFn: () => buildGeoCacheFromFormData(collectFormDataForGeo(paginated, repMap, familyDataMap)),
+    enabled: paginated.length > 0,
   });
 
   const getDynamicValue = useCallback((student: StudentWithEnrollment, fieldKey: string): string => {
@@ -556,18 +429,23 @@ export default function EnrollmentsList() {
   });
 
   const buildExportDataAsync = useCallback(async () => {
-    const exportGeoCache = await buildGeoCacheFromFormData(collectFormDataForGeo(filtered));
+    // Export every match, not only the page: the database returns them all in one request
+    const { rows: allRows } = await fetchEnrollmentListPage(schoolId!, resolvedYear, listFilters, null);
+    const context = await fetchEnrollmentFamilyContext([...new Set(allRows.map(s => s.family_id))]);
+    const exportRepMap = new Map(context.representatives.map(r => [r.family_id, r.form_data]));
+    const exportFamilyMap = new Map(context.families.map(f => [f.id as string, f]));
+    const exportGeoCache = await buildGeoCacheFromFormData(collectFormDataForGeo(allRows, exportRepMap, exportFamilyMap));
 
     const resolveExportValue = (student: StudentWithEnrollment, fieldKey: string): string => {
       const [type, ...rest] = fieldKey.split(":");
       const name = rest.join(":");
       if (type === "student") return resolveGeoDisplayValue(student.form_data?.[name], exportGeoCache);
       if (type === "representative") {
-        const repData = repMap.get(student.family_id);
+        const repData = exportRepMap.get(student.family_id);
         return resolveGeoDisplayValue((repData as Record<string, unknown> | undefined)?.[name], exportGeoCache);
       }
       if (type === "family") {
-        const fam = familyDataMap.get(student.family_id);
+        const fam = exportFamilyMap.get(student.family_id);
         return resolveGeoDisplayValue(fam?.[name], exportGeoCache);
       }
       if (type === "custom") return resolveGeoDisplayValue(student.form_data?.[name], exportGeoCache);
@@ -582,7 +460,7 @@ export default function EnrollmentsList() {
     visibleDynamicColumns.forEach(c => columns.push({ key: c.key, label: c.label }));
     if (isColVisible("_grado")) columns.push({ key: "grado", label: "Grado" });
 
-    const rows = filtered.map(s => {
+    const rows = allRows.map(s => {
       const row: Record<string, string> = {
         estado_inscripcion: s.isEnrolled
           ? `Inscrito - ${GRADE_LEVEL_LABELS[s.enrollmentGradeLevel || ""] || s.enrollmentGradeLevel} / ${s.enrollmentSection}`
@@ -599,7 +477,7 @@ export default function EnrollmentsList() {
     });
 
     return { columns, rows };
-  }, [filtered, visibleDynamicColumns, hiddenColumns, collectFormDataForGeo, repMap, familyDataMap]);
+  }, [schoolId, resolvedYear, listFilters, visibleDynamicColumns, hiddenColumns, collectFormDataForGeo]);
 
   const handleExportPDF = async () => {
     try {
@@ -774,7 +652,7 @@ export default function EnrollmentsList() {
             <div className="flex items-center gap-3">
               <ClipboardCheck className="h-8 w-8 text-primary" />
               <div>
-                <p className="text-2xl font-bold">{filtered.length}</p>
+                <p className="text-2xl font-bold">{totalItems}</p>
                 <p className="text-sm text-muted-foreground">Total Estudiantes Activos</p>
               </div>
             </div>
@@ -826,13 +704,13 @@ export default function EnrollmentsList() {
               <Input
                 placeholder="Buscar por nombre, cédula o familia..."
                 value={searchTerm}
-                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+                onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-9"
               />
             </div>
 
             {/* Status filter */}
-            <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v as any); setCurrentPage(1); }}>
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as EnrollmentStatusFilter)}>
               <SelectTrigger className="w-[160px]">
                 <SelectValue placeholder="Estado" />
               </SelectTrigger>
@@ -845,7 +723,7 @@ export default function EnrollmentsList() {
 
             {/* School year filter */}
             {schoolYears.length > 0 && (
-              <Select value={selectedYearId} onValueChange={(v) => { setSelectedYearId(v); setCurrentPage(1); }}>
+              <Select value={selectedYearId} onValueChange={setSelectedYearId}>
                 <SelectTrigger className="w-[180px]">
                   <SelectValue placeholder="Año escolar" />
                 </SelectTrigger>
@@ -860,29 +738,12 @@ export default function EnrollmentsList() {
               </Select>
             )}
 
-            {/* Grade filter */}
-            {availableGrades.length > 0 && (
-              <Select value={gradeFilter} onValueChange={(v) => { setGradeFilter(v); setCurrentPage(1); }}>
-                <SelectTrigger className="w-[160px]">
-                  <SelectValue placeholder="Grado" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos los grados</SelectItem>
-                  {GRADE_GROUPS.map(group => {
-                    const groupGrades = group.grades.filter(g => availableGrades.includes(g));
-                    if (groupGrades.length === 0) return null;
-                    return (
-                      <SelectGroup key={group.label}>
-                        <SelectLabel>{group.label}</SelectLabel>
-                        {groupGrades.map(g => (
-                          <SelectItem key={g} value={g}>{GRADE_LEVEL_LABELS[g] || g}</SelectItem>
-                        ))}
-                      </SelectGroup>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            )}
+            {/* Grade filter and, once a grade is picked, its sections */}
+            <GradeSectionFilter
+              sections={sections}
+              value={gradeSection}
+              onChange={setGradeSection}
+            />
 
             {/* Column toggle */}
             <Popover>
@@ -1093,13 +954,13 @@ export default function EnrollmentsList() {
             </Table>
           </DndContext>
 
-          {filtered.length > 0 && (
+          {totalItems > 0 && (
             <div className="mt-4">
               <Pagination
                 currentPage={currentPage}
                 totalPages={totalPages}
                 onPageChange={setCurrentPage}
-                totalItems={filtered.length}
+                totalItems={totalItems}
                 itemsPerPage={pageSize}
               />
             </div>

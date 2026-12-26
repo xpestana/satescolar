@@ -25,6 +25,18 @@ import { TableSkeleton } from "@/components/ui/loading-skeletons";
 import { ViewTeacherModal } from "@/components/search/ViewTeacherModal";
 import { ViewFamilyModal } from "@/components/families/ViewFamilyModal";
 import { useCarnetConfig } from "@/hooks/useCarnetConfig";
+import { useSchoolSections } from "@/hooks/useSchoolSections";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePageForFilters } from "@/hooks/usePageForFilters";
+import { fetchStudentSearchPage, useStudentSearchPage } from "@/hooks/useStudentSearchPage";
+import type { StudentSearchFilters } from "@/lib/studentLists/studentSearchPage";
+import { GradeSectionFilter } from "@/components/filters/GradeSectionFilter";
+import {
+  EMPTY_GRADE_SECTION_FILTER,
+  toGradeSectionArgs,
+  type GradeSectionFilterValue,
+} from "@/lib/gradeSectionFilter";
+import { toast } from "sonner";
 import {
   DndContext,
   closestCenter,
@@ -75,16 +87,6 @@ const FIXED_COLUMNS_TEACHER: ColumnDef[] = [
 
 const PAGE_SIZE = 10;
 
-// grade_level enum (sections table) -> label stored in student form_data.nivel_grado
-const GRADE_LEVEL_LABELS: Record<string, string> = {
-  i_nivel: "I Nivel", ii_nivel: "II Nivel", iii_nivel: "III Nivel",
-  "1_grado": "1er Grado", "2_grado": "2do Grado", "3_grado": "3er Grado",
-  "4_grado": "4to Grado", "5_grado": "5to Grado", "6_grado": "6to Grado",
-  "1_ano": "1er Año", "2_ano": "2do Año", "3_ano": "3er Año",
-  "4_ano": "4to Año", "5_ano": "5to Año", "6_ano": "6to Año",
-};
-const GRADE_LEVEL_ORDER = Object.keys(GRADE_LEVEL_LABELS);
-
 // Sortable table header cell
 function SortableHeaderCell({ col }: { col: ColumnDef }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
@@ -114,60 +116,34 @@ export function AdvancedSearchTab() {
   const { data: carnetConfig } = useCarnetConfig(schoolId);
   const [formType, setFormType] = useState<FormType>("student");
   const [searchTerm, setSearchTerm] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
   const [visibleColumns, setVisibleColumns] = useState<string[] | null>(null);
   const [columnOrder, setColumnOrder] = useState<string[] | null>(null);
   const [exportColumns, setExportColumns] = useState<string[] | null>(null);
   const [viewRecord, setViewRecord] = useState<any>(null);
   const [viewFamilyId, setViewFamilyId] = useState<string | null>(null);
   const [filterPrimary, setFilterPrimary] = useState<boolean | null>(null);
-  const [gradeFilter, setGradeFilter] = useState<string>("all");
+  const [gradeSection, setGradeSection] = useState<GradeSectionFilterValue>(EMPTY_GRADE_SECTION_FILTER);
   const [yearFilter, setYearFilter] = useState<string>("all");
+  const debouncedSearch = useDebouncedValue(searchTerm);
+  // Back to page 1 in the same render a filter changes (no request for the old page)
+  const [currentPage, setCurrentPage] = usePageForFilters(
+    JSON.stringify([formType, searchTerm, debouncedSearch, gradeSection, yearFilter, filterPrimary]),
+  );
 
   const { data: schoolYears = [] } = useSchoolYears(schoolId);
+  const { data: sections = [] } = useSchoolSections(schoolId);
   const { school: schoolInfo, schoolInfo: pdfSchoolInfo, headerConfig, footerConfig } = usePdfSchoolBranding(schoolId);
 
-  // Enrollments of the selected school year: student_id -> grade label of its section
-  const { data: yearEnrollments } = useQuery({
-    queryKey: ["adv-search-year-enrollments", schoolId, yearFilter],
-    queryFn: async () => {
-      const map = new Map<string, string>();
-      const pageSize = 1000;
-      for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabase
-          .from("enrollments")
-          .select("student_id, sections(grade_level)")
-          .eq("school_id", schoolId!)
-          .eq("school_year_id", yearFilter)
-          .range(from, from + pageSize - 1);
-        if (error) throw error;
-        (data ?? []).forEach((e: any) =>
-          map.set(e.student_id, GRADE_LEVEL_LABELS[e.sections?.grade_level] ?? "")
-        );
-        if (!data || data.length < pageSize) break;
-      }
-      return map;
-    },
-    enabled: !!schoolId && yearFilter !== "all",
-  });
-
-  // Grade levels that have sections at this school (students only)
-  const { data: gradeOptions } = useQuery({
-    queryKey: ["adv-search-grade-levels", schoolId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sections")
-        .select("grade_level")
-        .eq("school_id", schoolId!);
-      if (error) throw error;
-      const present = new Set((data ?? []).map((s: any) => s.grade_level as string));
-      return GRADE_LEVEL_ORDER.filter((g) => present.has(g)).map((g) => ({
-        value: GRADE_LEVEL_LABELS[g],
-        label: GRADE_LEVEL_LABELS[g],
-      }));
-    },
-    enabled: !!schoolId,
-  });
+  // Students: the database filters (year, grade, section, search) and pages
+  const isStudentTab = formType === "student";
+  const studentFilters = useMemo<StudentSearchFilters>(() => ({
+    schoolYearId: yearFilter === "all" ? null : yearFilter,
+    search: debouncedSearch,
+    ...toGradeSectionArgs(gradeSection),
+  }), [yearFilter, debouncedSearch, gradeSection]);
+  const { data: studentPage, isLoading: studentPageLoading } = useStudentSearchPage(
+    schoolId, studentFilters, currentPage, PAGE_SIZE, isStudentTab,
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -351,18 +327,11 @@ export function AdvancedSearchTab() {
 
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
 
-  // Fetch data
+  // Representatives and teachers (students come by page from the database, above)
   const { data: records, isLoading: recordsLoading } = useQuery({
     queryKey: ["adv-search-records", schoolId, formType],
     queryFn: async () => {
-      if (formType === "student") {
-        const { data, error } = await supabase
-          .from("students")
-          .select("*, families(father_last_name, mother_last_name, is_suspended, contact_phone, address), student_schools!inner(school_id)")
-          .eq("student_schools.school_id", schoolId!);
-        if (error) throw error;
-        return data as any[];
-      } else if (formType === "representative") {
+      if (formType === "representative") {
         const { data, error } = await supabase
           .from("representatives")
           .select("*, families!inner(id, father_last_name, mother_last_name, is_suspended, contact_phone, address, family_schools!inner(school_id))")
@@ -398,7 +367,7 @@ export function AdvancedSearchTab() {
         return data as any[];
       }
     },
-    enabled: !!schoolId,
+    enabled: !!schoolId && !isStudentTab,
   });
 
   const getTextValue = useCallback((record: any, col: ColumnDef): string => {
@@ -430,8 +399,9 @@ export function AdvancedSearchTab() {
     [allColumns]
   );
 
+  // Representatives and teachers are filtered here; students arrive filtered from the database
   const filtered = useMemo(() => {
-    if (!records) return [];
+    if (isStudentTab || !records) return [];
     let result = records;
 
     // Filter by primary representative
@@ -439,31 +409,21 @@ export function AdvancedSearchTab() {
       result = result.filter((r: any) => r.is_primary === filterPrimary);
     }
 
-    if (formType === "student") {
-      // With a school year selected, only enrolled students and the grade comes from their section
-      if (yearFilter !== "all") {
-        if (!yearEnrollments) return [];
-        result = result.filter((r: any) => yearEnrollments.has(r.id));
-      }
-      if (gradeFilter !== "all") {
-        result = result.filter((r: any) =>
-          (yearFilter !== "all" ? yearEnrollments?.get(r.id) : (r.form_data as any)?.nivel_grado) === gradeFilter
-        );
-      }
-    }
-
     if (!searchTerm.trim()) return result;
     const term = searchTerm.toLowerCase();
     return result.filter((r: any) =>
       searchableColumns.some((c) => getTextValue(r, c).toLowerCase().includes(term))
     );
-  }, [records, searchTerm, searchableColumns, getTextValue, formType, filterPrimary, gradeFilter, yearFilter, yearEnrollments]);
+  }, [records, searchTerm, searchableColumns, getTextValue, formType, filterPrimary, isStudentTab]);
 
-  // Paginate
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paginated = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
+  // Paginate: the student page already comes from the database
+  const totalItems = isStudentTab ? studentPage?.total ?? 0 : filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const paginated = useMemo(
+    () => (isStudentTab
+      ? studentPage?.rows ?? []
+      : filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)),
+    [isStudentTab, studentPage, filtered, currentPage],
   );
 
   // Grade access is only meaningful for students, and only for the page on screen.
@@ -475,10 +435,6 @@ export function AdvancedSearchTab() {
     isBlocked: isGradeAccessBlocked,
     setBlocked: setGradeAccessBlocked,
   } = useStudentGradeBlock(schoolId, pageStudentIds);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [formType, searchTerm, gradeFilter, yearFilter]);
 
   const getCellValue = (record: any, col: ColumnDef) => {
     if (col.key === "photo_url") {
@@ -514,10 +470,13 @@ export function AdvancedSearchTab() {
     return record[col.key] ?? "—";
   };
 
-  // Export helpers
-  const getExportData = () => {
+  // Export helpers: every match, so students are asked again to the database without a page limit
+  const getExportData = async () => {
     const cols = exportableColumns.filter((c) => effectiveExportKeys.includes(c.key));
-    const rows = filtered.map((r: any) => {
+    const source = isStudentTab
+      ? (await fetchStudentSearchPage(schoolId!, studentFilters, null)).rows
+      : filtered;
+    const rows = source.map((r: any) => {
       const row: Record<string, any> = {};
       cols.forEach((c) => {
         row[c.key] = getTextValue(r, c);
@@ -529,20 +488,21 @@ export function AdvancedSearchTab() {
 
   const typeLabel = formType === "student" ? "Estudiantes" : formType === "representative" ? "Representantes" : "Docentes";
 
-  const handleExportCSV = () => {
-    const { cols, rows } = getExportData();
-    downloadCSV(cols, rows, typeLabel);
+  const runExport = async (write: (data: Awaited<ReturnType<typeof getExportData>>) => unknown) => {
+    try {
+      await write(await getExportData());
+    } catch (err) {
+      console.error("Error exporting search results:", err);
+      toast.error("Error al exportar. Intente nuevamente.");
+    }
   };
 
-  const handleExportExcel = () => {
-    const { cols, rows } = getExportData();
-    downloadExcel(cols, rows, typeLabel);
-  };
+  const handleExportCSV = () => runExport(({ cols, rows }) => downloadCSV(cols, rows, typeLabel));
 
-  const handleExportPDF = () => {
-    const { cols, rows } = getExportData();
-    downloadPDF(cols, rows, typeLabel, pdfSchoolInfo, headerConfig, footerConfig);
-  };
+  const handleExportExcel = () => runExport(({ cols, rows }) => downloadExcel(cols, rows, typeLabel));
+
+  const handleExportPDF = () =>
+    runExport(({ cols, rows }) => downloadPDF(cols, rows, typeLabel, pdfSchoolInfo, headerConfig, footerConfig));
 
   const handleEditRecord = (record: any) => {
     if (formType === "teacher") {
@@ -608,7 +568,7 @@ export function AdvancedSearchTab() {
     },
   });
 
-  const isLoading = schoolLoading || recordsLoading;
+  const isLoading = schoolLoading || (isStudentTab ? studentPageLoading : recordsLoading);
 
   return (
     <>
@@ -674,17 +634,12 @@ export function AdvancedSearchTab() {
           )}
 
           {formType === "student" && (
-            <Select value={gradeFilter} onValueChange={setGradeFilter}>
-              <SelectTrigger className="h-9 w-[170px]">
-                <SelectValue placeholder="Nivel/Grado/Año" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos los niveles</SelectItem>
-                {(gradeOptions ?? []).map((g) => (
-                  <SelectItem key={g.value} value={g.value}>{g.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <GradeSectionFilter
+              sections={sections}
+              value={gradeSection}
+              onChange={setGradeSection}
+              allGradesLabel="Todos los niveles"
+            />
           )}
 
           {/* Column visibility */}
@@ -888,7 +843,7 @@ export function AdvancedSearchTab() {
               currentPage={currentPage}
               totalPages={totalPages}
               onPageChange={setCurrentPage}
-              totalItems={filtered.length}
+              totalItems={totalItems}
               itemsPerPage={PAGE_SIZE}
             />
           </>

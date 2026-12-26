@@ -31,6 +31,9 @@ Proceso de inscripción de estudiantes al colegio (matrícula por año escolar/s
 - `/representative/estudiantes` (representative — descarga de planilla)
 
 ## Endpoints / Edge Functions
+> La lista se pide por páginas de 20 a `get_enrollment_list_page(colegio, año, búsqueda, estado,
+> grado, sección, límite, desplazamiento)` (`SECURITY INVOKER`, solo personal del colegio o admin),
+> que devuelve también el total y los inscritos para los contadores. Exportar la llama sin límite.
 > CRUD directo a tablas vía Supabase/RLS. La planilla se genera en el cliente con
 > `downloadPlanillaInscripcion` (`src/lib/export-utils.ts`).
 
@@ -68,6 +71,11 @@ Proceso de inscripción de estudiantes al colegio (matrícula por año escolar/s
   (ver [03](03-familias-y-representantes.md)).
 - **Estudiante cambiado de familia:** su inscripción no cambia (cuelga del estudiante). La lista y
   la planilla pasan a mostrar la familia y el representante principal nuevos.
+- **Filtros de la lista:** estado (inscritos/pendientes), año, grado y, al elegir un grado, la
+  **sección** (solo los inscritos en ella). Con grado, los inscritos cuentan por la sección y los
+  pendientes por el `nivel_grado` de su ficha; los pendientes sin `nivel_grado` siguen en la lista.
+  La búsqueda (nombre, cédula o familia) no distingue acentos. Orden: apellidos y nombres. Los
+  contadores de arriba cubren todo lo filtrado, no solo la página.
 - **Lista de inscripciones (school):** `checkStudentCompleteness` compara los campos
   configurados en `enrollment_planilla_sections` solo para **colorear filas**
   (verde/ámbar/rojo), no para impedir la descarga.
@@ -78,6 +86,9 @@ Proceso de inscripción de estudiantes al colegio (matrícula por año escolar/s
 - `src/components/enrollments/EnrollStudentModal.tsx` — inscripción y validación required.
 - `src/lib/export-utils.ts` — `downloadPlanillaInscripcion`.
 - `src/lib/enrollment-completeness.ts` — completitud visual en lista school.
+- `src/hooks/useEnrollmentListPage.ts` + `src/lib/studentLists/enrollmentListPage.ts` — página, contadores y familias de la página.
+- `src/components/filters/GradeSectionFilter.tsx` — grado y sección (compartido con el Centro de Consultas).
+- `supabase/migrations/20261226120000_student_list_pages.sql` — `get_enrollment_list_page`.
 
 ## Por documentar
 - Estados de la inscripción y su relación con pagos.
