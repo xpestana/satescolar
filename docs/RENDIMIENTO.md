@@ -397,7 +397,13 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
     alumnos y totales que el filtrado anterior del navegador, y las páginas no se repiten.
   - Seguridad: representante, docente y usuario sin rol reciben 0 filas; `anon` recibe 42501 (401
     en la API); `anon_executable_definer` 0. Ninguna función nueva es `DEFINER`.
-  - Representantes y Docentes del Centro de Consultas siguen paginando en el navegador.
+  - **En producción el 2026-12-26** (las 2 migraciones, una a la vez). El relleno dejó los 1.850
+    alumnos con `search_text` y `sort_name` sin cambiar `updated_at`. En el colegio más grande
+    (635 alumnos): consulta 44 ms, búsqueda 54 ms, inscripciones 27–30 ms. Mismos permisos que en
+    dev (personal del colegio 635; representante, docente y sin rol 0; `anon` 42501 y 401 en la
+    API) y `compare-security` igual en dev y prod.
+  - Representantes y Docentes del Centro de Consultas siguen paginando en el navegador
+    ([PENDIENTES §7](PENDIENTES.md)).
 
 ### H4 — React Query vuelve a pedir en cada montaje
 - `src/App.tsx:91`: `new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })`
@@ -546,7 +552,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-13 | — | La migración de S3/S4 compartía versión con `20261209120000_representative_gcrp_report_card`; renombrada a `20261209130000` (falta registrarla en `schema_migrations` al aplicar H2). | — | — | — |
 | 2026-12-15 | H3 | Admin › Usuarios: la lista traía solo 1.000 cuentas (PostgREST `max_rows`). Ahora carga un rol a la vez (Colegio por defecto, sin "Todos los roles") con una sola función de base solo para admin, `admin_users_list(rol)`, en lugar de 6 tablas más la Edge Function `get-user-emails`. Representantes: 1.088 cuentas en 1,2 s con 1 pedido (antes 28 s todo junto; 8 s y 30 pedidos por rol). | 28 s | 1,2 s | `20261215120000_admin_users_list.sql` |
 | 2026-12-19 | H3 | Las 7 lecturas que se cortaban en 1.000 filas: Dashboard de pagos, Registrar pago y Pago por familia (pendientes), Dashboard y Listado de asistencia, Administradores y `s3-migrate-existing`. La base calcula los totales o la página en 4 funciones `get_*` (`SECURITY INVOKER`) y la pantalla hace un solo pedido por dato. Totales iguales al cálculo anterior (0 diferencias en 90 alumnos). El Listado de asistencia ahora pagina en el servidor de a 50, busca en la base y exporta todo al pulsar. | 5 pedidos (asistencia) y datos cortados | 1 pedido, 16–60 ms en la base | `20261219120000_unbounded_reads_rpcs.sql` |
-| 2026-12-26 | H3 | Centro de Consultas (Estudiantes) e Inscripciones piden su página al servidor, con filtro de sección nuevo (`20261226120000_student_list_pages.sql`, aplicada en dev); búsqueda precalculada al guardar (`students.search_text`). | — | 41–100 ms en la base con 6.000 alumnos | `useStudentSearchPage`, `useEnrollmentListPage` |
+| 2026-12-26 | H3 | Centro de Consultas (Estudiantes) e Inscripciones piden su página al servidor, con filtro de sección nuevo (`20261226120000_student_list_pages.sql`, aplicada en prod); búsqueda precalculada al guardar (`students.search_text`). | — | 41–100 ms en la base con 6.000 alumnos; 27–54 ms en prod (635) | `useStudentSearchPage`, `useEnrollmentListPage` |
 | 2026-12-19 | H3 | Registrar pago y Pago por familia piden su página de 20 al servidor, con búsqueda, grado y sección en la base y los correos sin la Edge Function. 0 diferencias con la lógica anterior. | ~15 pedidos en 4 tandas, 2,8 s | 2 tandas, página en 0,3–0,5 s | `20261219150000_payment_registration_pages.sql` |
 
 ## 7. Línea base de producción (2026-12-02)
