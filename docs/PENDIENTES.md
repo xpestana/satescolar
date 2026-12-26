@@ -300,14 +300,14 @@ Inscripciones. Detalle en
 [RENDIMIENTO › H3](RENDIMIENTO.md), [desc/16](desc/16-centro-de-consultas.md) y
 [desc/07](desc/07-inscripciones.md).
 
-- **Probar en el navegador**: filtro de grado y sección, búsqueda, cambio de página, exportar
-  y los contadores de Inscripciones. Hasta ahora se verificó en la base (1.141 combinaciones iguales
-  al filtrado anterior) y con pruebas de código.
+- **Probado en el navegador el 2026-12-27**: búsqueda, cambio de página y totales. Falta probar ahí
+  el filtro de grado y sección y exportar (en la base, 1.141 combinaciones iguales).
 - **Pendiente: Representantes y Docentes** del Centro de Consultas siguen bajando la lista
   completa del colegio y filtrando y paginando en el navegador (`AdvancedSearchTab.tsx`, consulta
   `adv-search-records`). Hacer lo mismo que con Estudiantes: una función `get_*_search_page` con
   `{total, rows}`, búsqueda precalculada al guardar si hace falta, y exportar con límite nulo.
-  Decidido dejarlo para después (2026-12-26).
+  Decidido dejarlo para después (2026-12-26). Desde el 2026-12-27 Representantes ya no usa una lista
+  de ids, así que no falla al crecer el colegio; sigue tardando ~2 s con 574.
 - **Videos** de Consultas e Inscripciones: siguen valiendo, pero no muestran el campo de sección.
   Regrabar cuando se rehagan (Convenciones §7).
 - `get_student_search_page` y `get_enrollment_list_page` se llaman con `callRpc` porque no están

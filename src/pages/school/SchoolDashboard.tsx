@@ -52,12 +52,12 @@ export default function SchoolDashboard() {
   const { data: enrolledStudents = 0, isLoading: l1 } = useQuery({
     queryKey: ["metric-enrolled", schoolId, activeSchoolYear?.id],
     queryFn: async () => {
-      const { data, count } = await supabase
+      const { count } = await supabase
         .from("enrollments")
-        .select("id", { count: "exact" })
+        .select("id", { count: "exact", head: true })
         .eq("school_id", schoolId!)
         .eq("school_year_id", activeSchoolYear!.id);
-      return count ?? data?.length ?? 0;
+      return count ?? 0;
     },
     enabled: !!schoolId && !!activeSchoolYear?.id,
     ...freshOpts,
@@ -67,11 +67,11 @@ export default function SchoolDashboard() {
   const { data: totalStudents = 0, isLoading: l2 } = useQuery({
     queryKey: ["metric-total-students", schoolId],
     queryFn: async () => {
-      const { data, count } = await supabase
+      const { count } = await supabase
         .from("student_schools")
-        .select("student_id", { count: "exact" })
+        .select("student_id", { count: "exact", head: true })
         .eq("school_id", schoolId!);
-      return count ?? data?.length ?? 0;
+      return count ?? 0;
     },
     enabled: !!schoolId,
     ...freshOpts,
@@ -81,12 +81,12 @@ export default function SchoolDashboard() {
   const { data: activeTeachers = 0, isLoading: l3 } = useQuery({
     queryKey: ["metric-active-teachers", schoolId],
     queryFn: async () => {
-      const { data, count } = await supabase
+      const { count } = await supabase
         .from("teachers")
-        .select("id", { count: "exact" })
+        .select("id", { count: "exact", head: true })
         .eq("school_id", schoolId!)
         .eq("is_suspended", false);
-      return count ?? data?.length ?? 0;
+      return count ?? 0;
     },
     enabled: !!schoolId && !showTeachingDemo,
     ...freshOpts,
@@ -96,46 +96,25 @@ export default function SchoolDashboard() {
   const { data: totalTeachers = 0, isLoading: l4 } = useQuery({
     queryKey: ["metric-total-teachers", schoolId],
     queryFn: async () => {
-      const { data, count } = await supabase
+      const { count } = await supabase
         .from("teachers")
-        .select("id", { count: "exact" })
+        .select("id", { count: "exact", head: true })
         .eq("school_id", schoolId!);
-      return count ?? data?.length ?? 0;
+      return count ?? 0;
     },
     enabled: !!schoolId && !showTeachingDemo,
     ...freshOpts,
   });
 
-  // Families (only those whose user has the 'representative' role)
+  // Families linked to the school
   const { data: familiesCount = 0, isLoading: l5 } = useQuery({
     queryKey: ["metric-families", schoolId],
     queryFn: async () => {
-      // Get family_ids linked to this school
-      const { data: fsRows } = await supabase
+      const { count } = await supabase
         .from("family_schools")
-        .select("family_id")
+        .select("id", { count: "exact", head: true })
         .eq("school_id", schoolId!);
-      if (!fsRows || fsRows.length === 0) return 0;
-
-      const familyIds = fsRows.map((r) => r.family_id);
-
-      // Get user_ids for those families
-      const { data: families } = await supabase
-        .from("families")
-        .select("user_id")
-        .in("id", familyIds);
-      if (!families || families.length === 0) return 0;
-
-      const userIds = families.map((f) => f.user_id);
-
-      // Filter only users with 'representative' role
-      const { data: repRoles } = await supabase
-        .from("user_roles")
-        .select("user_id")
-        .eq("role", "representative")
-        .in("user_id", userIds);
-
-      return repRoles?.length ?? 0;
+      return count ?? 0;
     },
     enabled: !!schoolId,
     ...freshOpts,
@@ -145,12 +124,12 @@ export default function SchoolDashboard() {
   const { data: subjectsCount = 0, isLoading: l6 } = useQuery({
     queryKey: ["metric-subjects", schoolId],
     queryFn: async () => {
-      const { data, count } = await supabase
+      const { count } = await supabase
         .from("school_subjects")
-        .select("id", { count: "exact" })
+        .select("id", { count: "exact", head: true })
         .eq("school_id", schoolId!)
         .eq("is_suspended", false);
-      return count ?? data?.length ?? 0;
+      return count ?? 0;
     },
     enabled: !!schoolId && !showTeachingDemo,
     ...freshOpts,
@@ -160,13 +139,13 @@ export default function SchoolDashboard() {
   const { data: assignedSubjects = 0, isLoading: l7 } = useQuery({
     queryKey: ["metric-assigned-subjects", schoolId, activeSchoolYear?.id],
     queryFn: async () => {
-      const { data, count } = await supabase
+      const { count } = await supabase
         .from("subject_teacher_assignments")
-        .select("id", { count: "exact" })
+        .select("id", { count: "exact", head: true })
         .eq("school_id", schoolId!)
         .eq("school_year_id", activeSchoolYear!.id)
         .eq("is_suspended", false);
-      return count ?? data?.length ?? 0;
+      return count ?? 0;
     },
     enabled: !!schoolId && !!activeSchoolYear?.id && !showTeachingDemo,
     ...freshOpts,

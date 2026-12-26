@@ -34,6 +34,11 @@ import { useBillingMode } from "@/hooks/useBillingMode";
 import { FamilyLedgerView } from "@/components/payments/FamilyLedgerView";
 import { SchoolYearSelect } from "@/components/payments/SchoolYearSelect";
 import { useSchoolYearSelection } from "@/hooks/useSchoolYearSelection";
+import { Pagination } from "@/components/ui/data-pagination";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPageFallback } from "@/hooks/useLastPageFallback";
+import { usePageForFilters } from "@/hooks/usePageForFilters";
+import { LEDGER_PAGE_SIZE, useStudentLedgerPage, type LedgerStudentRow } from "@/hooks/payments/useStudentLedgerPage";
 import { sectionDisplayName } from "@/lib/gradeLevels";
 
 export default function StudentLedger() {
@@ -43,7 +48,8 @@ export default function StudentLedger() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
-  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [selectedEnrollment, setSelectedEnrollment] = useState<LedgerStudentRow | null>(null);
+  const selectedStudentId = selectedEnrollment?.student_id ?? null;
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidPaymentId, setVoidPaymentId] = useState<string | null>(null);
   const [voidReason, setVoidReason] = useState("");
@@ -55,7 +61,7 @@ export default function StudentLedger() {
 
   // El estudiante abierto puede no estar inscrito en el otro año: se vuelve a la lista.
   useEffect(() => {
-    setSelectedStudentId(null);
+    setSelectedEnrollment(null);
   }, [selectedYearId]);
 
   const yearSelect = (
@@ -68,16 +74,14 @@ export default function StudentLedger() {
     />
   );
 
-  const { data: enrollments = [], isLoading } = useQuery({
-    queryKey: ["enrolled-students-ledger", schoolId, selectedYear?.id],
-    queryFn: async () => {
-      const { data } = await supabase.from("enrollments")
-        .select("*, students(id, document_id, form_data, family_id), sections(name, grade_level, is_technical)")
-        .eq("school_id", schoolId!).eq("school_year_id", selectedYear!.id);
-      return data || [];
-    },
-    enabled: !!schoolId && !!selectedYear?.id,
-  });
+  const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  const [currentPage, setCurrentPage] = usePageForFilters(JSON.stringify([debouncedSearch, selectedYear?.id]));
+  const { data: pageData, isLoading, isError, isPlaceholderData } = useStudentLedgerPage(
+    billingModeLoading || billingMode === "family" ? null : schoolId, selectedYear?.id, debouncedSearch, currentPage,
+  );
+  const studentRows = pageData?.rows ?? [];
+  const totalItems = pageData?.total ?? 0;
+  useLastPageFallback(currentPage, setCurrentPage, isPlaceholderData ? undefined : pageData?.total, LEDGER_PAGE_SIZE);
 
   // Student payments
   const { data: payments = [] } = useQuery({
@@ -122,18 +126,6 @@ export default function StudentLedger() {
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   };
 
-  const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-  const filtered = useMemo(() => {
-    if (!search.trim()) return enrollments;
-    const q = normalize(search);
-    return enrollments.filter((e: any) => {
-      const fd = e.students?.form_data as any;
-      const name = [fd?.primer_nombre, fd?.primer_apellido].filter(Boolean).join(" ");
-      return normalize(name).includes(q) || normalize(e.students?.document_id || "").includes(q);
-    });
-  }, [enrollments, search]);
-
   const { byBalanceId: exonerationByBalance, revert } = useConceptExonerations({
     schoolId,
     schoolYearId: selectedYear?.id,
@@ -148,7 +140,6 @@ export default function StudentLedger() {
   const totalDebt = summary.pending;
   const totalPaid = summary.paid;
 
-  const selectedEnrollment = enrollments.find((e: any) => e.student_id === selectedStudentId);
   const studentFd = selectedEnrollment?.students?.form_data as any;
   const studentName = studentFd ? [studentFd.primer_nombre, studentFd.segundo_nombre, studentFd.primer_apellido, studentFd.segundo_apellido].filter(Boolean).join(" ") : "";
   const gradeLevel = selectedEnrollment?.sections?.grade_level || "";
@@ -237,11 +228,11 @@ export default function StudentLedger() {
                 <Table>
                   <TableHeader><TableRow><TableHead>Estudiante</TableHead><TableHead>Cédula</TableHead><TableHead>Grado</TableHead><TableHead>Sección</TableHead><TableHead className="w-20"></TableHead></TableRow></TableHeader>
                   <TableBody>
-                    {filtered.map((e: any) => {
-                      const fd = e.students?.form_data as any;
+                    {studentRows.map((e) => {
+                      const fd = e.students.form_data;
                       const name = [fd?.primer_nombre, fd?.primer_apellido].filter(Boolean).join(" ");
                       return (
-                        <TableRow key={e.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedStudentId(e.student_id)}>
+                        <TableRow key={e.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedEnrollment(e)}>
                           <TableCell className="font-medium">{name}</TableCell>
                           <TableCell>{e.students?.document_id || "—"}</TableCell>
                           <TableCell>{e.sections?.grade_level}</TableCell>
@@ -250,15 +241,27 @@ export default function StudentLedger() {
                         </TableRow>
                       );
                     })}
+                    {studentRows.length === 0 && (
+                      <TableRow><TableCell colSpan={5} className={`text-center py-8 ${isError ? "text-destructive" : "text-muted-foreground"}`}>{isError ? "No se pudo cargar la lista. Recargue la página." : "No se encontraron estudiantes"}</TableCell></TableRow>
+                    )}
                   </TableBody>
                 </Table>
+              )}
+              {totalItems > 0 && (
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={Math.max(1, Math.ceil(totalItems / LEDGER_PAGE_SIZE))}
+                  onPageChange={setCurrentPage}
+                  totalItems={totalItems}
+                  itemsPerPage={LEDGER_PAGE_SIZE}
+                />
               )}
             </CardContent>
           </Card>
         </>
       ) : (
         <>
-          <Button variant="outline" size="sm" className="mb-4" onClick={() => setSelectedStudentId(null)}>← Volver</Button>
+          <Button variant="outline" size="sm" className="mb-4" onClick={() => setSelectedEnrollment(null)}>← Volver</Button>
 
           {/* Student summary */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">

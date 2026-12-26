@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRowsIn } from "@/lib/fetch-all-rows";
 import { DashboardSkeleton, TableSkeleton } from "@/components/ui/loading-skeletons";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
@@ -91,8 +92,8 @@ export default function DelinquentStudents() {
     queryFn: async () => {
       const famIds = enrollments.filter((e: any) => studentIds.includes(e.student_id)).map((e: any) => e.students?.family_id).filter(Boolean);
       if (famIds.length === 0) return [];
-      const { data } = await supabase.from("families").select("id, user_id").in("id", [...new Set(famIds)]);
-      return data || [];
+      return fetchAllRowsIn<{ id: string; user_id: string }>(famIds, (chunk, from, to) =>
+        supabase.from("families").select("id, user_id").in("id", chunk).order("id").range(from, to));
     },
     enabled: studentIds.length > 0 && enrollments.length > 0,
   });

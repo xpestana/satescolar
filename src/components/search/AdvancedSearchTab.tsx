@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ import { ViewFamilyModal } from "@/components/families/ViewFamilyModal";
 import { useCarnetConfig } from "@/hooks/useCarnetConfig";
 import { useSchoolSections } from "@/hooks/useSchoolSections";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPageFallback } from "@/hooks/useLastPageFallback";
 import { usePageForFilters } from "@/hooks/usePageForFilters";
 import { fetchStudentSearchPage, useStudentSearchPage } from "@/hooks/useStudentSearchPage";
 import type { StudentSearchFilters } from "@/lib/studentLists/studentSearchPage";
@@ -125,9 +127,10 @@ export function AdvancedSearchTab() {
   const [gradeSection, setGradeSection] = useState<GradeSectionFilterValue>(EMPTY_GRADE_SECTION_FILTER);
   const [yearFilter, setYearFilter] = useState<string>("all");
   const debouncedSearch = useDebouncedValue(searchTerm);
-  // Back to page 1 in the same render a filter changes (no request for the old page)
+  // Back to page 1 in the same render a filter changes (no request for the old page). Students follow
+  // the debounced search: with the typed one, the first key pressed would ask for page 1 of the old search.
   const [currentPage, setCurrentPage] = usePageForFilters(
-    JSON.stringify([formType, searchTerm, debouncedSearch, gradeSection, yearFilter, filterPrimary]),
+    JSON.stringify([formType, formType === "student" ? debouncedSearch : searchTerm, gradeSection, yearFilter, filterPrimary]),
   );
 
   const { data: schoolYears = [] } = useSchoolYears(schoolId);
@@ -141,7 +144,9 @@ export function AdvancedSearchTab() {
     search: debouncedSearch,
     ...toGradeSectionArgs(gradeSection),
   }), [yearFilter, debouncedSearch, gradeSection]);
-  const { data: studentPage, isLoading: studentPageLoading } = useStudentSearchPage(
+  const {
+    data: studentPage, isLoading: studentPageLoading, isError: studentPageError, isPlaceholderData: studentPageStale,
+  } = useStudentSearchPage(
     schoolId, studentFilters, currentPage, PAGE_SIZE, isStudentTab,
   );
 
@@ -314,49 +319,40 @@ export function AdvancedSearchTab() {
         supabase.from("states").select("id, name"),
         supabase.from("municipalities").select("id, name"),
         supabase.from("cities").select("id, name"),
-        supabase.from("parishes").select("id, name"),
+        // More than 1,000 parishes: read in blocks, or the last ones would show their id
+        fetchAllRows<{ id: string; name: string }>((from, to) =>
+          supabase.from("parishes").select("id, name").order("id").range(from, to)),
       ]);
       const cache: Record<string, string> = {};
       for (const r of (stR.data || [])) cache[r.id] = r.name;
       for (const r of (muR.data || [])) cache[r.id] = r.name;
       for (const r of (ciR.data || [])) cache[r.id] = r.name;
-      for (const r of (paR.data || [])) cache[r.id] = r.name;
+      for (const r of paR) cache[r.id] = r.name;
       return cache;
     },
+    staleTime: Infinity,
   });
 
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
 
   // Representatives and teachers (students come by page from the database, above)
-  const { data: records, isLoading: recordsLoading } = useQuery({
+  const { data: records, isLoading: recordsLoading, isError: recordsError } = useQuery({
     queryKey: ["adv-search-records", schoolId, formType],
     queryFn: async () => {
       if (formType === "representative") {
-        const { data, error } = await supabase
+        const data = await fetchAllRows<any>((from, to) => supabase
           .from("representatives")
-          .select("*, families!inner(id, father_last_name, mother_last_name, is_suspended, contact_phone, address, family_schools!inner(school_id))")
-          .eq("families.family_schools.school_id", schoolId!);
-        if (error) throw error;
+          .select("id, family_id, document_id, photo_url, email, phone, is_primary, form_data, families!inner(father_last_name, mother_last_name, students(primer_nombre:form_data->>primer_nombre, primer_apellido:form_data->>primer_apellido), family_schools!inner())" as "*")
+          .eq("families.family_schools.school_id" as "id", schoolId!)
+          .order("created_at")
+          .order("id")
+          .range(from, to));
 
-        // Fetch students for all families
-        const familyIds = [...new Set((data || []).map((r: any) => r.family_id))];
-        let studentsMap: Record<string, { name: string }[]> = {};
-        if (familyIds.length > 0) {
-          const { data: allStudents } = await supabase
-            .from("students")
-            .select("family_id, form_data")
-            .in("family_id", familyIds);
-          for (const s of (allStudents || [])) {
-            const fd = (s.form_data as Record<string, any>) || {};
-            const name = [fd.primer_nombre, fd.primer_apellido].filter(Boolean).join(" ") || "Sin nombre";
-            if (!studentsMap[s.family_id]) studentsMap[s.family_id] = [];
-            studentsMap[s.family_id].push({ name });
-          }
-        }
-
-        return (data || []).map((r: any) => ({
+        return data.map((r: any) => ({
           ...r,
-          _family_students: studentsMap[r.family_id] || [],
+          _family_students: (r.families?.students ?? []).map((s: any) => ({
+            name: [s.primer_nombre, s.primer_apellido].filter(Boolean).join(" ") || "Sin nombre",
+          })),
         })) as any[];
       } else {
         const { data, error } = await supabase
@@ -419,6 +415,8 @@ export function AdvancedSearchTab() {
   // Paginate: the student page already comes from the database
   const totalItems = isStudentTab ? studentPage?.total ?? 0 : filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const knownTotal = isStudentTab ? (studentPageStale ? undefined : studentPage?.total) : records && filtered.length;
+  useLastPageFallback(currentPage, setCurrentPage, knownTotal, PAGE_SIZE);
   const paginated = useMemo(
     () => (isStudentTab
       ? studentPage?.rows ?? []
@@ -569,6 +567,7 @@ export function AdvancedSearchTab() {
   });
 
   const isLoading = schoolLoading || (isStudentTab ? studentPageLoading : recordsLoading);
+  const isError = isStudentTab ? studentPageError : recordsError;
 
   return (
     <>
@@ -761,9 +760,9 @@ export function AdvancedSearchTab() {
                       <TableRow>
                         <TableCell
                           colSpan={(orderedActiveColumns.length || 1) + 1}
-                          className="text-center py-8 text-muted-foreground"
+                          className={`text-center py-8 ${isError ? "text-destructive" : "text-muted-foreground"}`}
                         >
-                          No se encontraron registros
+                          {isError ? "No se pudo cargar la lista. Recargue la página." : "No se encontraron registros"}
                         </TableCell>
                       </TableRow>
                     ) : (

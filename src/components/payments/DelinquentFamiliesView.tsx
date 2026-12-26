@@ -1,6 +1,7 @@
 import { useState, useMemo, Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRowsIn } from "@/lib/fetch-all-rows";
 import { TableSkeleton } from "@/components/ui/loading-skeletons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -60,12 +61,13 @@ export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
   const { data: enrollments = [] } = useQuery({
     queryKey: ["delinquent-families-enrollments", schoolId, schoolYearId, studentIds],
     queryFn: async () => {
-      const { data } = await supabase.from("enrollments")
+      return fetchAllRowsIn<any>(studentIds, (chunk, from, to) => supabase.from("enrollments")
         .select("student_id, students(id, document_id, form_data), sections(name, grade_level, is_technical)")
         .eq("school_id", schoolId)
         .eq("school_year_id", schoolYearId)
-        .in("student_id", studentIds);
-      return data || [];
+        .in("student_id", chunk)
+        .order("id")
+        .range(from, to));
     },
     enabled: studentIds.length > 0,
   });
@@ -81,10 +83,11 @@ export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
   const { data: studentRecords = [] } = useQuery({
     queryKey: ["delinquent-families-students", schoolId, studentIds],
     queryFn: async () => {
-      const { data } = await supabase.from("students")
+      return fetchAllRowsIn<any>(studentIds, (chunk, from, to) => supabase.from("students")
         .select("id, document_id, form_data")
-        .in("id", studentIds);
-      return data || [];
+        .in("id", chunk)
+        .order("id")
+        .range(from, to));
     },
     enabled: studentIds.length > 0,
   });
@@ -104,10 +107,11 @@ export function DelinquentFamiliesView({ schoolId, schoolYearId }: Props) {
   const { data: representatives = [] } = useQuery({
     queryKey: ["delinquent-families-reps", schoolId, familyIds],
     queryFn: async () => {
-      const { data } = await supabase.from("representatives")
+      return fetchAllRowsIn<any>(familyIds, (chunk, from, to) => supabase.from("representatives")
         .select("family_id, is_primary, form_data")
-        .in("family_id", familyIds);
-      return data || [];
+        .in("family_id", chunk)
+        .order("id")
+        .range(from, to));
     },
     enabled: familyIds.length > 0,
   });

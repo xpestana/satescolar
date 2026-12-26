@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -55,7 +55,10 @@ import {
   fetchEnrollmentFamilyContext, fetchEnrollmentListPage, useEnrollmentFamilyContext, useEnrollmentListPage,
 } from "@/hooks/useEnrollmentListPage";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPageFallback } from "@/hooks/useLastPageFallback";
 import { usePageForFilters } from "@/hooks/usePageForFilters";
+import { useSchoolSections } from "@/hooks/useSchoolSections";
+import { useSchoolYears } from "@/hooks/useSchoolYears";
 
 const GRADE_LEVEL_LABELS: Record<string, string> = {
   pre_maternal: "Pre-Maternal", maternal: "Maternal", inicial: "Inicial", primaria: "Primaria",
@@ -124,38 +127,9 @@ export default function EnrollmentsList() {
     enabled: !!schoolId,
   });
 
-  // Fetch all school years
-  const { data: schoolYears = [] } = useQuery({
-    queryKey: ["school-years-all", schoolId],
-    queryFn: async () => {
-      if (!schoolId) return [];
-      const { data, error } = await supabase
-        .from("school_years")
-        .select("*")
-        .eq("school_id", schoolId)
-        .order("year_range", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!schoolId,
-  });
-
-  // Fetch active school year
-  const { data: activeYear, isFetched: activeYearFetched } = useQuery({
-    queryKey: ["active-school-year", schoolId],
-    queryFn: async () => {
-      if (!schoolId) return null;
-      const { data, error } = await supabase
-        .from("school_years")
-        .select("*")
-        .eq("school_id", schoolId)
-        .eq("is_active", true)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!schoolId,
-  });
+  // School years: the active one comes in the same list
+  const { data: schoolYears = [], isFetched: schoolYearsFetched } = useSchoolYears(schoolId);
+  const activeYear = useMemo(() => schoolYears.find(y => y.is_active) ?? null, [schoolYears]);
 
   // Resolved year: either selected or active
   const resolvedYear = useMemo(() => {
@@ -163,22 +137,7 @@ export default function EnrollmentsList() {
     return schoolYears.find(y => y.id === selectedYearId) || activeYear;
   }, [selectedYearId, activeYear, schoolYears]);
 
-  // Fetch sections
-  const { data: sections = [] } = useQuery({
-    queryKey: ["sections", schoolId],
-    queryFn: async () => {
-      if (!schoolId) return [];
-      const { data, error } = await supabase
-        .from("sections")
-        .select("*")
-        .eq("school_id", schoolId)
-        .order("grade_level")
-        .order("name");
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!schoolId,
-  });
+  const { data: sections = [] } = useSchoolSections(schoolId);
 
   // Fetch planilla config for PDF header/footer
   const { data: planillaConfig } = useQuery({
@@ -212,39 +171,9 @@ export default function EnrollmentsList() {
     enabled: !!schoolId,
   });
 
-  // Fetch student form fields for labels
-  const { data: studentFormFields = [] } = useQuery({
-    queryKey: ["student-form-fields-all", schoolId, "labels"],
-    queryFn: async () => {
-      if (!schoolId) return [];
-      const { data, error } = await supabase
-        .from("form_fields")
-        .select("field_name, field_label")
-        .eq("school_id", schoolId)
-        .eq("form_type", "student")
-        .order("field_order");
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!schoolId,
-  });
-
-  // Fetch representative form fields for labels
-  const { data: repFormFields = [] } = useQuery({
-    queryKey: ["representative-form-fields-all", schoolId, "labels"],
-    queryFn: async () => {
-      if (!schoolId) return [];
-      const { data, error } = await supabase
-        .from("form_fields")
-        .select("field_name, field_label")
-        .eq("school_id", schoolId)
-        .eq("form_type", "representative")
-        .order("field_order");
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!schoolId,
-  });
+  // Student and representative form fields: labels of the dynamic columns, and the required ones for
+  // the row colors (same rule as the enroll modal)
+  const { data: enrollmentFormFields = [], isFetched: formFieldsFetched } = useEnrollmentFormFields(schoolId);
 
   // Fixed columns that can be toggled (except Acciones and Foto which always show)
   const FIXED_COLUMNS: { key: string; label: string }[] = [
@@ -268,10 +197,8 @@ export default function EnrollmentsList() {
         const [type, ...rest] = f.split(":");
         const name = rest.join(":");
         let label = name;
-        if (type === "student") {
-          label = studentFormFields.find(ff => ff.field_name === name)?.field_label || name;
-        } else if (type === "representative") {
-          label = repFormFields.find(ff => ff.field_name === name)?.field_label || name;
+        if (type === "student" || type === "representative") {
+          label = enrollmentFormFields.find(ff => ff.form_type === type && ff.field_name === name)?.field_label || name;
         } else if (type === "family") {
           label = name.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
         } else if (type === "custom") {
@@ -281,7 +208,7 @@ export default function EnrollmentsList() {
       });
     });
     return cols;
-  }, [planillaSections, studentFormFields, repFormFields]);
+  }, [planillaSections, enrollmentFormFields]);
 
   // All toggleable columns = fixed + dynamic
   const allToggleableColumns = useMemo(() => [...FIXED_COLUMNS, ...baseDynamicColumns], [baseDynamicColumns]);
@@ -338,10 +265,10 @@ export default function EnrollmentsList() {
     ...toGradeSectionArgs(gradeSection),
   }), [debouncedSearch, statusFilter, gradeSection]);
 
-  const yearReady = selectedYearId !== "active" || activeYearFetched;
+  const yearReady = selectedYearId !== "active" || schoolYearsFetched;
   // Back to page 1 in the same render a filter changes (no request for the old page)
   const [currentPage, setCurrentPage] = usePageForFilters(JSON.stringify([resolvedYear?.id ?? null, listFilters]));
-  const { data: listPage, isLoading: listLoading } = useEnrollmentListPage(
+  const { data: listPage, isLoading: listLoading, isError: listError, isPlaceholderData: listStale } = useEnrollmentListPage(
     schoolId, resolvedYear, listFilters, currentPage, pageSize, yearReady,
   );
   const isLoading = listLoading || !yearReady;
@@ -350,9 +277,7 @@ export default function EnrollmentsList() {
   const enrolledCount = listPage?.enrolled ?? 0;
   const pendingCount = listPage?.pending ?? 0;
   const totalPages = Math.ceil(totalItems / pageSize);
-
-  // Required fields of the school's forms: the row colors use the same rule as the enroll modal
-  const { data: enrollmentFormFields = [], isFetched: formFieldsFetched } = useEnrollmentFormFields(schoolId);
+  useLastPageFallback(currentPage, setCurrentPage, listStale ? undefined : listPage?.total, pageSize);
 
   // Primary representatives and families of the page (completeness colors and dynamic columns)
   const pageFamilyIds = useMemo(() => [...new Set(paginated.map(s => s.family_id))], [paginated]);
@@ -405,7 +330,9 @@ export default function EnrollmentsList() {
   const { data: geoCache = {} } = useQuery({
     queryKey: ["enrollment-geo-cache", pageGeoKey],
     queryFn: () => buildGeoCacheFromFormData(collectFormDataForGeo(paginated, repMap, familyDataMap)),
-    enabled: paginated.length > 0,
+    // Once, with the families of the page already here
+    enabled: paginated.length > 0 && (pageFamilyIds.length === 0 || (familyContext !== undefined && !familyContextStale)),
+    placeholderData: keepPreviousData,
   });
 
   const getDynamicValue = useCallback((student: StudentWithEnrollment, fieldKey: string): string => {
@@ -864,6 +791,10 @@ export default function EnrollmentsList() {
                 {isLoading ? (
                   <TableRow>
                     <TableCell colSpan={totalColSpan} className="text-center py-8 text-muted-foreground">Cargando...</TableCell>
+                  </TableRow>
+                ) : listError ? (
+                  <TableRow>
+                    <TableCell colSpan={totalColSpan} className="text-center py-8 text-destructive">No se pudo cargar la lista. Recargue la página.</TableCell>
                   </TableRow>
                 ) : paginated.length === 0 ? (
                   <TableRow>

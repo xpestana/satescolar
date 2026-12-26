@@ -13,6 +13,7 @@ import { formatAmount } from "@/lib/displayCurrency";
 import { usePaymentRegistrationPage, REGISTRATION_PAGE_SIZE } from "@/hooks/payments/usePaymentRegistrationPages";
 import { pendingIn, type PaymentRegistrationRow } from "@/lib/paymentRegistrationRows";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPageFallback } from "@/hooks/useLastPageFallback";
 import { usePageForFilters } from "@/hooks/usePageForFilters";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -134,7 +135,7 @@ export default function PaymentRegistration() {
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
   // Back to page 1 in the same render when the year, a filter or the search changes.
   const [currentPage, setCurrentPage] = usePageForFilters(JSON.stringify([selectedYear?.id, gradeFilter, sectionFilter, debouncedSearch]));
-  const { data: pageData, isLoading } = usePaymentRegistrationPage(
+  const { data: pageData, isLoading, isError, isPlaceholderData } = usePaymentRegistrationPage(
     schoolId,
     selectedYear?.id,
     {
@@ -148,6 +149,7 @@ export default function PaymentRegistration() {
   const paginated = pageData?.rows ?? [];
   const totalItems = pageData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / REGISTRATION_PAGE_SIZE));
+  useLastPageFallback(currentPage, setCurrentPage, isPlaceholderData ? undefined : pageData?.total, REGISTRATION_PAGE_SIZE);
   const currentAssignPlan = assignEnrollment?.plan ?? null;
 
   // Assign plan mutation
@@ -396,7 +398,7 @@ export default function PaymentRegistration() {
                         </TableRow>
                       );
                     })}
-                    {totalItems === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">No se encontraron estudiantes</TableCell></TableRow>}
+                    {totalItems === 0 && <TableRow><TableCell colSpan={7} className={`text-center py-8 ${isError ? "text-destructive" : "text-muted-foreground"}`}>{isError ? "No se pudo cargar la lista. Recargue la página." : "No se encontraron estudiantes"}</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               )}

@@ -15,25 +15,7 @@ import {
 } from "@/lib/paymentsReportRows";
 import type { PaymentReportRow } from "@/lib/paymentsReport";
 import { sectionDisplayName } from "@/lib/gradeLevels";
-
-interface StudentRow {
-  id: string;
-  document_id: string | null;
-  form_data: Record<string, unknown> | null;
-  family_id: string | null;
-}
-
-interface FamilyRow {
-  id: string;
-  father_last_name: string | null;
-  mother_last_name: string | null;
-}
-
-interface RepresentativeRow {
-  family_id: string;
-  is_primary: boolean | null;
-  form_data: Record<string, unknown> | null;
-}
+import { fetchSchoolRepresentatives, fetchSchoolStudents, type SchoolStudent } from "@/lib/schoolPeople";
 
 interface EnrollmentRow {
   student_id: string;
@@ -52,7 +34,7 @@ interface PlanConceptRow {
 export interface PlanOption { id: string; name: string }
 export interface MethodOption { id: string; label: string }
 
-const studentFullName = (student: StudentRow) => {
+const studentFullName = (student: SchoolStudent) => {
   const fd = (student.form_data || {}) as Record<string, string | undefined>;
   return [fd.primer_nombre, fd.segundo_nombre, fd.primer_apellido, fd.segundo_apellido]
     .filter(Boolean).join(" ") || "Sin nombre";
@@ -172,43 +154,15 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
   // Estudiantes del colegio (incluye no inscritos y egresados: el reporte es histórico)
   const { data: students = [] } = useQuery({
     queryKey: ["payments-report-students", schoolId],
-    queryFn: async () => {
-      const { data: links } = await supabase.from("student_schools").select("student_id").eq("school_id", schoolId!);
-      const ids = (links || []).map((r) => r.student_id);
-      if (ids.length === 0) return [] as StudentRow[];
-      const { data } = await supabase.from("students")
-        .select("id, document_id, form_data, family_id")
-        .in("id", ids);
-      return (data || []) as unknown as StudentRow[];
-    },
+    queryFn: () => fetchSchoolStudents(schoolId!),
     enabled: !!schoolId,
   });
 
-  const familyIds = useMemo(
-    () => [...new Set(students.map((s) => s.family_id).filter(Boolean))] as string[],
-    [students],
-  );
-
-  const { data: families = [] } = useQuery({
-    queryKey: ["payments-report-families", schoolId, familyIds.length],
-    queryFn: async () => {
-      const { data } = await supabase.from("families")
-        .select("id, father_last_name, mother_last_name")
-        .in("id", familyIds);
-      return (data || []) as unknown as FamilyRow[];
-    },
-    enabled: familyIds.length > 0,
-  });
-
+  // Apellido de respaldo de la familia
   const { data: representatives = [] } = useQuery({
-    queryKey: ["payments-report-reps", schoolId, familyIds.length],
-    queryFn: async () => {
-      const { data } = await supabase.from("representatives")
-        .select("family_id, is_primary, form_data")
-        .in("family_id", familyIds);
-      return (data || []) as unknown as RepresentativeRow[];
-    },
-    enabled: familyIds.length > 0,
+    queryKey: ["payments-report-reps", schoolId],
+    queryFn: () => fetchSchoolRepresentatives(schoolId!),
+    enabled: !!schoolId,
   });
 
   // Grado y sección alimentan tanto la columna del reporte como la factura impresa
@@ -247,7 +201,6 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
 
   const context = useMemo(() => {
     const primaryRepByFamily = buildPrimaryRepMap(representatives);
-    const familyById = new Map(families.map((f) => [f.id, f]));
 
     const studentGrades: Record<string, string> = {};
     const studentGradeLevels: Record<string, string> = {};
@@ -266,8 +219,7 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
     students.forEach((s) => {
       studentNames[s.id] = studentFullName(s);
       studentDocuments[s.id] = s.document_id || "";
-      const family = s.family_id ? familyById.get(s.family_id) : undefined;
-      studentFamilies[s.id] = family ? familySurname(family, primaryRepByFamily[family.id]) : "";
+      studentFamilies[s.id] = s.families ? familySurname(s.families, primaryRepByFamily[s.families.id]) : "";
     });
 
     const methodLabels: Record<string, string> = {};
@@ -289,7 +241,7 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
       studentNames, studentDocuments, studentGrades, studentFamilies, methodLabels, planConcepts,
       studentGradeLevels, studentSections,
     };
-  }, [students, families, representatives, enrollments, schoolMethods, planConceptRows]);
+  }, [students, representatives, enrollments, schoolMethods, planConceptRows]);
 
   const rows: PaymentReportRow[] = useMemo(
     () => buildPaymentReportRows({ payments, items, methodEntries, others, exonerations, credits }, context),

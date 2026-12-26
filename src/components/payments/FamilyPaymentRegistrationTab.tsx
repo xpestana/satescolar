@@ -22,6 +22,7 @@ import { formatAmount } from "@/lib/displayCurrency";
 import { useFamilyPaymentPage, REGISTRATION_PAGE_SIZE } from "@/hooks/payments/usePaymentRegistrationPages";
 import { pendingIn, type FamilyPaymentRow } from "@/lib/paymentRegistrationRows";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPageFallback } from "@/hooks/useLastPageFallback";
 import { usePageForFilters } from "@/hooks/usePageForFilters";
 
 interface Props {
@@ -57,13 +58,14 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
   // Back to page 1 in the same render when the search changes.
   const [currentPage, setCurrentPage] = usePageForFilters(debouncedSearch);
-  const { data: pageData, isLoading } = useFamilyPaymentPage(schoolId, selectedYear?.id, {
+  const { data: pageData, isLoading, isError, isPlaceholderData } = useFamilyPaymentPage(schoolId, selectedYear?.id, {
     search: debouncedSearch,
     page: currentPage,
   });
   const paginated = pageData?.rows ?? [];
   const totalItems = pageData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / REGISTRATION_PAGE_SIZE));
+  useLastPageFallback(currentPage, setCurrentPage, isPlaceholderData ? undefined : pageData?.total, REGISTRATION_PAGE_SIZE);
   const planChildPlan = planChild?.plan ?? null;
 
   // Amounts in real dollars or in Bs at today's rate (switch of the page header).
@@ -261,7 +263,7 @@ export function FamilyPaymentRegistrationTab({ schoolId, selectedYear }: Props) 
                   </TableRow>
                 ))}
                 {totalItems === 0 && (
-                  <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground py-8">No se encontraron familias con estudiantes activos</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={4} className={`text-center py-8 ${isError ? "text-destructive" : "text-muted-foreground"}`}>{isError ? "No se pudo cargar la lista. Recargue la página." : "No se encontraron familias con estudiantes activos"}</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>

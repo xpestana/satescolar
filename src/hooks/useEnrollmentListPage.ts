@@ -63,6 +63,9 @@ export interface EnrollmentFamilyContext {
   families: Record<string, unknown>[];
 }
 
+/** Family data the planilla can show as a list column (`family:contact_phone`, `family:address`). */
+const FAMILY_COLUMNS = "id, contact_phone, address";
+
 /** Primary representatives and family rows of the given families (completeness and columns). */
 export async function fetchEnrollmentFamilyContext(familyIds: readonly string[]): Promise<EnrollmentFamilyContext> {
   if (familyIds.length === 0) return { representatives: [], families: [] };
@@ -77,7 +80,7 @@ export async function fetchEnrollmentFamilyContext(familyIds: readonly string[])
         .range(from, to) as unknown as PromiseLike<{ data: PrimaryRepresentative[] | null; error: { message: string } | null }>,
     ),
     fetchAllRowsIn<Record<string, unknown>>(familyIds, (chunk, from, to) =>
-      supabase.from("families").select("*").in("id", chunk).order("id").range(from, to),
+      supabase.from("families").select(FAMILY_COLUMNS).in("id", chunk).order("id").range(from, to),
     ),
   ]);
   return { representatives, families };

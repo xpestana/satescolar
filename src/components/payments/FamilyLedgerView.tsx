@@ -20,7 +20,12 @@ import { useConceptExonerations } from "@/hooks/payments/useConceptExonerations"
 import { ExonerateConceptCell } from "@/components/payments/ExonerateConceptCell";
 import { formatGradeLevel } from "@/lib/utils";
 import { formatDateOnly } from "@/lib/dateUtils";
-import { familySurname, buildPrimaryRepMap } from "@/lib/familyDisplayName";
+import { Pagination } from "@/components/ui/data-pagination";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPageFallback } from "@/hooks/useLastPageFallback";
+import { usePageForFilters } from "@/hooks/usePageForFilters";
+import { REGISTRATION_PAGE_SIZE, useFamilyPaymentPage } from "@/hooks/payments/usePaymentRegistrationPages";
+import type { FamilyPaymentRow } from "@/lib/paymentRegistrationRows";
 import { useFamilyCredits } from "@/hooks/payments/useFamilyCredits";
 import { sectionDisplayName } from "@/lib/gradeLevels";
 import { RateCell } from "@/components/payments/RateCell";
@@ -43,98 +48,25 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
-  const [selectedFamilyId, setSelectedFamilyId] = useState<string | null>(null);
+  const [selectedFamily, setSelectedFamily] = useState<FamilyPaymentRow | null>(null);
+  const selectedFamilyId = selectedFamily?.family.id ?? null;
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidPaymentId, setVoidPaymentId] = useState<string | null>(null);
   const [voidReason, setVoidReason] = useState("");
 
-  // Estudiantes activos/suspendidos del colegio (inscritos o no).
-  // Egresados/culminados quedan excluidos junto con sus cuotas.
-  const { data: schoolStudents = [], isLoading } = useQuery({
-    queryKey: ["family-ledger-students", schoolId],
-    queryFn: async () => {
-      const { data: ss, error: ssError } = await supabase
-        .from("student_schools")
-        .select("student_id")
-        .eq("school_id", schoolId);
-      if (ssError) throw ssError;
-      const ids = ss.map((r: any) => r.student_id);
-      if (ids.length === 0) return [];
-      const { data, error } = await supabase
-        .from("students")
-        .select("id, document_id, form_data, family_id, status")
-        .in("id", ids)
-        .in("status", ["active", "suspended"]);
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!schoolId,
+  // Familias con estudiantes activos o suspendidos (inscritos o no), por página: la misma función de
+  // Pago por familia. Egresados/culminados quedan excluidos junto con sus cuotas.
+  const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  const [currentPage, setCurrentPage] = usePageForFilters(debouncedSearch);
+  const { data: pageData, isLoading, isError, isPlaceholderData } = useFamilyPaymentPage(schoolId, schoolYear?.id, {
+    search: debouncedSearch,
+    page: currentPage,
   });
+  const familyRows = pageData?.rows ?? [];
+  const totalItems = pageData?.total ?? 0;
+  useLastPageFallback(currentPage, setCurrentPage, isPlaceholderData ? undefined : pageData?.total, REGISTRATION_PAGE_SIZE);
 
-  // Inscripciones del año elegido (para mostrar grado/sección si está inscrito)
-  const { data: enrollments = [] } = useQuery({
-    queryKey: ["family-ledger-enrollments", schoolId, schoolYear?.id],
-    queryFn: async () => {
-      const { data } = await supabase.from("enrollments")
-        .select("*, sections(name, grade_level, is_technical)")
-        .eq("school_id", schoolId)
-        .eq("school_year_id", schoolYear.id);
-      return data || [];
-    },
-    enabled: !!schoolId && !!schoolYear?.id,
-  });
-
-  const familyIds = useMemo(
-    () => [...new Set(schoolStudents.map((s: any) => s.family_id).filter(Boolean))] as string[],
-    [schoolStudents],
-  );
-
-  const { data: families = [] } = useQuery({
-    queryKey: ["family-ledger-families", schoolId, familyIds],
-    queryFn: async () => {
-      const { data } = await supabase.from("families")
-        .select("id, user_id, father_last_name, mother_last_name")
-        .in("id", familyIds);
-      return data || [];
-    },
-    enabled: familyIds.length > 0,
-  });
-
-  // Representantes (apellido de respaldo desde el principal cuando la familia no los tiene)
-  const { data: representatives = [] } = useQuery({
-    queryKey: ["family-ledger-reps", schoolId, familyIds],
-    queryFn: async () => {
-      const { data } = await supabase.from("representatives")
-        .select("family_id, is_primary, form_data")
-        .in("family_id", familyIds);
-      return data || [];
-    },
-    enabled: familyIds.length > 0,
-  });
-
-  const primaryRepByFamily = useMemo(() => buildPrimaryRepMap(representatives as any[]), [representatives]);
-
-  const enrollmentByStudent = useMemo(() => {
-    const m: Record<string, any> = {};
-    enrollments.forEach((e: any) => { m[e.student_id] = e; });
-    return m;
-  }, [enrollments]);
-
-  // Hijos activos/suspendidos por familia, cada uno con su inscripción si la tiene
-  const childrenByFamily = useMemo(() => {
-    const map: Record<string, Array<{ student: any; enrollment: any | null }>> = {};
-    schoolStudents.forEach((s: any) => {
-      if (!s.family_id) return;
-      if (!map[s.family_id]) map[s.family_id] = [];
-      map[s.family_id].push({ student: s, enrollment: enrollmentByStudent[s.id] || null });
-    });
-    return map;
-  }, [schoolStudents, enrollmentByStudent]);
-
-  const familyName = (f: any) => familySurname(f, primaryRepByFamily[f?.id]);
-
-  const selectedFamily = families.find((f: any) => f.id === selectedFamilyId);
-  const familyChildren = selectedFamilyId ? (childrenByFamily[selectedFamilyId] || []) : [];
+  const familyChildren = useMemo(() => selectedFamily?.children ?? [], [selectedFamily]);
   const childIds = useMemo(() => familyChildren.map((c) => c.student?.id).filter(Boolean), [familyChildren]);
 
   const studentNameMap = useMemo(() => {
@@ -190,21 +122,6 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
     if (!raw) return "—";
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   };
-
-  const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-  const filteredFamilies = useMemo(() => {
-    const rows = families
-      .filter((f: any) => (childrenByFamily[f.id] || []).length > 0)
-      .sort((a: any, b: any) => familyName(a).localeCompare(familyName(b)));
-    if (!search.trim()) return rows;
-    const q = normalize(search);
-    return rows.filter((f: any) => {
-      if (normalize(familyName(f)).includes(q)) return true;
-      return (childrenByFamily[f.id] || []).some((c) =>
-        normalize(studentFullName(c.student)).includes(q) || normalize(c.student?.document_id || "").includes(q));
-    });
-  }, [families, childrenByFamily, search, primaryRepByFamily]);
 
   const { byBalanceId: exonerationByBalance, revert } = useConceptExonerations({
     schoolId,
@@ -291,19 +208,19 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
               <Table>
                 <TableHeader><TableRow><TableHead>Familia</TableHead><TableHead>Estudiantes</TableHead><TableHead className="w-20"></TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {filteredFamilies.map((f: any) => (
-                    <TableRow key={f.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedFamilyId(f.id)}>
+                  {familyRows.map((row) => (
+                    <TableRow key={row.family.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedFamily(row)}>
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                             <Users className="h-4 w-4 text-primary" />
                           </div>
-                          <span className="font-medium">{familyName(f)}</span>
+                          <span className="font-medium">{row.displayName}</span>
                         </div>
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1.5">
-                          {(childrenByFamily[f.id] || []).map((c) => (
+                          {row.children.map((c) => (
                             <Badge key={c.student.id} variant="outline" className="text-xs">
                               {studentFullName(c.student)} · {c.enrollment ? `${formatGradeLevel(c.enrollment.sections?.grade_level)}${c.enrollment.sections?.name ? ` - ${sectionDisplayName(c.enrollment.sections)}` : ""}` : "No inscrito"}
                             </Badge>
@@ -313,9 +230,18 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
                       <TableCell><Button size="sm" variant="ghost"><Eye className="h-4 w-4" /></Button></TableCell>
                     </TableRow>
                   ))}
-                  {filteredFamilies.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground py-8">No se encontraron familias</TableCell></TableRow>}
+                  {familyRows.length === 0 && <TableRow><TableCell colSpan={3} className={`text-center py-8 ${isError ? "text-destructive" : "text-muted-foreground"}`}>{isError ? "No se pudo cargar la lista. Recargue la página." : "No se encontraron familias"}</TableCell></TableRow>}
                 </TableBody>
               </Table>
+            )}
+            {totalItems > 0 && (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={Math.max(1, Math.ceil(totalItems / REGISTRATION_PAGE_SIZE))}
+                onPageChange={setCurrentPage}
+                totalItems={totalItems}
+                itemsPerPage={REGISTRATION_PAGE_SIZE}
+              />
             )}
           </CardContent>
         </Card>
@@ -325,11 +251,11 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
 
   return (
     <>
-      <Button variant="outline" size="sm" className="mb-4" onClick={() => setSelectedFamilyId(null)}>← Volver</Button>
+      <Button variant="outline" size="sm" className="mb-4" onClick={() => setSelectedFamily(null)}>← Volver</Button>
 
       {/* Family summary */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
-        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Familia</p><p className="font-bold">{familyName(selectedFamily)}</p><p className="text-xs text-muted-foreground mt-1">{familyChildren.length} estudiante(s)</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Familia</p><p className="font-bold">{selectedFamily?.displayName}</p><p className="text-xs text-muted-foreground mt-1">{familyChildren.length} estudiante(s)</p></CardContent></Card>
         <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Total Cargos</p><p className="font-bold">{formatAmount(totalCharges, currency)}</p></CardContent></Card>
         <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Total Pagado</p><p className="font-bold text-green-600">{formatAmount(totalPaid, currency)}</p></CardContent></Card>
         <Card><CardContent className="pt-4"><p className="text-xs text-muted-foreground">Saldo Pendiente</p><p className={`font-bold ${totalDebt > 0 ? "text-destructive" : "text-green-600"}`}>{formatAmount(totalDebt, currency)}</p></CardContent></Card>

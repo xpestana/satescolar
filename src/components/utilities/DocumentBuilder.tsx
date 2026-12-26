@@ -8,6 +8,8 @@ import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useDocumentStudent, useDocumentStudentOptions } from "@/hooks/useDocumentStudent";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { useSchoolData } from "@/hooks/useSchoolData";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -184,17 +186,8 @@ export function DocumentBuilder() {
     enabled: !!schoolId,
   });
 
-  const { data: students } = useQuery({
-    queryKey: ["doc-builder-students", schoolId],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("student_schools")
-        .select(`student_id, students!inner(id, document_id, form_data, photo_url, families!inner(id, father_last_name, mother_last_name, contact_phone, address, user_id, representatives(id, document_id, phone, form_data, is_primary)))`)
-        .eq("school_id", schoolId!);
-      return data || [];
-    },
-    enabled: !!schoolId,
-  });
+  const { data: studentOptions = [] } = useDocumentStudentOptions(schoolId, useDebouncedValue(studentSearch, 300));
+  const { data: selectedStudent } = useDocumentStudent(schoolId, selectedStudentId);
 
   const { data: studentEnrollment } = useQuery({
     queryKey: ["doc-builder-enrollment", selectedStudentId, schoolId],
@@ -212,22 +205,6 @@ export function DocumentBuilder() {
   });
 
   // ── Derived data ────────────────────────────────────────────────
-  const filteredStudents = useMemo(() => {
-    if (!students || !studentSearch.trim()) return [];
-    const q = studentSearch.toLowerCase();
-    return students.filter((ss) => {
-      const s = ss.students as any;
-      const fd = (s.form_data || {}) as Record<string, any>;
-      const fullName = [fd.primer_nombre, fd.segundo_nombre, fd.primer_apellido, fd.segundo_apellido].filter(Boolean).join(" ").toLowerCase();
-      return fullName.includes(q) || (s.document_id || "").toLowerCase().includes(q);
-    }).slice(0, 10);
-  }, [students, studentSearch]);
-
-  const selectedStudent = useMemo(() => {
-    if (!selectedStudentId || !students) return null;
-    return students.find((ss) => (ss.students as any).id === selectedStudentId);
-  }, [selectedStudentId, students]);
-
   const signatureLines: string[] = docSignatureLines;
 
   const snippetData = useMemo((): Record<string, string> => {
@@ -236,7 +213,7 @@ export function DocumentBuilder() {
       nombre_colegio: school?.name || "",
     };
     if (!selectedStudent) return d;
-    const s = selectedStudent.students as any;
+    const s = selectedStudent as any;
     const fd = (s.form_data || {}) as Record<string, any>;
     const fam = s.families as any;
     const primaryRep = fam?.representatives?.find((r: any) => r.is_primary) || fam?.representatives?.[0];
@@ -609,10 +586,9 @@ export function DocumentBuilder() {
               {studentSearch.trim() && !selectedStudentId && (
                 <ScrollArea className="max-h-40">
                   <div className="space-y-1">
-                    {filteredStudents.length === 0 ? (
+                    {studentOptions.length === 0 ? (
                       <p className="text-xs text-muted-foreground py-2 text-center">Sin resultados</p>
-                    ) : filteredStudents.map((ss) => {
-                      const s = ss.students as any;
+                    ) : studentOptions.map((s) => {
                       const fd = (s.form_data || {}) as Record<string, any>;
                       const name = [fd.primer_nombre, fd.primer_apellido].filter(Boolean).join(" ");
                       return (

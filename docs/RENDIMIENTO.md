@@ -404,6 +404,27 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
     API) y `compare-security` igual en dev y prod.
   - Representantes y Docentes del Centro de Consultas siguen paginando en el navegador
     ([PENDIENTES §7](PENDIENTES.md)).
+  - **Revisión 2026-12-27** (navegador, 8 de Diciembre): una consulta por página en 0,34–0,37 s.
+    Corregido en las pantallas: escribir en Estudiantes pedía además la página 1 de la búsqueda
+    vieja; al quedarse sin filas la última página la lista salía vacía (`useLastPageFallback`,
+    también en Pagos y Asistencia); un error de carga se leía como "no hay estudiantes";
+    Inscripciones pedía 3 veces los campos del formulario y 2 veces las ubicaciones; las parroquias
+    (1.132) se cortaban en 1.000 y las últimas salían con su código.
+
+  **Listas de ids largas (2026-12-27).** `.in("id", ids)` falla con 400 a partir de ~635–660 ids.
+  El 8 de Diciembre llegó a 635 estudiantes y la lectura de estudiantes del Reporte de pagos **ya
+  fallaba**, con el error ignorado (aún sin pagos registrados en el año, así que no se vio).
+  - `src/lib/schoolPeople.ts` lee familias, representantes y estudiantes de un colegio con un
+    filtro `!inner`, sin lista de ids, en bloques de 1.000 y solo con los campos del formulario que
+    se usan. Lo usan Correos y el Reporte de pagos.
+  - Estado de cuenta: por estudiante pide páginas de 20 (`useStudentLedgerPage`; antes, los 484
+    inscritos con todo su formulario, 1,4 s); por familia usa `get_family_payment_page`. La
+    búsqueda por estudiante mira ahora también segundos nombres y apellidos.
+  - Constructor de documentos: busca 10 en la base (`useDocumentStudent`) en vez de bajar todos.
+  - Panel del colegio: cuenta sin traer filas. Morosos: ids en tandas (`fetchAllRowsIn`).
+  - Igual que antes: 575 familias, 574 representantes y 635 estudiantes con los mismos nombres,
+    apellidos y destinatarios; 568 familias y 484 inscritos en los estados de cuenta.
+  - Sin migraciones ni permisos nuevos: todo pasa por el RLS de siempre.
 
 ### H4 — React Query vuelve a pedir en cada montaje
 - `src/App.tsx:91`: `new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })`
@@ -475,6 +496,8 @@ Archivos con `await supabase…` dentro de `for (… of …)`:
 
 ### H7 — Edge Functions
 - `verify_jwt = false` en casi todas: cada llamada valida con `auth.getUser` + consulta de rol.
+- `get-user-emails` busca las cuentas **una por una**: 12,7 s con las 575 familias del 8 de Diciembre
+  (2026-12-27, pantalla Correos). Arreglo: leerlas en una sola consulta, como `admin_users_list`.
 - `import-school-data` (593 líneas) y `send-email` (BCC en tandas de 50) son las más pesadas.
 - `record-attendance`: muchas llamadas seguidas en la entrada al colegio (pico de la mañana).
 - **Qué medir:** latencia p50/p95 de `record-attendance` con N escaneos concurrentes; tiempo de una
@@ -554,6 +577,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-19 | H3 | Las 7 lecturas que se cortaban en 1.000 filas: Dashboard de pagos, Registrar pago y Pago por familia (pendientes), Dashboard y Listado de asistencia, Administradores y `s3-migrate-existing`. La base calcula los totales o la página en 4 funciones `get_*` (`SECURITY INVOKER`) y la pantalla hace un solo pedido por dato. Totales iguales al cálculo anterior (0 diferencias en 90 alumnos). El Listado de asistencia ahora pagina en el servidor de a 50, busca en la base y exporta todo al pulsar. | 5 pedidos (asistencia) y datos cortados | 1 pedido, 16–60 ms en la base | `20261219120000_unbounded_reads_rpcs.sql` |
 | 2026-12-26 | H3 | Centro de Consultas (Estudiantes) e Inscripciones piden su página al servidor, con filtro de sección nuevo (`20261226120000_student_list_pages.sql`, aplicada en prod); búsqueda precalculada al guardar (`students.search_text`). | — | 41–100 ms en la base con 6.000 alumnos; 27–54 ms en prod (635) | `useStudentSearchPage`, `useEnrollmentListPage` |
 | 2026-12-19 | H3 | Registrar pago y Pago por familia piden su página de 20 al servidor, con búsqueda, grado y sección en la base y los correos sin la Edge Function. 0 diferencias con la lógica anterior. | ~15 pedidos en 4 tandas, 2,8 s | 2 tandas, página en 0,3–0,5 s | `20261219150000_payment_registration_pages.sql` |
+| 2026-12-27 | H3 | Listas de ids largas: Correos, Reporte de pagos, Estado de cuenta, Morosos, Constructor de documentos, Panel del colegio y Representantes de Consultas. Revisión de Inscripciones y Consultas. | Reporte de pagos: 400 con 635 alumnos; estado de cuenta 1,4 s | sin error; página en ~0,6 s | `schoolPeople.ts`, `useStudentLedgerPage`, `useLastPageFallback` |
 
 ## 7. Línea base de producción (2026-12-02)
 

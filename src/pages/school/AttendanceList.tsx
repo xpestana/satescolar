@@ -15,6 +15,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { callRpc } from "@/lib/rpc";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPageFallback } from "@/hooks/useLastPageFallback";
+import { usePageForFilters } from "@/hooks/usePageForFilters";
 import { supabase } from "@/integrations/supabase/client";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { Pagination } from "@/components/ui/data-pagination";
@@ -164,7 +166,6 @@ function AttendanceTab({
   const { schoolId } = useSchoolId();
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<DateFilter>("today");
-  const [page, setPage] = useState(1);
   const [visibleColumns, setVisibleColumns] = useState<string[] | null>(null);
   const [columnOrder, setColumnOrder] = useState<string[] | null>(null);
 
@@ -268,6 +269,8 @@ function AttendanceTab({
   // The search waits until typing stops, so each keystroke is not a request. From the person's
   // form the function returns the name, document, phone and the fields the school shows.
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  // Back to page 1 in the same render the entity, the dates or the search change
+  const [page, setPage] = usePageForFilters(JSON.stringify([entityType, dateFilter, debouncedSearch]));
   const pageQuery = (limit: number | null, offset: number) => fetchAttendancePage({
     _school_id: schoolId,
     _entity_type: entityType,
@@ -276,7 +279,7 @@ function AttendanceTab({
     _limit: limit,
     _offset: offset,
   });
-  const { data: pageData, isLoading, isFetching } = useQuery({
+  const { data: pageData, isLoading, isError, isFetching, isPlaceholderData } = useQuery({
     queryKey: ["attendance-records", schoolId, entityType, dateFilter, "page", debouncedSearch, page],
     queryFn: () => pageQuery(PAGE_SIZE, (page - 1) * PAGE_SIZE),
     enabled: !!schoolId,
@@ -285,6 +288,7 @@ function AttendanceTab({
 
   const total = pageData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  useLastPageFallback(page, setPage, isPlaceholderData ? undefined : pageData?.total, PAGE_SIZE);
   const paged = useMemo(() => (pageData?.rows ?? []).map(toListRow), [pageData]);
 
   const getCellValue = (r: any, col: ColumnDef) => {
@@ -370,11 +374,11 @@ function AttendanceTab({
           <Input
             placeholder="Buscar por nombre o documento..."
             value={search}
-            onChange={e => { setSearch(e.target.value); setPage(1); }}
+            onChange={e => setSearch(e.target.value)}
             className="pl-9"
           />
         </div>
-        <Select value={dateFilter} onValueChange={(v) => { setDateFilter(v as DateFilter); setPage(1); }}>
+        <Select value={dateFilter} onValueChange={(v) => setDateFilter(v as DateFilter)}>
           <SelectTrigger className="w-[180px]">
             <SelectValue />
           </SelectTrigger>
@@ -464,7 +468,7 @@ function AttendanceTab({
                 </TableRow>
               ) : paged.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={orderedActiveColumns.length} className="text-center py-8 text-muted-foreground">No hay registros</TableCell>
+                  <TableCell colSpan={orderedActiveColumns.length} className={`text-center py-8 ${isError ? "text-destructive" : "text-muted-foreground"}`}>{isError ? "No se pudo cargar la lista. Recargue la página." : "No hay registros"}</TableCell>
                 </TableRow>
               ) : paged.map(r => (
                 <TableRow key={r.id}>
