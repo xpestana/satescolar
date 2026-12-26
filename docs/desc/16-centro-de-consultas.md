@@ -95,6 +95,9 @@ caché de React Query (cambio de filtro instantáneo).
 - **Búsqueda:** cédula, apellidos de la familia y cualquier campo visible del formulario de
   estudiantes, sin distinguir acentos ni mayúsculas; estados, municipios, ciudades y parroquias se
   buscan por su nombre. Orden: apellidos y nombres.
+- **Datos de búsqueda:** `students.search_text` y `students.sort_name` los mantiene el trigger
+  `students_sync_search` en cualquier escritura (texto normalizado y clave de orden). **No se
+  editan directo.**
 
 ## Acciones por fila (Búsqueda avanzada)
 La columna **Acciones** (fija a la izquierda de la tabla) ofrece: **Ver** (abre `ViewFamilyModal`,
