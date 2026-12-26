@@ -1,6 +1,8 @@
-// Shared utility for checking student data completeness against planilla sections
+// Completeness of a student's data for enrollment, by the required fields of the school's forms.
 
-// These custom fields are filled automatically during enrollment and should be excluded from completeness checks
+import { isEffectivelyRequired } from "@/lib/protected-fields";
+
+// Custom planilla fields filled by the enrollment itself; they are not shown as list columns.
 export const ENROLLMENT_CUSTOM_FIELDS = [
   "custom:tipo_de_estudiante",
   "custom:grupo_asignado",
@@ -27,70 +29,80 @@ export function findMissingRequiredFields(
   );
 }
 
-export interface CompletenessResult {
-  isComplete: boolean;
-  missingStudentFields: string[];
-  missingRepresentativeFields: string[];
-  missingFamilyFields: string[];
+/** A form field as stored in `form_fields`, with what the required-field rule needs. */
+export interface RequirableFormField {
+  field_name: string;
+  form_type: string;
+  is_required: boolean;
+  is_visible: boolean;
 }
 
 /**
- * Checks if a student has all required planilla fields filled (excluding enrollment-specific fields).
+ * Names of the fields a school's form requires: visible and marked required, plus the protected
+ * system fields, which always count as required (see `protected-fields.ts`).
+ */
+export function requiredFieldNames(
+  fields: readonly RequirableFormField[],
+  formType: "student" | "representative",
+): string[] {
+  return fields
+    .filter((f) => f.form_type === formType && f.is_visible && isEffectivelyRequired(formType, f.field_name, f.is_required))
+    .map((f) => f.field_name);
+}
+
+/** The data of a person that completeness looks at. */
+export interface PersonFormData {
+  form_data: Record<string, unknown> | null;
+  photo_url: string | null;
+}
+
+export interface CompletenessResult {
+  isComplete: boolean;
+  /** Missing fields as `student:<field_name>`. */
+  missingStudentFields: string[];
+  /** Missing fields as `representative:<field_name>`. */
+  missingRepresentativeFields: string[];
+}
+
+/**
+ * "Datos completos" of a student for enrollment: every required field of the school's student form,
+ * and of its representative form for the primary representative. It is the same rule that decides
+ * whether the enroll modal lets the school enroll, so the list colors and the modal always agree.
+ * With no primary representative only the student form is checked, as in the modal.
  */
 export function checkStudentCompleteness(
-  planillaSections: { field_names: string[]; section_type: string }[],
-  studentFormData: Record<string, string> | null,
-  representativeFormData: Record<string, string> | null,
-  familyData: Record<string, any> | null,
+  formFields: readonly RequirableFormField[],
+  student: PersonFormData,
+  primaryRepresentative: PersonFormData | null,
 ): CompletenessResult {
-  const allFields: string[] = [];
-  planillaSections.forEach(s => {
-    if (s.section_type === "fields" && Array.isArray(s.field_names)) {
-      s.field_names.forEach(f => {
-        if (!ENROLLMENT_CUSTOM_FIELDS.includes(f) && !f.endsWith(":_edad")) {
-          allFields.push(f);
-        }
-      });
-    }
-  });
-
-  const missingStudentFields: string[] = [];
-  const missingRepresentativeFields: string[] = [];
-  const missingFamilyFields: string[] = [];
-
-  allFields.forEach(field => {
-    const [type, ...rest] = field.split(":");
-    const name = rest.join(":");
-
-    if (type === "student") {
-      const value = studentFormData?.[name];
-      if (!value || (typeof value === "string" && !value.trim())) {
-        missingStudentFields.push(field);
-      }
-    } else if (type === "representative") {
-      const value = representativeFormData?.[name];
-      if (!value || (typeof value === "string" && !value.trim())) {
-        missingRepresentativeFields.push(field);
-      }
-    } else if (type === "family") {
-      const value = familyData?.[name];
-      if (value === null || value === undefined || (typeof value === "string" && !value.trim())) {
-        missingFamilyFields.push(field);
-      }
-    }
-    // custom fields that are not enrollment-related: check in student form_data as fallback
-    else if (type === "custom") {
-      const value = studentFormData?.[name];
-      if (!value || (typeof value === "string" && !value.trim())) {
-        missingStudentFields.push(field);
-      }
-    }
-  });
-
+  const missingStudentFields = findMissingRequiredFields(
+    requiredFieldNames(formFields, "student"),
+    student.form_data,
+    student.photo_url,
+  ).map((name) => `student:${name}`);
+  const missingRepresentativeFields = primaryRepresentative
+    ? findMissingRequiredFields(
+        requiredFieldNames(formFields, "representative"),
+        primaryRepresentative.form_data,
+        primaryRepresentative.photo_url,
+      ).map((name) => `representative:${name}`)
+    : [];
   return {
-    isComplete: missingStudentFields.length === 0 && missingRepresentativeFields.length === 0 && missingFamilyFields.length === 0,
+    isComplete: missingStudentFields.length === 0 && missingRepresentativeFields.length === 0,
     missingStudentFields,
     missingRepresentativeFields,
-    missingFamilyFields,
   };
+}
+
+/** The three states of the Inscripciones legend. */
+export type EnrollmentRowStatus = "complete" | "action" | "pending";
+
+/**
+ * Legend of the Inscripciones list: enrolled with complete data, one action left (enroll, or
+ * complete the data), or pending with incomplete data.
+ */
+export function enrollmentRowStatus(isEnrolled: boolean, isComplete: boolean): EnrollmentRowStatus {
+  if (isEnrolled && isComplete) return "complete";
+  if (!isEnrolled && !isComplete) return "pending";
+  return "action";
 }

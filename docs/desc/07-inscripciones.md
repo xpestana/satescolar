@@ -58,6 +58,18 @@ Proceso de inscripción de estudiantes al colegio (matrícula por año escolar/s
 - **Modal de inscripción:** al inscribir un estudiante, se validan solo los campos
   **required** del formulario (`form_fields` + `isEffectivelyRequired` en
   `EnrollStudentModal`). No se exigen todos los campos de la planilla.
+- **Colores de la lista (leyenda):** verde = inscrito y datos completos; amarillo = falta una
+  acción (inscribir, o completar datos de un inscrito); rojo = pendiente y datos incompletos.
+  «Datos completos» es **la misma regla del modal**: los campos visibles y required (más los
+  protegidos) del formulario de estudiante del colegio y, si hay representante principal, del de
+  representante; la foto cuenta por `photo_url`. Lo hacen `checkStudentCompleteness` y
+  `enrollmentRowStatus` (`src/lib/enrollment-completeness.ts`), con los campos de
+  `useEnrollmentFormFields`. Mientras cargan los campos o las familias de la página, la fila no
+  lleva color.
+  - Hasta el 2026-12-26 la lista exigía **todos los campos de la planilla**: también opcionales,
+    ocultos, campos que el formulario del colegio no tiene (`student:email`,
+    `student:numero_contacto`) y datos de familia sin formulario (`family:email`,
+    `family:location_full`). Por eso ningún estudiante salía verde en ningún colegio.
 - **Descarga de planilla (school y representative):** no bloquea por campos opcionales
   de la planilla. Se genera el PDF con los datos existentes; los vacíos aparecen como
   `"No registrado"`. El representante usa el mismo `downloadPlanillaInscripcion` que school
@@ -85,7 +97,8 @@ Proceso de inscripción de estudiantes al colegio (matrícula por año escolar/s
 - `src/pages/representative/StudentsList.tsx` — descarga de planilla (representative).
 - `src/components/enrollments/EnrollStudentModal.tsx` — inscripción y validación required.
 - `src/lib/export-utils.ts` — `downloadPlanillaInscripcion`.
-- `src/lib/enrollment-completeness.ts` — completitud visual en lista school.
+- `src/lib/enrollment-completeness.ts` — regla de «datos completos» (modal y colores de la lista).
+- `src/hooks/useEnrollmentFormFields.ts` — campos de los formularios con required/visible (modal y lista).
 - `src/hooks/useEnrollmentListPage.ts` + `src/lib/studentLists/enrollmentListPage.ts` — página, contadores y familias de la página.
 - `src/components/filters/GradeSectionFilter.tsx` — grado y sección (compartido con el Centro de Consultas).
 - `supabase/migrations/20261226120000_student_list_pages.sql` — `get_enrollment_list_page`.

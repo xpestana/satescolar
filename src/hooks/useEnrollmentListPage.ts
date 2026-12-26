@@ -55,6 +55,7 @@ export interface PrimaryRepresentative {
   id: string;
   family_id: string;
   form_data: Record<string, string> | null;
+  photo_url: string | null;
 }
 
 export interface EnrollmentFamilyContext {
@@ -69,7 +70,7 @@ export async function fetchEnrollmentFamilyContext(familyIds: readonly string[])
     fetchAllRowsIn<PrimaryRepresentative>(familyIds, (chunk, from, to) =>
       supabase
         .from("representatives")
-        .select("id, family_id, form_data")
+        .select("id, family_id, form_data, photo_url")
         .in("family_id", chunk)
         .eq("is_primary", true)
         .order("id")

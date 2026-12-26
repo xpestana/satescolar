@@ -17,8 +17,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { useSchoolModules } from "@/hooks/useSchoolModules";
 import { supabase } from "@/integrations/supabase/client";
-import { isEffectivelyRequired } from "@/lib/protected-fields";
-import { findMissingRequiredFields } from "@/lib/enrollment-completeness";
+import { checkStudentCompleteness } from "@/lib/enrollment-completeness";
+import { useEnrollmentFormFields } from "@/hooks/useEnrollmentFormFields";
 
 import { AlertTriangle, GraduationCap, Users, UserPen } from "lucide-react";
 import { sectionDisplayName } from "@/lib/gradeLevels";
@@ -221,21 +221,8 @@ export function EnrollStudentModal({ open, onOpenChange, student, activeYear, se
     enabled: !!schoolId,
   });
 
-  // Fetch ALL form fields (student + representative) — used for labels and required validation
-  const { data: allFormFields = [] } = useQuery({
-    queryKey: ["all-form-fields-enroll", schoolId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("form_fields")
-        .select("field_name, field_label, form_type, is_required, is_visible")
-        .eq("school_id", schoolId)
-        .in("form_type", ["student", "representative"])
-        .order("field_order");
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!schoolId,
-  });
+  // Student + representative form fields: labels and the required-field rule
+  const { data: allFormFields = [] } = useEnrollmentFormFields(schoolId);
 
   const formFields = allFormFields.filter(f => f.form_type === "student");
 
@@ -270,32 +257,15 @@ export function EnrollStudentModal({ open, onOpenChange, student, activeYear, se
   });
 
 
-  // Completeness check based on required fields from saved forms
-  const requiredStudent = allFormFields.filter(f => f.form_type === "student" && f.is_visible && isEffectivelyRequired("student", f.field_name, f.is_required));
-  const requiredRep = allFormFields.filter(f => f.form_type === "representative" && f.is_visible && isEffectivelyRequired("representative", f.field_name, f.is_required));
-
-  const missingStudentFields = findMissingRequiredFields(
-    requiredStudent.map(f => f.field_name),
-    student.form_data,
-    student.photo_url,
-  ).map(name => `student:${name}`);
-
-  const repFormData = (primaryRep?.form_data as Record<string, unknown> | null) || null;
-  const missingRepresentativeFields = primaryRep
-    ? findMissingRequiredFields(requiredRep.map(f => f.field_name), repFormData, primaryRep.photo_url)
-        .map(name => `representative:${name}`)
-    : [];
-
-  const completeness = {
-    isComplete: missingStudentFields.length === 0 && missingRepresentativeFields.length === 0,
-    missingStudentFields,
-    missingRepresentativeFields,
-    missingFamilyFields: [] as string[],
-  };
+  // Completeness: the required fields of the school's forms (same rule as the list colors)
+  const completeness = checkStudentCompleteness(
+    allFormFields,
+    { form_data: student.form_data, photo_url: student.photo_url },
+    primaryRep ? { form_data: (primaryRep.form_data as Record<string, unknown> | null) ?? null, photo_url: primaryRep.photo_url } : null,
+  );
 
   const hasStudentMissing = completeness.missingStudentFields.length > 0;
   const hasRepMissing = completeness.missingRepresentativeFields.length > 0;
-  const hasFamilyMissing = false;
   const isDataComplete = completeness.isComplete;
 
   const enrollMutation = useMutation({
@@ -459,14 +429,6 @@ export function EnrollStudentModal({ open, onOpenChange, student, activeYear, se
                   <span className="font-medium text-xs">Representante:</span>
                   <span className="text-xs ml-1">
                     {completeness.missingRepresentativeFields.map(resolveLabel).join(", ")}
-                  </span>
-                </div>
-              )}
-              {hasFamilyMissing && (
-                <div className="mb-1">
-                  <span className="font-medium text-xs">Familia:</span>
-                  <span className="text-xs ml-1">
-                    {completeness.missingFamilyFields.map(resolveLabel).join(", ")}
                   </span>
                 </div>
               )}

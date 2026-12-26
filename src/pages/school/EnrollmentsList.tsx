@@ -28,7 +28,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { EnrollStudentModal } from "@/components/enrollments/EnrollStudentModal";
 import { Pagination } from "@/components/ui/data-pagination";
-import { checkStudentCompleteness, ENROLLMENT_CUSTOM_FIELDS } from "@/lib/enrollment-completeness";
+import {
+  checkStudentCompleteness,
+  enrollmentRowStatus,
+  ENROLLMENT_CUSTOM_FIELDS,
+  type EnrollmentRowStatus,
+} from "@/lib/enrollment-completeness";
+import { useEnrollmentFormFields } from "@/hooks/useEnrollmentFormFields";
 import { buildGeoCacheFromFormData, resolveGeoDisplayValue } from "@/lib/geo-resolve";
 import { downloadPlanillaInscripcion, downloadPDF, downloadExcel, PdfSchoolInfo, PdfHeaderConfig, PdfFooterConfig } from "@/lib/export-utils";
 import { toast } from "sonner";
@@ -79,6 +85,13 @@ function SortableColumnHeader({ id, label }: { id: string; label: string }) {
     </TableHead>
   );
 }
+
+/** Row background for each state of the legend. */
+const ROW_STATUS_CLASSES: Record<EnrollmentRowStatus, string> = {
+  complete: "bg-green-50/60 hover:bg-green-100/60",
+  action: "bg-amber-50/60 hover:bg-amber-100/60",
+  pending: "bg-red-50/60 hover:bg-red-100/60",
+};
 
 export default function EnrollmentsList() {
   const { toast: uiToast } = useToast();
@@ -183,7 +196,7 @@ export default function EnrollmentsList() {
     enabled: !!schoolId,
   });
 
-  // Fetch planilla sections for dynamic columns + completeness
+  // Fetch planilla sections for the dynamic columns
   const { data: planillaSections = [] } = useQuery({
     queryKey: ["enrollment-planilla-sections", schoolId],
     queryFn: async () => {
@@ -338,22 +351,26 @@ export default function EnrollmentsList() {
   const pendingCount = listPage?.pending ?? 0;
   const totalPages = Math.ceil(totalItems / pageSize);
 
+  // Required fields of the school's forms: the row colors use the same rule as the enroll modal
+  const { data: enrollmentFormFields = [], isFetched: formFieldsFetched } = useEnrollmentFormFields(schoolId);
+
   // Primary representatives and families of the page (completeness colors and dynamic columns)
   const pageFamilyIds = useMemo(() => [...new Set(paginated.map(s => s.family_id))], [paginated]);
-  const { data: familyContext } = useEnrollmentFamilyContext(pageFamilyIds);
+  const { data: familyContext, isPlaceholderData: familyContextStale } = useEnrollmentFamilyContext(pageFamilyIds);
   const representatives = useMemo(() => familyContext?.representatives ?? [], [familyContext]);
   const familiesData = useMemo(() => familyContext?.families ?? [], [familyContext]);
 
   const repMap = useMemo(() => new Map(representatives.map(r => [r.family_id, r.form_data])), [representatives]);
+  const primaryRepMap = useMemo(() => new Map(representatives.map(r => [r.family_id, r])), [representatives]);
   const repIdMap = useMemo(() => new Map(representatives.map(r => [r.family_id, r.id])), [representatives]);
   const familyDataMap = useMemo(() => new Map(familiesData.map(f => [f.id as string, f])), [familiesData]);
 
   const getCompleteness = (student: StudentWithEnrollment) => {
+    const rep = primaryRepMap.get(student.family_id);
     return checkStudentCompleteness(
-      planillaSections.map(s => ({ field_names: Array.isArray(s.field_names) ? s.field_names as string[] : [], section_type: s.section_type })),
-      student.form_data,
-      repMap.get(student.family_id) || null,
-      familyDataMap.get(student.family_id) || null,
+      enrollmentFormFields,
+      { form_data: student.form_data, photo_url: student.photo_url },
+      rep ? { form_data: rep.form_data, photo_url: rep.photo_url } : null,
     );
   };
 
@@ -853,13 +870,12 @@ export default function EnrollmentsList() {
                     <TableCell colSpan={totalColSpan} className="text-center py-8 text-muted-foreground">No hay estudiantes activos.</TableCell>
                   </TableRow>
                 ) : paginated.map(student => {
-                  const completeness = planillaSections.length > 0 ? getCompleteness(student) : null;
-                  const isComplete = completeness?.isComplete ?? true;
-                  const rowBg = student.isEnrolled && isComplete
-                    ? "bg-green-50/60 hover:bg-green-100/60"
-                    : !student.isEnrolled && !isComplete
-                      ? "bg-red-50/60 hover:bg-red-100/60"
-                      : "bg-amber-50/60 hover:bg-amber-100/60";
+                  // Until the page's families load, a representative would look absent: wait for them
+                  const contextReady = formFieldsFetched && (!student.family_id || (familyContext !== undefined && !familyContextStale));
+                  const completeness = contextReady ? getCompleteness(student) : null;
+                  const rowBg = completeness
+                    ? ROW_STATUS_CLASSES[enrollmentRowStatus(student.isEnrolled, completeness.isComplete)]
+                    : "";
 
                   return (
                     <TableRow key={student.id} className={rowBg}>
