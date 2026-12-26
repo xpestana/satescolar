@@ -50,6 +50,13 @@ sus estudiantes; el colegio los gestiona a través de familias, inscripciones y 
 - `birth_date` (`date`) y `sex` (enum `student_sex`): copias tipadas de `form_data.fecha_nacimiento`
   y `form_data.genero` que mantiene el trigger `students_sync_demographics`; alimentan la
   Estadística de matrícula ([16](16-centro-de-consultas.md)). No se editan directo.
+- `search_text` y `sort_name` (`text`): datos de búsqueda que mantiene el trigger
+  `students_sync_search` al insertar o al cambiar `form_data` o `document_id`. `search_text` es la
+  cédula y todos los valores del formulario sin acentos y en minúsculas, con los ids geográficos
+  cambiados por su nombre; `sort_name`, los apellidos y nombres normalizados para ordenar. Los usan
+  las listas paginadas en la base del Centro de Consultas ([16](16-centro-de-consultas.md)) y de
+  Inscripciones ([07](07-inscripciones.md)) para buscar y ordenar sin recalcular en cada consulta.
+  No se editan directo.
 - `student_grade_access` — **bloqueo del acceso del representante a notas y boletas**
   (PK `student_id`): `school_id`, `is_blocked`, `reason`. No es una columna de `students` a
   propósito: el representante tiene `UPDATE` sobre `students` sin restricción de columnas y

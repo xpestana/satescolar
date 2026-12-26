@@ -95,9 +95,9 @@ un tutorial se lo quitaba a todos (otras secretarias, todos los docentes, ciento
 |---|---|---|
 | **Bienvenida** | `/school/dashboard` | Mensaje de bienvenida + videos de configuración: Años y Secciones, Formularios, Planilla de Inscripción, Usuarios y Permisos, Carnet, Templates de Correo (y Config. Pagos / Notas si el colegio tiene esos módulos) |
 | **Familias** ✅ prod | `/registros/familias` | 6 videos: familia nueva, agregar representante o estudiante, ver y corregir, acceso (contraseña o bienvenida), bloquear notas, buscar |
-| **Inscripciones** ✅ prod | `/inscripciones` | 5 videos: inscribir, por qué no deja inscribir (enlace a Planilla de Inscripción), pendientes, menú de la fila, lista y exportar |
+| **Inscripciones** ✅ prod | `/inscripciones` | 5 videos: inscribir, por qué no deja inscribir (enlace a Planilla de Inscripción), pendientes, menú de la fila, lista y exportar. 2026-12-26: el paso de la lista menciona el filtro de sección (el video aún no lo muestra) |
 | **Docentes** ✅ prod | `/registros/docentes` | 5 videos: docente nuevo, ver y corregir, acceso, suspender, lista y exportar |
-| **Centro de Consultas** ✅ prod | `/registros/centro-consultas` | 5 videos: buscar en todos los campos, acciones de la fila, representantes y docentes, columnas y exportar, estadística de matrícula |
+| **Centro de Consultas** ✅ prod | `/registros/centro-consultas` | 5 videos: buscar en todos los campos, acciones de la fila, representantes y docentes, columnas y exportar, estadística de matrícula. 2026-12-26: el paso de búsqueda menciona el filtro de sección (el video aún no lo muestra) |
 | **Áreas** ✅ prod | `/registros/areas` | 3 videos: crear, editar y orden, suspender |
 | **Asignación de Áreas** ✅ prod | `/registros/asignacion-areas` | 4 videos: asignar, GCRP (estudiantes uno a uno), informe principal, suspender o eliminar |
 | **Notas y Boletas** ✅ prod | `/notas/consulta` | 9 videos: consultar el plan del docente, nota de bachillerato (enlace a Ajustes de Notas), ajuste ±1, Definitiva Final, primaria (literal e informe), preescolar (informe), boletas, diagnóstico, visibilidad. Las casillas de nota se guardan al salir: en los videos solo se señalan |

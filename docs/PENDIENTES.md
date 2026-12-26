@@ -292,6 +292,27 @@ Orden acordado:
    Incluye consultas de datos reales con herramientas (morosos, notas, asistencia), solo lectura y
    con los permisos del usuario: ver 4d de desc/21.
 
+## 7. Filtro por sección y listas paginadas en la base (Centro de Consultas e Inscripciones)
+
+Hecho el 2026-12-26 en la rama `feat/section-filter`, subida a `dev` para probar. Detalle en
+[RENDIMIENTO › H3](RENDIMIENTO.md), [desc/16](desc/16-centro-de-consultas.md) y
+[desc/07](desc/07-inscripciones.md).
+
+- **Falta pasar a producción**, con OK y una a la vez: `20261226120000_student_list_pages.sql`
+  (funciones de página, columnas `students.search_text` / `sort_name`, trigger y relleno de los
+  1.850 estudiantes) y `20261226120100_tutoriales_filtro_seccion.sql` (texto de 2 pasos). Después,
+  unir la rama en `main`. La web nueva no puede llegar a `main` antes que la migración: llama
+  funciones que no existen en prod.
+- **Probar en el navegador** (dev): filtro de grado y sección, búsqueda, cambio de página, exportar
+  y los contadores de Inscripciones. Hasta ahora se verificó en la base (1.141 combinaciones iguales
+  al filtrado anterior) y con pruebas de código.
+- **Representantes y Docentes** del Centro de Consultas siguen bajando todo y paginando en el
+  navegador. Mismo arreglo cuando haga falta.
+- **Videos** de Consultas e Inscripciones: siguen valiendo, pero no muestran el campo de sección.
+  Regrabar cuando se rehagan (Convenciones §7).
+- `get_student_search_page` y `get_enrollment_list_page` se llaman con `callRpc` porque no están
+  en `types.ts`; quedan tipadas al regenerar los tipos.
+
 ## Otros cabos sueltos (menores)
 
 - **Datos de prueba en el colegio demo** (creados para los videos tutoriales del 2026-11-26/27):
