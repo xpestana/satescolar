@@ -523,7 +523,7 @@ Archivos con `await supabase…` dentro de `for (… of …)`:
 - `verify_jwt = false` en casi todas: cada llamada valida con `auth.getUser` + consulta de rol.
 - `get-user-emails` busca las cuentas **una por una**: 12,7 s con las 575 familias del 8 de Diciembre
   (2026-12-27, pantalla Correos). **Correos ya no la usa:** `get_family_email_recipients`
-  (`20261227120500_family_email_recipients.sql`, aplicada en dev) devuelve nombre y correo de cada
+  (`20261227120500_family_email_recipients.sql`, en prod desde el 2026-12-27) devuelve nombre y correo de cada
   familia en una consulta, 89 ms con esas 575. Comparada con la lista anterior en los 6 colegios con
   familias: las mismas y en el mismo orden. Docente, representante y otro colegio, 0 filas; `anon`,
   42501. La función sigue para pantallas que piden pocas cuentas (Usuarios del colegio, Editar familia).
@@ -610,7 +610,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-27 | H3 | Representantes y Docentes del Centro de Consultas piden su página a la base (`20261227120000_people_search_pages.sql`). 0 diferencias con el filtro anterior en 19 búsquedas por pestaña. | lista completa del colegio, ~2 s con 574 | una página de 10: 117 ms en la base en prod, 285 ms buscando (el colegio más grande) | `useAdvancedSearchPage` |
 | 2026-12-27 | H3 | Lecturas que se acercaban a 1.000 filas: gráficos del inicio, Reporte de pagos, Ingresos, Dashboard de pagos, Morosos, pagos de nómina, pendientes del inicio, Resumen Final, visibilidad de representantes, asistencia, boletín completo y sábanas. | se cortaban en 1.000 sin aviso | leídas por bloques con orden fijo | `fetchAllRows` |
 | 2026-12-27 | H3 | Ingresos y Reporte de Pagos piden su página a la base (`20261227120400_payment_report_pages.sql`; en prod). 0 diferencias con el cálculo anterior | Ingresos 3,2 s → 0,36–0,68 s; Reporte 2,4 s → 0,40–0,50 s |
-| 2026-12-27 | H7 | Correos: los destinatarios "Familias" salen de una consulta (`20261227120500_family_email_recipients.sql`; aplicada en dev) | 12,7 s → 89 ms en la base |
+| 2026-12-27 | H7 | Correos: los destinatarios "Familias" salen de una consulta (`20261227120500_family_email_recipients.sql`; en prod) | 12,7 s → 89 ms en la base (575 familias); 0,43 s en el navegador (Martin Luther King, 127) |
 | 2026-12-27 | H5, H8 | Pagos en una transacción, guardados en lote y 23 índices. Las tres migraciones `20261227*` están en prod. | un pago: 5 o más pedidos sueltos | `save_payment` ~110 ms en la base; 0,46 s con red | `paymentWrites.ts` |
 
 ## 7. Línea base de producción (2026-12-02)
