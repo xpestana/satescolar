@@ -308,6 +308,52 @@ Inscripciones. Detalle en
 - Las funciones `get_*_page` y las de guardar pagos se llaman con `callRpc` porque no están en
   `types.ts`; quedan tipadas al regenerar los tipos.
 
+## 8. Proteger los campos de texto contra HTML y scripts (seguridad, inyección de código / XSS)
+
+**Prioridad:** alta · **Pedido por el usuario:** 2026-12-27. Revisado leyendo el código; no se probó
+ningún ataque. **Temas:** [13-correos](desc/13-correos.md), [CONVENTIONS §6](desc/CONVENTIONS.md).
+
+### Qué pasa
+Todos los que escriben tienen cuenta, pero lo que escribe un rol lo abre **otro con más permisos**
+(representante → personal del colegio, docente → representante). La sesión se guarda en
+`localStorage`, así que un script que corra en la pantalla de otro usuario podría actuar con su
+sesión.
+
+**Ya protegido:** el texto normal (React lo escapa); el diagnóstico (`sanitizeRichText`), la factura
+sobrepuesta y la plantilla de boletas (escapan los valores); las plantillas de correo
+(`fillPlaceholders` escapa) y las vistas previas de correo (iframe con `sandbox`).
+
+**Sin proteger:**
+
+| # | Dónde | Quién escribe → quién lo abre | Falta |
+|---|---|---|---|
+| 1 | Generador de documentos: `resolveSnippets` en `DocumentBuilder.tsx` (vista y PDF) | Representante (dirección y datos de familia en `EditFamilyData`) → personal del colegio | Escapar los valores de `{{…}}` |
+| 2 | Notas del representante: `StudentGradesPanel.tsx:74`, informe descriptivo | Docente → representante | `sanitizeRichText` al mostrar |
+| 3 | Vista previa y PDF de los informes de primaria y preescolar (`PrimaryFinalReportModal`, `PreschoolFinalReportModal`, `htmlToPdfDownload.ts`: `doc.write` en un iframe sin `sandbox`) | Docente → personal del colegio | `sanitizeRichText` y `sandbox` sin scripts |
+| 4 | `RichTextEditor.tsx:62` carga lo guardado con `innerHTML` | Quien guardó → quien abre a editar | Limpiar al cargar y al guardar; el enlace solo `http(s)` o `mailto` |
+| 5 | Adjuntos del aula virtual (`file_url` en `href`: `SubmissionReview`, `StreamFeed`, `ActivityFormModal`, `StudentSubmissionPanel`) | Quien entrega → docente | La base acepta cualquier texto: exigir `https://` (CHECK) y validarlo al mostrar, porque React 18 permite `javascript:` |
+| 6 | `BolletasFormatTab.tsx:530`, iframe sin `sandbox` | Personal del colegio | Agregar `sandbox` |
+| 7 | `s3-sign-upload` toma el `contentType` del navegador | Quien sube → quien abre | Lista de tipos permitidos (sin HTML ni SVG). Riesgo menor: S3 es otro dominio |
+| 8 | No hay `Content-Security-Policy` (`public/_headers` no existe) | — | Segunda barrera |
+
+### Cómo abordarlo (propuesta)
+1. **Limpiar al mostrar**, no solo al guardar: en la base puede haber texto viejo, y se puede escribir
+   por la API sin pasar por el formulario. Reutilizar `src/lib/richTextSanitize.ts` y un solo
+   `escapeHtml` compartido (hoy hay varias copias).
+2. **No rechazar `<` ni `>` en los campos normales:** React ya los escapa y se perderían textos
+   válidos. La limpieza va donde el texto se convierte en HTML.
+3. Antes de cambiar el limpiador, contar en producción (solo lectura) qué etiquetas usan los informes
+   guardados. Hoy quita imágenes, enlaces, colores y bordes de tabla: hay que confirmar que no cambie
+   ningún informe ni documento existente.
+4. Restricción de `file_url` en la base, revisando antes los valores que ya hay.
+5. CSP en modo **solo informe** primero (S3, Supabase, videos y fuentes), y activarla cuando no avise.
+6. Regla en CONVENTIONS §6: ningún `dangerouslySetInnerHTML`, `innerHTML` o `srcDoc` con texto de
+   usuarios sin limpiar, y una prueba que lo revise.
+7. **Pruebas** en dev con textos como `<img src=x onerror=…>`, `<script>` y `javascript:` en cada
+   punto de la tabla: deben verse como texto o desaparecer, nunca ejecutarse.
+
+---
+
 ## Otros cabos sueltos (menores)
 
 - **Pago sin líneas en producción:** Martin Luther King, factura 016463 (13.759,72 Bs, fecha
