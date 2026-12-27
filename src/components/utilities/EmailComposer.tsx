@@ -66,7 +66,7 @@ export function EmailComposer() {
   });
 
   // Families: account email (as shown in "Familias"), with the representative's as fallback.
-  const { data: families = [], isLoading: familiesLoading } = useFamilyEmailRecipients(schoolId);
+  const { data: families = [], isLoading: familiesLoading, isError: familiesFailed } = useFamilyEmailRecipients(schoolId);
 
   const getTeacherName = (t: any) => {
     const fd = t.form_data as Record<string, any> | null;
@@ -287,7 +287,7 @@ export function EmailComposer() {
                 disabled={familiesLoading || families.length === 0}
               >
                 <Users className="h-4 w-4" />
-                Todas las Familias ({familiesLoading ? "cargando…" : families.length})
+                Todas las Familias ({familiesLoading ? "cargando…" : familiesFailed ? "no se pudieron cargar" : families.length})
               </Button>
 
               {/* Individual teacher */}

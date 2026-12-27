@@ -102,8 +102,10 @@ reporte de nómina, comprobante de retención, recibo de pago a la familia):
 - **`get-user-emails`:** el admin ve cualquier cuenta; un usuario del colegio solo las de su colegio
   (rol en el colegio, docente del colegio o familia asociada; `_shared/userEmailScope.ts`).
 - **Destinatarios "Familias"** del correo masivo: el correo de la **cuenta** de la familia (el que se ve
-  en Familias) y, si falta, el del representante principal (`useFamilyEmailRecipients` +
-  `src/lib/email/familyRecipients.ts`).
+  en Familias) y, si falta o no es válido, el del representante principal. La lista completa (nombre y
+  correo, sin repetidos) sale de una sola consulta, `get_family_email_recipients` (`SECURITY INVOKER`,
+  `20261227120500_family_email_recipients.sql`), que solo responde al personal del colegio o al admin;
+  la usa `useFamilyEmailRecipients`.
 - **Correo masivo** (`send-email`): varios destinatarios van en **BCC** en tandas de 50 (el `To:`
   visible es el remitente); el personal del colegio necesita el permiso `emails.send`.
 - **Morosidad** (`send-delinquency-reminders`): solo con JWT de service role (cron). Un correo por

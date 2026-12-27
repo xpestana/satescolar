@@ -432,7 +432,7 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   fallaba**, con el error ignorado (aún sin pagos registrados en el año, así que no se vio).
   - `src/lib/schoolPeople.ts` lee familias, representantes y estudiantes de un colegio con un
     filtro `!inner`, sin lista de ids, en bloques de 1.000 y solo con los campos del formulario que
-    se usan. Lo usan Correos y el Reporte de pagos.
+    se usan. Lo usaban Correos y el Reporte de pagos, que ese mismo día pasaron a su propia consulta.
   - Estado de cuenta: por estudiante pide páginas de 20 (`useStudentLedgerPage`; antes, los 484
     inscritos con todo su formulario, 1,4 s); por familia usa `get_family_payment_page`. La
     búsqueda por estudiante mira ahora también segundos nombres y apellidos.
@@ -522,7 +522,11 @@ Archivos con `await supabase…` dentro de `for (… of …)`:
 ### H7 — Edge Functions
 - `verify_jwt = false` en casi todas: cada llamada valida con `auth.getUser` + consulta de rol.
 - `get-user-emails` busca las cuentas **una por una**: 12,7 s con las 575 familias del 8 de Diciembre
-  (2026-12-27, pantalla Correos). Arreglo: leerlas en una sola consulta, como `admin_users_list`.
+  (2026-12-27, pantalla Correos). **Correos ya no la usa:** `get_family_email_recipients`
+  (`20261227120500_family_email_recipients.sql`, aplicada en dev) devuelve nombre y correo de cada
+  familia en una consulta, 89 ms con esas 575. Comparada con la lista anterior en los 6 colegios con
+  familias: las mismas y en el mismo orden. Docente, representante y otro colegio, 0 filas; `anon`,
+  42501. La función sigue para pantallas que piden pocas cuentas (Usuarios del colegio, Editar familia).
 - `import-school-data` (593 líneas) y `send-email` (BCC en tandas de 50) son las más pesadas.
 - `record-attendance`: muchas llamadas seguidas en la entrada al colegio (pico de la mañana).
 - **Qué medir:** latencia p50/p95 de `record-attendance` con N escaneos concurrentes; tiempo de una
@@ -606,6 +610,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-27 | H3 | Representantes y Docentes del Centro de Consultas piden su página a la base (`20261227120000_people_search_pages.sql`). 0 diferencias con el filtro anterior en 19 búsquedas por pestaña. | lista completa del colegio, ~2 s con 574 | una página de 10: 117 ms en la base en prod, 285 ms buscando (el colegio más grande) | `useAdvancedSearchPage` |
 | 2026-12-27 | H3 | Lecturas que se acercaban a 1.000 filas: gráficos del inicio, Reporte de pagos, Ingresos, Dashboard de pagos, Morosos, pagos de nómina, pendientes del inicio, Resumen Final, visibilidad de representantes, asistencia, boletín completo y sábanas. | se cortaban en 1.000 sin aviso | leídas por bloques con orden fijo | `fetchAllRows` |
 | 2026-12-27 | H3 | Ingresos y Reporte de Pagos piden su página a la base (`20261227120400_payment_report_pages.sql`; en prod). 0 diferencias con el cálculo anterior | Ingresos 3,2 s → 0,36–0,68 s; Reporte 2,4 s → 0,40–0,50 s |
+| 2026-12-27 | H7 | Correos: los destinatarios "Familias" salen de una consulta (`20261227120500_family_email_recipients.sql`; aplicada en dev) | 12,7 s → 89 ms en la base |
 | 2026-12-27 | H5, H8 | Pagos en una transacción, guardados en lote y 23 índices. Las tres migraciones `20261227*` están en prod. | un pago: 5 o más pedidos sueltos | `save_payment` ~110 ms en la base; 0,46 s con red | `paymentWrites.ts` |
 
 ## 7. Línea base de producción (2026-12-02)
