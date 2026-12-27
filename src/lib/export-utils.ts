@@ -4,6 +4,7 @@ import * as XLSX from "xlsx";
 import QRCode from "qrcode";
 import { buildAttendanceScanUrl } from "@/lib/attendance-url";
 import { resolveImageToPngDataUrl } from "@/lib/image-resolve";
+import { PLANILLA_IMAGE_MAX_PX, shrinkImageDataUrl } from "@/lib/imageShrink";
 import { sectionDisplayName } from "@/lib/gradeLevels";
 import {
   DEFAULT_PDF_FOOTER,
@@ -622,8 +623,15 @@ function getFieldLabel(fieldKey: string, data: PlanillaData): string {
   return labels[fieldName] || fieldName.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase());
 }
 
+/** Logo or photo of the sheet, at the size it is printed; null when it is hidden, missing or fails. */
+async function loadPlanillaImage(url: string | null | undefined, show: boolean | undefined): Promise<string | null> {
+  if (!url || show === false) return null;
+  const image = await loadImageAsBase64(url);
+  return image ? shrinkImageDataUrl(image, PLANILLA_IMAGE_MAX_PX) : null;
+}
+
 export async function downloadPlanillaInscripcion(planillaData: PlanillaData, options?: { returnBlob?: boolean }): Promise<Blob | void> {
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter" });
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter", compress: true });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 8;
@@ -636,20 +644,11 @@ export async function downloadPlanillaInscripcion(planillaData: PlanillaData, op
   const tableHeaderBg = hexToRgbArr(hc.table_header_bg ?? "#2980b9");
   const tableHeaderText = hexToRgbArr(hc.table_header_text ?? "#ffffff");
 
-  // Preload images
-  let logoB64: string | null = null;
-  let studentPhotoB64: string | null = null;
-  let repPhotoB64: string | null = null;
-
-  if (planillaData.school?.logo_url && hc.show_logo !== false) {
-    logoB64 = await loadImageAsBase64(planillaData.school.logo_url);
-  }
-  if (planillaData.student?.photo_url && hc.show_student_photo !== false) {
-    studentPhotoB64 = await loadImageAsBase64(planillaData.student.photo_url);
-  }
-  if (planillaData.representative?.photo_url && hc.show_representative_photo !== false) {
-    repPhotoB64 = await loadImageAsBase64(planillaData.representative.photo_url);
-  }
+  const [logoB64, studentPhotoB64, repPhotoB64] = await Promise.all([
+    loadPlanillaImage(planillaData.school?.logo_url, hc.show_logo),
+    loadPlanillaImage(planillaData.student?.photo_url, hc.show_student_photo),
+    loadPlanillaImage(planillaData.representative?.photo_url, hc.show_representative_photo),
+  ]);
 
   const studentFd = (planillaData.student?.form_data || {}) as Record<string, any>;
   const repFd = (planillaData.representative?.form_data || {}) as Record<string, any>;

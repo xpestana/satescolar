@@ -315,8 +315,6 @@ Inscripciones. Detalle en
   20/11/2025) no tiene conceptos ni formas de pago, y hay otros 2 pagos con ese mismo número de
   factura. Parece un guardado a medias de antes de `save_payment`. Preguntar al colegio antes de
   tocarlo.
-- **Planilla de inscripción muy pesada:** con foto y logo el PDF llega a ~40 MB (imágenes sin
-  comprimir en `downloadPlanillaInscripcion`).
 - **Anular un pago que dejó saldo a favor** no quita ese saldo a favor.
 
 - **Datos de prueba en el colegio demo** (creados para los videos tutoriales del 2026-11-26/27):

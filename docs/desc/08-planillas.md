@@ -87,6 +87,7 @@ Pantalla `EnrollmentDisplayConfig` ("Configuración de Planillas") con **3 pesta
 - `src/pages/school/EnrollmentsList.tsx` — descarga planilla (school)
 - `src/pages/representative/StudentsList.tsx` — descarga planilla (representative)
 - `src/lib/export-utils.ts` — `downloadPlanillaInscripcion`
+- `src/lib/imageShrink.ts` — reduce logo y fotos a 300 px (se imprimen a 2 cm): el PDF pasa de decenas de MB a menos de 0,5 MB
 - `src/components/planilla/...`, `src/components/planillas/...`
 
 ## Resumen Final (`/planillas` → pestaña Resumen Final)
