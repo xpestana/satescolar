@@ -1,159 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   EMPTY_FILTERS,
-  compareInvoiceNumbers,
-  filterPaymentRows,
   hasActiveFilters,
   pageCount,
-  paginate,
-  sortPaymentRows,
-  summarizePaymentRows,
-  type PaymentReportLine,
-  type PaymentReportRow,
 } from "./paymentsReport";
 import { buildPaymentReportRows } from "./paymentsReportRows";
-
-const line = (over: Partial<PaymentReportLine> = {}): PaymentReportLine => ({
-  id: over.id || Math.random().toString(36).slice(2),
-  kind: "cuota",
-  studentId: "s1",
-  studentName: "Ana García",
-  gradeLabel: "3er Año - A",
-  planId: "plan-1",
-  planName: "Plan Anual",
-  conceptName: "Mes de Enero",
-  conceptType: "mensualidad",
-  conceptCurrency: "VES",
-  originalAmount: null,
-  amountVes: 1000,
-  discountVes: 0,
-  discountReason: "",
-  exoneratedVes: 0,
-  exonerationReason: "",
-  isPartial: false,
-  ...over,
-});
-
-const row = (over: Partial<PaymentReportRow> = {}): PaymentReportRow => {
-  const lines = over.lines || [line()];
-  return {
-    id: over.id || Math.random().toString(36).slice(2),
-    paymentId: "p1",
-    invoiceNumber: "000100",
-    controlNumber: "00-000100",
-    paymentDate: "2026-09-01",
-    registeredAt: "2026-09-01T10:00:00Z",
-    status: "completed",
-    studentNames: ["Ana García"],
-    studentsLabel: "Ana García",
-    studentDocuments: "V-30111222",
-    gradesLabel: "3er Año - A",
-    familyName: "Flia. García",
-    planIds: ["plan-1"],
-    plansLabel: "Plan Anual",
-    conceptTypes: ["mensualidad"],
-    conceptCurrencies: ["VES"],
-    conceptsLabel: "Mes de Enero",
-    amountVes: 1000,
-    paymentTotalVes: 1000,
-    discountVes: 0,
-    exoneratedVes: 0,
-    hasPartial: false,
-    methodIds: ["m1"],
-    methodsLabel: "Transferencia",
-    banks: "Banesco",
-    references: "REF-9",
-    paymentCurrencies: "VES",
-    holderName: "María González",
-    holderDocument: "V-15234567",
-    observations: "",
-    creditGeneratedVes: 0,
-    creditUsedVes: 0,
-    ...over,
-    lines,
-  };
-};
-
-describe("compareInvoiceNumbers", () => {
-  it("ordena por valor numérico aunque tengan ceros a la izquierda", () => {
-    expect(compareInvoiceNumbers("016836", "9836")).toBeGreaterThan(0);
-    expect(compareInvoiceNumbers("000100", "000101")).toBeLessThan(0);
-  });
-  it("manda las vacías al final", () => {
-    expect(compareInvoiceNumbers("", "000100")).toBeGreaterThan(0);
-    expect(compareInvoiceNumbers("000100", "")).toBeLessThan(0);
-  });
-  it("cae a orden alfabético si no son numéricas", () => {
-    expect(compareInvoiceNumbers("A-1", "B-1")).toBeLessThan(0);
-  });
-});
-
-describe("sortPaymentRows", () => {
-  const rows = [
-    row({ id: "b", invoiceNumber: "000200", studentsLabel: "Bruno Pérez", amountVes: 500 }),
-    row({ id: "a", invoiceNumber: "000100", studentsLabel: "Ana García", amountVes: 1500 }),
-    row({ id: "c", invoiceNumber: "000150", studentsLabel: "Álvaro Díaz", amountVes: 900 }),
-  ];
-
-  it("ordena por número de factura ascendente (orden por defecto)", () => {
-    expect(sortPaymentRows(rows, "invoiceNumber", "asc").map((r) => r.id)).toEqual(["a", "c", "b"]);
-  });
-  it("invierte con dirección descendente", () => {
-    expect(sortPaymentRows(rows, "invoiceNumber", "desc").map((r) => r.id)).toEqual(["b", "c", "a"]);
-  });
-  it("ordena por estudiante ignorando acentos", () => {
-    expect(sortPaymentRows(rows, "studentsLabel", "asc").map((r) => r.id)).toEqual(["c", "a", "b"]);
-  });
-  it("ordena por monto cobrado", () => {
-    expect(sortPaymentRows(rows, "amountVes", "asc").map((r) => r.id)).toEqual(["b", "c", "a"]);
-  });
-  it("no muta el arreglo original", () => {
-    const original = rows.map((r) => r.id);
-    sortPaymentRows(rows, "amountVes", "desc");
-    expect(rows.map((r) => r.id)).toEqual(original);
-  });
-});
-
-describe("filterPaymentRows", () => {
-  const rows = [
-    row({ id: "1", invoiceNumber: "000100", studentsLabel: "Ana García", familyName: "Flia. García", conceptTypes: ["mensualidad"], amountVes: 1000 }),
-    row({
-      id: "2", invoiceNumber: "000101", studentsLabel: "Bruno Pérez", familyName: "Flia. Pérez",
-      conceptTypes: ["inscripcion"], amountVes: 5000, paymentDate: "2026-10-15", discountVes: 200,
-      lines: [line({ conceptType: "inscripcion", discountVes: 200, discountReason: "Media beca" })],
-    }),
-    row({
-      id: "3", invoiceNumber: "", paymentId: null, studentsLabel: "Carla Rojas", familyName: "Flia. Rojas",
-      amountVes: 0, exoneratedVes: 800,
-      lines: [line({ kind: "exoneracion", amountVes: 0, exoneratedVes: 800, exonerationReason: "Hijo de personal" })],
-    }),
-    row({ id: "4", invoiceNumber: "000102", studentsLabel: "Diego Silva", familyName: "Flia. Silva", status: "voided", amountVes: 300 }),
-  ];
-
-  it("busca sin acentos y en cualquier campo, incluido el detalle", () => {
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, search: "garcia" }).map((r) => r.id)).toEqual(["1"]);
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, search: "personal" }).map((r) => r.id)).toEqual(["3"]);
-  });
-  it("filtra por rango de fechas", () => {
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, dateFrom: "2026-10-01" }).map((r) => r.id)).toEqual(["2"]);
-  });
-  it("filtra por estado y por tipo de línea presente en la factura", () => {
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, status: "voided" }).map((r) => r.id)).toEqual(["4"]);
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, kind: "exoneracion" }).map((r) => r.id)).toEqual(["3"]);
-  });
-  it("filtra por tipo de concepto y por rango de monto", () => {
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, conceptType: "inscripcion" }).map((r) => r.id)).toEqual(["2"]);
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, minAmount: "1000" }).map((r) => r.id)).toEqual(["1", "2"]);
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, maxAmount: "500" }).map((r) => r.id)).toEqual(["3", "4"]);
-  });
-  it("filtra solo con descuento / solo exoneradas", () => {
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, onlyDiscounts: true }).map((r) => r.id)).toEqual(["2"]);
-    expect(filterPaymentRows(rows, { ...EMPTY_FILTERS, onlyExonerations: true }).map((r) => r.id)).toEqual(["3"]);
-  });
-  it("sin filtros devuelve todo", () => {
-    expect(filterPaymentRows(rows, EMPTY_FILTERS)).toHaveLength(4);
-  });
-});
 
 describe("hasActiveFilters", () => {
   it("es falso con los filtros vacíos", () => {
@@ -165,37 +16,9 @@ describe("hasActiveFilters", () => {
   });
 });
 
-describe("summarizePaymentRows", () => {
-  it("cuenta facturas y conceptos, y suma montos, descuentos y exoneraciones", () => {
-    const totals = summarizePaymentRows([
-      row({ amountVes: 1500, discountVes: 100, lines: [line({ amountVes: 1000, discountVes: 100 }), line({ amountVes: 500 })] }),
-      row({ amountVes: 250, exoneratedVes: 800, lines: [line({ amountVes: 250 }), line({ kind: "exoneracion", amountVes: 0, exoneratedVes: 800 })] }),
-    ]);
-    expect(totals).toMatchObject({ payments: 2, lines: 4, amountVes: 1750, discountVes: 100, exoneratedVes: 800 });
-    // Without a rate the invoices are not counted in dollars.
-    expect(totals).toMatchObject({ amountUsd: 0, withoutRate: 2 });
-  });
-
-  it("suma en dólares cada factura a la tasa de su día", () => {
-    const totals = summarizePaymentRows([
-      row({ amountVes: 1500, discountVes: 150, usdRate: 150 }),
-      row({ amountVes: 4000, exoneratedVes: 800, usdRate: 400 }),
-      row({ amountVes: 999, usdRate: null }),
-    ]);
-    expect(totals).toMatchObject({ amountUsd: 20, discountUsd: 1, exoneratedUsd: 2, withoutRate: 1 });
-  });
-});
-
-describe("paginate", () => {
-  const rows = Array.from({ length: 45 }, (_, i) => row({ id: String(i) }));
-  it("pagina de 20 en 20", () => {
-    expect(paginate(rows, 1)).toHaveLength(20);
-    expect(paginate(rows, 3)).toHaveLength(5);
-    expect(paginate(rows, 2)[0].id).toBe("20");
-  });
+describe("pageCount", () => {
   it("calcula el número de páginas, mínimo 1", () => {
-    expect(pageCount(45)).toBe(3);
-    expect(pageCount(0)).toBe(1);
+    expect([pageCount(0), pageCount(20), pageCount(21)]).toEqual([1, 1, 2]);
   });
 });
 

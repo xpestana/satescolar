@@ -2,8 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetch-all-rows";
 
 /**
- * Families, representatives and students of a whole school, for the screens that need everybody
- * (bulk email, payments report). The school is filtered with an inner join, never with a list of
+ * Families and representatives of a whole school, for the screens that need everybody (bulk email). The school is filtered with an inner join, never with a list of
  * ids: past ~660 ids the URL is too long and the request fails (docs/RENDIMIENTO.md, H3). Rows are
  * read in blocks of 1,000 and only the form fields these screens use travel.
  */
@@ -23,14 +22,6 @@ export interface SchoolRepresentative {
   is_primary: boolean | null;
   email: string | null;
   form_data: Record<string, unknown>;
-}
-
-export interface SchoolStudent {
-  id: string;
-  document_id: string | null;
-  family_id: string | null;
-  form_data: Record<string, unknown>;
-  families: Pick<SchoolFamily, "id" | "father_last_name" | "mother_last_name"> | null;
 }
 
 export const STUDENT_NAME_FIELDS = ["primer_nombre", "segundo_nombre", "primer_apellido", "segundo_apellido"];
@@ -79,17 +70,4 @@ export async function fetchSchoolRepresentatives(schoolId: string): Promise<Scho
       .range(from, to) as unknown as PageOf<Omit<SchoolRepresentative, "form_data">>,
   );
   return rows.map((r) => withFormData(r, REPRESENTATIVE_FIELDS));
-}
-
-/** Every student of the school, enrolled or not, with the surnames of the family. */
-export async function fetchSchoolStudents(schoolId: string): Promise<SchoolStudent[]> {
-  const rows = await fetchAllRows<Omit<SchoolStudent, "form_data">>((from, to) =>
-    supabase
-      .from("students")
-      .select(`id, document_id, family_id, ${formFieldColumns(STUDENT_NAME_FIELDS)}, families(id, father_last_name, mother_last_name), student_schools!inner()`)
-      .eq("student_schools.school_id", schoolId)
-      .order("id")
-      .range(from, to) as unknown as PageOf<Omit<SchoolStudent, "form_data">>,
-  );
-  return rows.map((r) => withFormData(r, STUDENT_NAME_FIELDS));
 }

@@ -456,8 +456,7 @@ tarjetas de totales (Total Ingresos / Mensualidad / Inscripción / Seguro Escola
 - **Inscripción** = `'inscripcion'`.
 - **Seguro Escolar** = `'seguro_escolar'`.
 - **Otros** = items de cualquier otro tipo (cuotas especiales, laboratorio…) + `payment_others`.
-  Lo reparte `splitIncome` (`src/lib/incomeCategories.ts`, con pruebas): cada línea va a una sola
-  columna. Hasta el 2026-12-27 las cuotas especiales no salían en ninguna.
+  Lo reparte la base (`get_income_report_page`): cada línea va a una sola columna. Hasta el 2026-12-27 las cuotas especiales no salían en ninguna.
 - **Total Ingresos** = `payments.total_amount_ves`. Puede superar la suma de columnas por lo pagado
   de más que quedó como saldo a favor. Nombre/RIF salen de `invoice_name`/`invoice_rif`.
 
@@ -473,7 +472,15 @@ tarjetas de totales (Total Ingresos / Mensualidad / Inscripción / Seguro Escola
   numérica, coloreada.
 - Debajo, un **resumen vertical centrado** (título + los 5 totales, uno debajo del otro),
   también coloreado. Montos como número real con formato `#,##0.00`.
-- Respeta los filtros/mes activos (exporta `filtered`, no el crudo). Fechas con `formatDateOnly`.
+- Respeta los filtros/mes activos: al pulsar pide a la base todas las filas que cumplen, no solo la
+  página. Fechas con `formatDateOnly`.
+
+**Por páginas desde la base** (`get_income_report_page`, `SECURITY INVOKER`,
+`20261227120400_payment_report_pages.sql`): 20 facturas por página. La base numera, filtra y suma;
+las tarjetas son el total de **todo lo filtrado**, no de la página. Los filtros de texto no miran
+acentos, la fecha se puede escribir como se ve (`1/7/2026`) y los "≥ monto" comparan en la moneda en
+pantalla. Piezas: `src/lib/incomeReportPage.ts` (con pruebas),
+`src/hooks/payments/useIncomeReportPage.ts` y `src/components/payments/IncomeReportTable.tsx`.
 
 ## Reporte de Pagos (`/pagos/reporte`)
 Consulta transversal de **todo lo cobrado, descontado y exonerado** en un año escolar
@@ -536,9 +543,10 @@ concepto/estudiante, para tabular sin perder el desglose). Encabezado congelado 
 que el Excel de Ingresos (`xlsx-js-style`). El nombre del archivo indica el año y si venía
 filtrado.
 
-**Piezas:** lógica pura y probada en `src/lib/paymentsReport.ts` (filtros, orden, totales,
-paginación) y `src/lib/paymentsReportRows.ts` (mapeo de los datos crudos a filas), datos en
-`src/hooks/payments/usePaymentsReportData.ts`, exportación en `src/lib/paymentsReportExcel.ts`, y
+**Piezas:** `get_payments_report_page` (la base filtra, ordena, suma y elige la página),
+`src/lib/paymentsReportPage.ts` (argumentos y armado de la página) y `src/lib/paymentsReportRows.ts`
+(una fila por factura a partir de sus datos), las dos con pruebas; datos en
+`src/hooks/payments/usePaymentsReportPage.ts`, exportación en `src/lib/paymentsReportExcel.ts`, y
 UI en `PaymentsReportFilters.tsx` + `PaymentsReportTable.tsx`.
 
 **Qué refleja del registro de pagos:** todo lo que escribe el modal al guardar — la factura
@@ -548,10 +556,12 @@ pago** con banco y referencia (`payment_method_entries`), los ingresos de **"Otr
 que la factura generó o consumió (`family_credits`), que aparece en el detalle desplegable y en
 el Excel.
 
-**Consultas planas, no anidadas (rendimiento):** el reporte pide cada tabla por separado y en
-paralelo, y las une en `buildPaymentReportRows`; el catálogo de conceptos del plan se trae una
-sola vez por colegio. El año completo se filtra/ordena **en cliente** (cientos de facturas por
-año), para que escribir en el buscador no dispare una consulta por tecla.
+**Por páginas desde la base (rendimiento, 2026-12-27):** `get_payments_report_page`
+(`SECURITY INVOKER`, `20261227120400_payment_report_pages.sql`) devuelve los totales de todo lo
+filtrado, las opciones de los filtros y los datos crudos de 20 facturas; `buildPaymentReportRows` arma
+cada fila. Un cambio en qué se busca, cómo se ordena o qué se suma va en esa función, no en el
+navegador. Buscar espera 300 ms al escribir. El Excel pide todo lo filtrado al pulsar el botón. Antes
+se bajaba el año completo en 10 consultas y se filtraba en el navegador.
 
 > 🐞 **Timeout corregido (`57014`)**: la primera versión pedía un solo `select` con
 > `payments → payment_items → payment_plan_concepts → payment_plans/payment_concepts`
@@ -826,8 +836,8 @@ y `payment_concepts` (existían solo índices únicos sobre `id`), e índices po
   `paymentReceiptActions.ts` (recibo PDF compartido y su envío por correo) y
   `src/components/payments/InvoiceOverlayPrint.tsx` (factura sobre el formato preimpreso)
 - **Reporte de Pagos:** `src/pages/school/PaymentsReport.tsx`,
-  `src/lib/paymentsReport.ts` + `src/lib/paymentsReportRows.ts` (lógica pura, con pruebas),
-  `src/hooks/payments/usePaymentsReportData.ts`, `src/lib/paymentsReportExcel.ts` y los
+  `src/lib/paymentsReport.ts`, `paymentsReportPage.ts` y `paymentsReportRows.ts` (con pruebas),
+  `src/hooks/payments/usePaymentsReportPage.ts`, `src/lib/paymentsReportExcel.ts` y los
   componentes `PaymentsReportFilters.tsx` / `PaymentsReportTable.tsx`
 
 ## Nómina (Pagos de Nóminas)

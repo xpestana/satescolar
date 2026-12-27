@@ -411,6 +411,19 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
     Inscripciones pedía 3 veces los campos del formulario y 2 veces las ubicaciones; las parroquias
     (1.132) se cortaban en 1.000 y las últimas salían con su código.
 
+  **Ingresos y Reporte de Pagos por páginas (2026-12-27).** Las dos bajaban todas las facturas del año
+  con sus líneas y filtraban, ordenaban y sumaban en el navegador (649 facturas: 3,2 s y 2,4 s).
+  - `get_income_report_page` y `get_payments_report_page` (`20261227120400_payment_report_pages.sql`,
+    `INVOKER`, sin `anon`, solo personal del colegio o admin) devuelven 20 filas, los totales de todo lo
+    filtrado y las opciones de los filtros. `_limit` NULL trae todo (Excel, solo al pulsar).
+  - Igual que antes: 634 comparaciones con la lógica del navegador (cada filtro, cada orden, páginas
+    1, 2 y 3, totales en Bs y en dólares) en dev y con los datos de Martin Luther King en solo lectura,
+    0 diferencias que importen. Única distinta: buscar solo el signo «·», que antes no filtraba.
+  - En la base: Ingresos 35–55 ms; Reporte 90–260 ms (la primera vez) y todo el año 160–180 ms. En el
+    navegador contra dev: página de Ingresos 0,35 s y 7 KB; página del Reporte 0,4–0,6 s y 31–40 KB.
+  - Roles en una transacción descartada: docente, representante y colegio ajeno reciben 0 filas; `anon`,
+    42501.
+
   **Listas de ids largas (2026-12-27).** `.in("id", ids)` falla con 400 a partir de ~635–660 ids.
   El 8 de Diciembre llegó a 635 estudiantes y la lectura de estudiantes del Reporte de pagos **ya
   fallaba**, con el error ignorado (aún sin pagos registrados en el año, así que no se vio).
@@ -589,6 +602,7 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-27 | H3 | Listas de ids largas: Correos, Reporte de pagos, Estado de cuenta, Morosos, Constructor de documentos, Panel del colegio y Representantes de Consultas. Revisión de Inscripciones y Consultas. | Reporte de pagos: 400 con 635 alumnos; estado de cuenta 1,4 s | sin error; página en ~0,6 s | `schoolPeople.ts`, `useStudentLedgerPage`, `useLastPageFallback` |
 | 2026-12-27 | H3 | Representantes y Docentes del Centro de Consultas piden su página a la base (`20261227120000_people_search_pages.sql`). 0 diferencias con el filtro anterior en 19 búsquedas por pestaña. | lista completa del colegio, ~2 s con 574 | una página de 10: 117 ms en la base en prod, 285 ms buscando (el colegio más grande) | `useAdvancedSearchPage` |
 | 2026-12-27 | H3 | Lecturas que se acercaban a 1.000 filas: gráficos del inicio, Reporte de pagos, Ingresos, Dashboard de pagos, Morosos, pagos de nómina, pendientes del inicio, Resumen Final, visibilidad de representantes, asistencia, boletín completo y sábanas. | se cortaban en 1.000 sin aviso | leídas por bloques con orden fijo | `fetchAllRows` |
+| 2026-12-27 | H3 | Ingresos y Reporte de Pagos piden su página a la base (`20261227120400_payment_report_pages.sql`; aplicada en dev). 0 diferencias con el cálculo anterior | Ingresos 3,2 s → 0,35 s; Reporte 2,4 s → 0,4–0,6 s |
 | 2026-12-27 | H5, H8 | Pagos en una transacción, guardados en lote y 23 índices. Las tres migraciones `20261227*` están en prod. | un pago: 5 o más pedidos sueltos | `save_payment` ~110 ms en la base; 0,46 s con red | `paymentWrites.ts` |
 
 ## 7. Línea base de producción (2026-12-02)

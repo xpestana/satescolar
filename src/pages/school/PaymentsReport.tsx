@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { useSchoolYearSelection } from "@/hooks/useSchoolYearSelection";
-import { usePaymentsReportData } from "@/hooks/payments/usePaymentsReportData";
+import { usePaymentsReportPage } from "@/hooks/payments/usePaymentsReportPage";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastPageFallback } from "@/hooks/useLastPageFallback";
+import { usePageForFilters } from "@/hooks/usePageForFilters";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { DashboardSkeleton } from "@/components/ui/loading-skeletons";
@@ -22,16 +25,12 @@ import { useToast } from "@/hooks/use-toast";
 import { CurrencySwitch } from "@/components/payments/CurrencySwitch";
 import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
 import type { InvoiceTemplate } from "@/pages/school/InvoiceTemplateConfig";
-import { Download, ChevronLeft, ChevronRight } from "lucide-react";
+import { Download, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import {
   EMPTY_FILTERS,
   PAGE_SIZE,
-  filterPaymentRows,
   hasActiveFilters,
   pageCount,
-  paginate,
-  sortPaymentRows,
-  summarizePaymentRows,
   type PaymentsReportFilters as Filters,
   type PaymentsReportSortKey,
   type SortDirection,
@@ -42,7 +41,8 @@ const fmt = (n: number | undefined) => (n ?? 0).toLocaleString("es-VE", { minimu
 /**
  * Reporte de Pagos (`/pagos/reporte`): consulta transversal de todo lo cobrado, descontado y
  * exonerado en un año escolar, con búsqueda, filtros avanzados, orden por columna, paginación
- * y exportación a Excel de lo que esté en pantalla.
+ * y exportación a Excel de lo que esté filtrado. La base filtra, ordena, suma y pagina
+ * (`get_payments_report_page`).
  */
 export default function PaymentsReport() {
   const { schoolId, isLoading: schoolLoading } = useSchoolId();
@@ -55,10 +55,17 @@ export default function PaymentsReport() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sortKey, setSortKey] = useState<PaymentsReportSortKey>("invoiceNumber");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
-  const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
 
   const { toast } = useToast();
-  const { rows, paymentsById, context, isLoading, plans, methods } = usePaymentsReportData(schoolId, selectedYearId);
+  const appliedFilters = useDebouncedValue(filters);
+  const [page, setPage] = usePageForFilters(JSON.stringify([schoolId, selectedYearId, appliedFilters, sortKey, sortDirection]));
+  const report = usePaymentsReportPage(
+    schoolId, selectedYearId, appliedFilters, { key: sortKey, direction: sortDirection }, page,
+  );
+  const { rows, paymentsById, studentNames, total = 0, totals, plans, methods, conceptTypes, currencies } = report;
+  useLastPageFallback(page, setPage, report.isUpdating ? undefined : report.total, PAGE_SIZE);
+  const totalPages = pageCount(total);
 
   const { data: schoolName = "" } = useQuery({
     queryKey: ["school-name", schoolId],
@@ -85,7 +92,7 @@ export default function PaymentsReport() {
     enabled: !!schoolId,
   });
 
-  const methodLabel = (raw: string) => context.methodLabels[raw] || raw || "—";
+  const methodLabel = (raw: string) => report.methodLabels[raw] || raw || "—";
 
   /** Estudiantes cubiertos por la factura, en orden y sin repetir. */
   const paymentStudentIds = (payment: { student_id?: string | null; payment_items?: { student_id?: string | null }[] | null }) => {
@@ -97,7 +104,7 @@ export default function PaymentsReport() {
 
   /** Nombre del estudiante (o de los hijos) que encabeza la factura y el recibo. */
   const paymentStudentNames = (payment: { student_id?: string | null; payment_items?: { student_id?: string | null }[] | null }) =>
-    paymentStudentIds(payment).map((id) => context.studentNames[id]).filter(Boolean).join(" / ");
+    paymentStudentIds(payment).map((id) => studentNames[id]).filter(Boolean).join(" / ");
 
   const handlePrintInvoice = (paymentId: string) => {
     const payment = paymentsById.get(paymentId);
@@ -112,9 +119,9 @@ export default function PaymentsReport() {
     }
     // Un bloque por hijo: si la factura cubre a varios, cada uno lleva su grado y sección
     const students = paymentStudentIds(payment).map((id) => ({
-      name: context.studentNames[id] || "",
-      gradeLevel: context.studentGradeLevels[id] || "",
-      sectionName: context.studentSections[id] || "",
+      name: studentNames[id] || "",
+      gradeLevel: report.studentGradeLevels[id] || "",
+      sectionName: report.studentSections[id] || "",
     }));
     const data = buildInvoiceData(
       payment,
@@ -141,32 +148,12 @@ export default function PaymentsReport() {
     }
   };
 
-  // Catálogos derivados de los propios datos, para no ofrecer filtros vacíos
-  const conceptTypes = useMemo(
-    () => Array.from(new Set(rows.flatMap((r) => r.conceptTypes).filter(Boolean))).sort(),
-    [rows],
-  );
-  const currencies = useMemo(
-    () => Array.from(new Set(rows.flatMap((r) => r.conceptCurrencies).filter(Boolean))).sort(),
-    [rows],
-  );
-
-  const filtered = useMemo(() => filterPaymentRows(rows, filters), [rows, filters]);
-  const sorted = useMemo(() => sortPaymentRows(filtered, sortKey, sortDirection), [filtered, sortKey, sortDirection]);
-  const totals = useMemo(() => summarizePaymentRows(sorted), [sorted]);
-  const totalPages = pageCount(sorted.length);
-  const visible = useMemo(() => paginate(sorted, page), [sorted, page]);
-
   const activeFilters = hasActiveFilters(filters);
   const activeFilterCount = useMemo(
     () => (Object.keys(EMPTY_FILTERS) as (keyof Filters)[])
       .filter((key) => key !== "search" && filters[key] !== EMPTY_FILTERS[key]).length,
     [filters],
   );
-
-  // Volver a la primera página cuando cambian los datos mostrados
-  useEffect(() => { setPage(1); }, [filters, sortKey, sortDirection, selectedYearId]);
-  useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
 
   const handleSort = (key: PaymentsReportSortKey) => {
     if (key === sortKey) {
@@ -177,20 +164,32 @@ export default function PaymentsReport() {
     setSortDirection("asc");
   };
 
-  const handleExport = () => {
-    const safe = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
-    const yearLabel = selectedYear?.year_range ?? "";
-    const parts = ["Reporte-de-Pagos", safe(yearLabel), activeFilters ? "filtrado" : "todos"].filter(Boolean);
-    exportPaymentsReportExcel(
-      sorted,
-      totals,
-      {
-        schoolName,
-        yearLabel,
-        filtersLabel: activeFilters ? "Con filtros aplicados" : "Sin filtros (todos los pagos del año)",
-      },
-      parts.join("_"),
-    );
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const all = await report.fetchAll();
+      const safe = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+      const yearLabel = selectedYear?.year_range ?? "";
+      const parts = ["Reporte-de-Pagos", safe(yearLabel), activeFilters ? "filtrado" : "todos"].filter(Boolean);
+      exportPaymentsReportExcel(
+        all.rows,
+        all.totals,
+        {
+          schoolName,
+          yearLabel,
+          filtersLabel: activeFilters ? "Con filtros aplicados" : "Sin filtros (todos los pagos del año)",
+        },
+        parts.join("_"),
+      );
+    } catch (e) {
+      toast({
+        title: "No se pudo generar el Excel",
+        description: e instanceof Error ? e.message : "Intente de nuevo.",
+        variant: "destructive",
+      });
+    } finally {
+      setExporting(false);
+    }
   };
 
   if (schoolLoading || !schoolId) return <DashboardLayout><DashboardSkeleton /></DashboardLayout>;
@@ -239,26 +238,30 @@ export default function PaymentsReport() {
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          {sorted.length === 0
+          {total === 0
             ? "Sin resultados"
-            : `Mostrando ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, sorted.length)} de ${sorted.length} factura(s)`}
+            : `Mostrando ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} de ${total} factura(s)`}
           {activeFilters && " (filtrado)"}
         </p>
-        <Button variant="outline" className="gap-2" onClick={handleExport} disabled={sorted.length === 0}>
-          <Download className="h-4 w-4" />
+        <Button variant="outline" className="gap-2" onClick={() => void handleExport()} disabled={exporting || total === 0}>
+          {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
           Descargar Excel
         </Button>
       </div>
 
       <Card>
-        <CardContent className="p-0">
-          {isLoading ? (
+        <CardContent className={report.isUpdating ? "p-0 opacity-60 transition-opacity" : "p-0"}>
+          {report.error ? (
+            <p className="py-12 text-center text-sm text-destructive">
+              No se pudo cargar el reporte: {report.error.message}
+            </p>
+          ) : report.isLoading || yearsLoading ? (
             <div className="space-y-2 p-4">
               {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
             </div>
           ) : (
             <PaymentsReportTable
-              rows={visible}
+              rows={rows}
               sortKey={sortKey}
               sortDirection={sortDirection}
               onSort={handleSort}
@@ -274,12 +277,12 @@ export default function PaymentsReport() {
 
       {totalPages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-3">
-          <Button variant="outline" size="sm" className="gap-1" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+          <Button variant="outline" size="sm" className="gap-1" disabled={page <= 1} onClick={() => setPage(page - 1)}>
             <ChevronLeft className="h-4 w-4" />
             Anterior
           </Button>
           <span className="text-sm text-muted-foreground">Página {page} de {totalPages}</span>
-          <Button variant="outline" size="sm" className="gap-1" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+          <Button variant="outline" size="sm" className="gap-1" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
             Siguiente
             <ChevronRight className="h-4 w-4" />
           </Button>
