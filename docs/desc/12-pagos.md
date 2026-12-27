@@ -455,9 +455,11 @@ tarjetas de totales (Total Ingresos / Mensualidad / Inscripción / Seguro Escola
 - **Mensualidad** = items con `concept_type = 'mensualidad'`.
 - **Inscripción** = `'inscripcion'`.
 - **Seguro Escolar** = `'seguro_escolar'`.
-- **Otros** = suma de `payment_others.amount_ves` (no cuelgan de un concepto del plan).
-- **Total Ingresos** = `payments.total_amount_ves` (no la suma de columnas: puede haber conceptos
-  fuera de esas 4 categorías). Nombre/RIF salen de `invoice_name`/`invoice_rif`.
+- **Otros** = items de cualquier otro tipo (cuotas especiales, laboratorio…) + `payment_others`.
+  Lo reparte `splitIncome` (`src/lib/incomeCategories.ts`, con pruebas): cada línea va a una sola
+  columna. Hasta el 2026-12-27 las cuotas especiales no salían en ninguna.
+- **Total Ingresos** = `payments.total_amount_ves`. Puede superar la suma de columnas por lo pagado
+  de más que quedó como saldo a favor. Nombre/RIF salen de `invoice_name`/`invoice_rif`.
 
 > 💰 **Descuentos y exoneraciones no aparecen aquí, y es a propósito:** este reporte cuenta
 > **dinero cobrado**. `payment_items.amount_ves` es solo efectivo (el descuento vive en

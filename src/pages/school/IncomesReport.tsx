@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { DashboardSkeleton } from "@/components/ui/loading-skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BarChart3, Download } from "lucide-react";
+import { splitIncome } from "@/lib/incomeCategories";
 import { exportIncomesExcel } from "@/lib/incomesExcel";
 import { SchoolYearSelect } from "@/components/payments/SchoolYearSelect";
 import { useSchoolYearSelection } from "@/hooks/useSchoolYearSelection";
@@ -82,7 +83,6 @@ export default function IncomesReport() {
       return fetchAllRows<any>((from, to) => supabase.from("payments").select(`
         id, payment_date, invoice_number, control_number,
         invoice_rif, invoice_name, total_amount_ves, concept_rates, usd_rate_estimated,
-        payment_method_entries(reference_code, method, amount_ves),
         payment_items(
           amount_ves,
           payment_plan_concepts(
@@ -115,17 +115,9 @@ export default function IncomesReport() {
   const rows: IncomeRow[] = useMemo(() => {
     const monthCounters: Record<string, number> = {};
     return (rawPayments as any[]).map((p) => {
-      const entries: any[] = p.payment_method_entries || [];
-      const items: any[] = p.payment_items || [];
-      const others: any[] = p.payment_others || [];
       const mes = p.payment_date?.substring(0, 7) || "";
 
       monthCounters[mes] = (monthCounters[mes] || 0) + 1;
-
-      const byType = (type: string) =>
-        items
-          .filter((i) => i.payment_plan_concepts?.payment_concepts?.concept_type === type)
-          .reduce((s: number, i: any) => s + (i.amount_ves || 0), 0);
 
       const { rate, estimated } = invoiceUsdRate(p);
       return {
@@ -138,10 +130,7 @@ export default function IncomesReport() {
         factura: p.invoice_number || "",
         control: p.control_number || "",
         total: p.total_amount_ves || 0,
-        mensualidad: byType("mensualidad"),
-        inscripcion: byType("inscripcion"),
-        seguro: byType("seguro_escolar"),
-        otros: others.reduce((s: number, o: any) => s + (o.amount_ves || 0), 0),
+        ...splitIncome(p),
         tasa: rate,
         tasaEstimada: estimated,
         totalUsd: vesToUsd(p.total_amount_ves || 0, rate),
