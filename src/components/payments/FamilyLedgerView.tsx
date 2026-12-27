@@ -2,7 +2,6 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Search, Download, Ban, Eye, Users } from "lucide-react";
 import { downloadPaymentReceiptWithNotice } from "@/hooks/payments/paymentReceiptActions";
-import { itemCoverageVes } from "@/lib/paymentItemDiscount";
+import { voidPayment } from "@/lib/paymentWrites";
 import { conceptStatusLabel, conceptStatusVariant } from "@/lib/paymentStatus";
 import { useConceptExonerations } from "@/hooks/payments/useConceptExonerations";
 import { ExonerateConceptCell } from "@/components/payments/ExonerateConceptCell";
@@ -44,7 +43,6 @@ const studentFullName = (student: any) => {
 };
 
 export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
-  const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -154,32 +152,7 @@ export function FamilyLedgerView({ schoolId, schoolYear }: Props) {
   const voidMut = useMutation({
     mutationFn: async () => {
       if (!voidReason.trim()) throw new Error("El motivo es obligatorio");
-      const { error } = await supabase.from("payments").update({
-        status: "voided",
-        void_reason: voidReason.trim(),
-        voided_at: new Date().toISOString(),
-        voided_by: user!.id,
-      }).eq("id", voidPaymentId!);
-      if (error) throw error;
-
-      const payment = payments.find((p: any) => p.id === voidPaymentId);
-      if (payment?.payment_items) {
-        for (const item of payment.payment_items) {
-          const balanceStudentId = item.student_id ?? payment.student_id;
-          if (!balanceStudentId) continue;
-          const bal = balances.find((b: any) => b.student_id === balanceStudentId && b.plan_concept_id === item.plan_concept_id);
-          if (bal) {
-            // Se devuelve la cobertura completa: efectivo + descuento ad-hoc de esa línea
-            const newPaid = Math.max(0, (bal.paid_amount || 0) - itemCoverageVes(item));
-            const newBalance = (bal.total_amount || 0) - newPaid;
-            await supabase.from("student_concept_balances").update({
-              paid_amount: newPaid,
-              balance: newBalance,
-              status: newPaid <= 0 ? "pending" : newBalance <= 0 ? "paid" : "partial",
-            }).eq("id", bal.id);
-          }
-        }
-      }
+      await voidPayment(voidPaymentId!, voidReason);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["family-payments-ledger"] });

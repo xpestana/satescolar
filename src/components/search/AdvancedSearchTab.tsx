@@ -1,851 +1,119 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import { fetchAllRows } from "@/lib/fetch-all-rows";
-import { useSchoolId } from "@/hooks/useSchoolId";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Pagination } from "@/components/ui/data-pagination";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Search, SlidersHorizontal, Loader2, GripVertical, FileText, FileSpreadsheet, FileDown, Eye, Edit, IdCard, Star, Users } from "lucide-react";
-import { useStudentGradeBlock } from "@/hooks/useStudentGradeBlock";
-import StudentGradeAccessToggle from "@/components/students/StudentGradeAccessToggle";
-import { studentFullName } from "@/lib/studentName";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { downloadCSV, downloadExcel, downloadPDF, downloadCarnet } from "@/lib/export-utils";
-import { useSchoolYears } from "@/hooks/useSchoolYears";
-import { usePdfSchoolBranding } from "@/hooks/usePdfSchoolBranding";
-import { ViewRecordModal } from "@/components/search/ViewRecordModal";
-import { TableSkeleton } from "@/components/ui/loading-skeletons";
-import { ViewTeacherModal } from "@/components/search/ViewTeacherModal";
+import { useMemo, useState } from "react";
 import { ViewFamilyModal } from "@/components/families/ViewFamilyModal";
-import { useCarnetConfig } from "@/hooks/useCarnetConfig";
-import { useSchoolSections } from "@/hooks/useSchoolSections";
+import { AdvancedSearchFilterBar, type SearchFilterState } from "@/components/search/AdvancedSearchFilterBar";
+import { AdvancedSearchTable } from "@/components/search/AdvancedSearchTable";
+import { SearchColumnMenus } from "@/components/search/SearchColumnMenus";
+import { ViewTeacherModal } from "@/components/search/ViewTeacherModal";
+import { Pagination } from "@/components/ui/data-pagination";
+import { useAdvancedSearchColumns } from "@/hooks/advancedSearch/useAdvancedSearchColumns";
+import { useAdvancedSearchExport } from "@/hooks/advancedSearch/useAdvancedSearchExport";
+import { useAdvancedSearchPage } from "@/hooks/advancedSearch/useAdvancedSearchPage";
+import { usePersonCarnet } from "@/hooks/advancedSearch/usePersonCarnet";
+import { useSetPrimaryRepresentative } from "@/hooks/advancedSearch/useSetPrimaryRepresentative";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useGeoNames } from "@/hooks/useGeoNames";
 import { useLastPageFallback } from "@/hooks/useLastPageFallback";
 import { usePageForFilters } from "@/hooks/usePageForFilters";
-import { fetchStudentSearchPage, useStudentSearchPage } from "@/hooks/useStudentSearchPage";
-import type { StudentSearchFilters } from "@/lib/studentLists/studentSearchPage";
-import { GradeSectionFilter } from "@/components/filters/GradeSectionFilter";
-import {
-  EMPTY_GRADE_SECTION_FILTER,
-  toGradeSectionArgs,
-  type GradeSectionFilterValue,
-} from "@/lib/gradeSectionFilter";
-import { toast } from "sonner";
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  arrayMove,
-  SortableContext,
-  horizontalListSortingStrategy,
-  useSortable,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-
-type FormType = "student" | "representative" | "teacher";
-
-interface ColumnDef {
-  key: string;
-  label: string;
-  isFormData: boolean;
-}
-
-const FIXED_COLUMNS_STUDENT: ColumnDef[] = [
-  { key: "photo_url", label: "Foto", isFormData: false },
-  { key: "document_id", label: "Cédula", isFormData: false },
-  { key: "family_name", label: "Familia", isFormData: false },
-];
-
-const FIXED_COLUMNS_REP: ColumnDef[] = [
-  { key: "photo_url", label: "Foto", isFormData: false },
-  { key: "document_id", label: "Cédula", isFormData: false },
-  { key: "email", label: "Email", isFormData: false },
-  { key: "phone", label: "Teléfono", isFormData: false },
-  { key: "family_name", label: "Familia", isFormData: false },
-  { key: "family_students", label: "Estudiantes", isFormData: false },
-  { key: "family_students_count", label: "Nº Estudiantes", isFormData: false },
-];
-
-const FIXED_COLUMNS_TEACHER: ColumnDef[] = [
-  { key: "photo_url", label: "Foto", isFormData: false },
-  { key: "document_id", label: "Cédula", isFormData: false },
-  { key: "email", label: "Email", isFormData: false },
-  { key: "phone", label: "Teléfono", isFormData: false },
-];
+import { useSchoolId } from "@/hooks/useSchoolId";
+import { useStudentGradeBlock } from "@/hooks/useStudentGradeBlock";
+import { searchCellText, type SearchFormType } from "@/lib/advancedSearch/columns";
+import type { AdvancedSearchFilters, SearchPerson } from "@/lib/advancedSearch/searchPage";
+import { EMPTY_GRADE_SECTION_FILTER, toGradeSectionArgs } from "@/lib/gradeSectionFilter";
 
 const PAGE_SIZE = 10;
 
-// Sortable table header cell
-function SortableHeaderCell({ col }: { col: ColumnDef }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: col.key });
-
-  const style = {
-    transform: CSS.Translate.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-    cursor: "grab",
-  };
-
-  return (
-    <TableHead ref={setNodeRef} style={style} className="select-none whitespace-nowrap">
-      <span className="inline-flex items-center gap-1" {...attributes} {...listeners}>
-        <GripVertical className="h-3 w-3 text-muted-foreground shrink-0" />
-        {col.label}
-      </span>
-    </TableHead>
-  );
+function editUrl(person: SearchPerson, formType: SearchFormType): string {
+  if (formType === "teacher") return `/registros/docentes/${person.id}/editar`;
+  const kind = formType === "student" ? "estudiante" : "representante";
+  return `/registros/familias/${person.family_id}/${kind}/${person.id}/editar`;
 }
 
 /** "Búsqueda avanzada" tab of the Centro de Consultas: every student/representative/teacher field. */
 export function AdvancedSearchTab() {
   const { schoolId, isLoading: schoolLoading } = useSchoolId();
-  const queryClient = useQueryClient();
-  const { data: carnetConfig } = useCarnetConfig(schoolId);
-  const [formType, setFormType] = useState<FormType>("student");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [visibleColumns, setVisibleColumns] = useState<string[] | null>(null);
-  const [columnOrder, setColumnOrder] = useState<string[] | null>(null);
-  const [exportColumns, setExportColumns] = useState<string[] | null>(null);
-  const [viewRecord, setViewRecord] = useState<any>(null);
+  const [formType, setFormType] = useState<SearchFormType>("student");
+  const [filterState, setFilterState] = useState<SearchFilterState>({
+    search: "",
+    year: "all",
+    gradeSection: EMPTY_GRADE_SECTION_FILTER,
+    isPrimary: null,
+  });
+  const [viewTeacher, setViewTeacher] = useState<SearchPerson | null>(null);
   const [viewFamilyId, setViewFamilyId] = useState<string | null>(null);
-  const [filterPrimary, setFilterPrimary] = useState<boolean | null>(null);
-  const [gradeSection, setGradeSection] = useState<GradeSectionFilterValue>(EMPTY_GRADE_SECTION_FILTER);
-  const [yearFilter, setYearFilter] = useState<string>("all");
-  const debouncedSearch = useDebouncedValue(searchTerm);
-  // Back to page 1 in the same render a filter changes (no request for the old page). Students follow
-  // the debounced search: with the typed one, the first key pressed would ask for page 1 of the old search.
-  const [currentPage, setCurrentPage] = usePageForFilters(
-    JSON.stringify([formType, formType === "student" ? debouncedSearch : searchTerm, gradeSection, yearFilter, filterPrimary]),
+
+  const search = useDebouncedValue(filterState.search);
+  const filters = useMemo<AdvancedSearchFilters>(
+    () => ({
+      search,
+      schoolYearId: filterState.year === "all" ? null : filterState.year,
+      ...toGradeSectionArgs(filterState.gradeSection),
+      isPrimary: filterState.isPrimary,
+    }),
+    [search, filterState.year, filterState.gradeSection, filterState.isPrimary],
   );
 
-  const { data: schoolYears = [] } = useSchoolYears(schoolId);
-  const { data: sections = [] } = useSchoolSections(schoolId);
-  const { school: schoolInfo, schoolInfo: pdfSchoolInfo, headerConfig, footerConfig } = usePdfSchoolBranding(schoolId);
-
-  // Students: the database filters (year, grade, section, search) and pages
-  const isStudentTab = formType === "student";
-  const studentFilters = useMemo<StudentSearchFilters>(() => ({
-    schoolYearId: yearFilter === "all" ? null : yearFilter,
-    search: debouncedSearch,
-    ...toGradeSectionArgs(gradeSection),
-  }), [yearFilter, debouncedSearch, gradeSection]);
-  const {
-    data: studentPage, isLoading: studentPageLoading, isError: studentPageError, isPlaceholderData: studentPageStale,
-  } = useStudentSearchPage(
-    schoolId, studentFilters, currentPage, PAGE_SIZE, isStudentTab,
+  // Back to page 1 in the same render a filter changes (no request for the old page)
+  const [currentPage, setCurrentPage] = usePageForFilters(JSON.stringify([formType, filters]));
+  const { data: page, isLoading, isError, isPlaceholderData } = useAdvancedSearchPage(
+    formType, schoolId, filters, currentPage, PAGE_SIZE,
   );
+  const people = useMemo(() => page?.rows ?? [], [page]);
+  const totalItems = page?.total ?? 0;
+  useLastPageFallback(currentPage, setCurrentPage, isPlaceholderData ? undefined : page?.total, PAGE_SIZE);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor)
+  const geoNames = useGeoNames();
+  const columns = useAdvancedSearchColumns(schoolId, formType);
+  const exportResults = useAdvancedSearchExport(
+    schoolId, formType, filters, columns.exportableColumns.filter((c) => columns.exportKeys.includes(c.key)),
   );
+  const downloadCarnet = usePersonCarnet(schoolId);
+  const setPrimary = useSetPrimaryRepresentative(schoolId);
 
-  // Fetch form fields to build dynamic columns
-  const { data: formFields } = useQuery({
-    queryKey: ["form-fields-search", schoolId, formType],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("form_fields")
-        .select("field_name, field_label, field_order")
-        .eq("school_id", schoolId!)
-        .eq("form_type", formType)
-        .eq("is_visible", true)
-        .order("field_order");
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!schoolId,
-  });
-
-  // Build all columns
-  const allColumns = useMemo<ColumnDef[]>(() => {
-    const fixed = formType === "student" ? FIXED_COLUMNS_STUDENT : formType === "representative" ? FIXED_COLUMNS_REP : FIXED_COLUMNS_TEACHER;
-    const dynamic: ColumnDef[] = (formFields ?? []).map((f) => ({
-      key: f.field_name,
-      label: f.field_label,
-      isFormData: true,
-    }));
-    return [...fixed, ...dynamic];
-  }, [formType, formFields]);
-
-  // Exportable columns (exclude photo_url)
-  const exportableColumns = useMemo(
-    () => allColumns.filter((c) => c.key !== "photo_url"),
-    [allColumns]
-  );
-
-  // localStorage keys
-  const visibilityKey = `adv-search-cols-${schoolId}-${formType}`;
-  const orderKey = `adv-search-order-${schoolId}-${formType}`;
-
-  // Load saved visibility & order
-  useEffect(() => {
-    if (!schoolId) return;
-    try {
-      const savedVis = localStorage.getItem(visibilityKey);
-      setVisibleColumns(savedVis ? JSON.parse(savedVis) : null);
-    } catch {
-      setVisibleColumns(null);
-    }
-    try {
-      const savedOrd = localStorage.getItem(orderKey);
-      setColumnOrder(savedOrd ? JSON.parse(savedOrd) : null);
-    } catch {
-      setColumnOrder(null);
-    }
-  }, [visibilityKey, orderKey, schoolId]);
-
-  // Reset export columns when form type changes
-  useEffect(() => {
-    setExportColumns(null);
-  }, [formType]);
-
-  const activeColumnKeys = visibleColumns ?? allColumns.map((c) => c.key);
-
-  // Apply order
-  const orderedActiveColumns = useMemo(() => {
-    const visibleSet = new Set(activeColumnKeys);
-    if (columnOrder) {
-      const ordered = columnOrder.filter((k) => visibleSet.has(k));
-      const remaining = activeColumnKeys.filter((k) => !columnOrder.includes(k));
-      const keys = [...ordered, ...remaining];
-      return keys.map((k) => allColumns.find((c) => c.key === k)!).filter(Boolean);
-    }
-    return allColumns.filter((c) => visibleSet.has(c.key));
-  }, [activeColumnKeys, columnOrder, allColumns]);
-
-  // Effective export column keys
-  const effectiveExportKeys = exportColumns ?? activeColumnKeys.filter((k) => k !== "photo_url");
-
-  const saveVisibility = useCallback(
-    (cols: string[] | null) => {
-      setVisibleColumns(cols);
-      if (cols) {
-        localStorage.setItem(visibilityKey, JSON.stringify(cols));
-      } else {
-        localStorage.removeItem(visibilityKey);
-      }
-    },
-    [visibilityKey]
-  );
-
-  const saveOrder = useCallback(
-    (order: string[] | null) => {
-      setColumnOrder(order);
-      if (order) {
-        localStorage.setItem(orderKey, JSON.stringify(order));
-      } else {
-        localStorage.removeItem(orderKey);
-      }
-    },
-    [orderKey]
-  );
-
-  const toggleColumn = (key: string) => {
-    const current = activeColumnKeys;
-    const next = current.includes(key)
-      ? current.filter((k) => k !== key)
-      : [...current, key];
-    saveVisibility(next);
-  };
-
-  const resetColumns = () => {
-    saveVisibility(null);
-    saveOrder(null);
-  };
-
-  const deselectAll = () => {
-    saveVisibility([]);
-  };
-
-  const toggleExportColumn = (key: string) => {
-    const current = effectiveExportKeys;
-    const next = current.includes(key)
-      ? current.filter((k) => k !== key)
-      : [...current, key];
-    setExportColumns(next);
-  };
-
-  const resetExportColumns = () => setExportColumns(null);
-  const deselectAllExport = () => setExportColumns([]);
-
-  // Drag & drop
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const currentKeys = orderedActiveColumns.map((c) => c.key);
-    const oldIndex = currentKeys.indexOf(active.id as string);
-    const newIndex = currentKeys.indexOf(over.id as string);
-    const newOrder = arrayMove(currentKeys, oldIndex, newIndex);
-    saveOrder(newOrder);
-  };
-
-  // Fetch active school year for carnet
-  const { data: activeSchoolYear } = useQuery({
-    queryKey: ["active-school-year", schoolId, "label"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("school_years")
-        .select("year_range")
-        .eq("school_id", schoolId!)
-        .eq("is_active", true)
-        .maybeSingle();
-      if (error) throw error;
-      return data?.year_range || "Sin definir";
-    },
-    enabled: !!schoolId,
-  });
-
-  // Fetch all geo entities for UUID resolution
-  const { data: geoCache } = useQuery({
-    queryKey: ["geo-cache-all"],
-    queryFn: async () => {
-      const [stR, muR, ciR, paR] = await Promise.all([
-        supabase.from("states").select("id, name"),
-        supabase.from("municipalities").select("id, name"),
-        supabase.from("cities").select("id, name"),
-        // More than 1,000 parishes: read in blocks, or the last ones would show their id
-        fetchAllRows<{ id: string; name: string }>((from, to) =>
-          supabase.from("parishes").select("id, name").order("id").range(from, to)),
-      ]);
-      const cache: Record<string, string> = {};
-      for (const r of (stR.data || [])) cache[r.id] = r.name;
-      for (const r of (muR.data || [])) cache[r.id] = r.name;
-      for (const r of (ciR.data || [])) cache[r.id] = r.name;
-      for (const r of paR) cache[r.id] = r.name;
-      return cache;
-    },
-    staleTime: Infinity,
-  });
-
-  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
-
-  // Representatives and teachers (students come by page from the database, above)
-  const { data: records, isLoading: recordsLoading, isError: recordsError } = useQuery({
-    queryKey: ["adv-search-records", schoolId, formType],
-    queryFn: async () => {
-      if (formType === "representative") {
-        const data = await fetchAllRows<any>((from, to) => supabase
-          .from("representatives")
-          .select("id, family_id, document_id, photo_url, email, phone, is_primary, form_data, families!inner(father_last_name, mother_last_name, students(primer_nombre:form_data->>primer_nombre, primer_apellido:form_data->>primer_apellido), family_schools!inner())" as "*")
-          .eq("families.family_schools.school_id" as "id", schoolId!)
-          .order("created_at")
-          .order("id")
-          .range(from, to));
-
-        return data.map((r: any) => ({
-          ...r,
-          _family_students: (r.families?.students ?? []).map((s: any) => ({
-            name: [s.primer_nombre, s.primer_apellido].filter(Boolean).join(" ") || "Sin nombre",
-          })),
-        })) as any[];
-      } else {
-        const { data, error } = await supabase
-          .from("teachers")
-          .select("*")
-          .eq("school_id", schoolId!);
-        if (error) throw error;
-        return data as any[];
-      }
-    },
-    enabled: !!schoolId && !isStudentTab,
-  });
-
-  const getTextValue = useCallback((record: any, col: ColumnDef): string => {
-    if (col.key === "family_name") {
-      const f = record.families as any;
-      return [f?.father_last_name, f?.mother_last_name].filter(Boolean).join(" ") || "";
-    }
-    if (col.key === "family_students") {
-      const students = (record._family_students || []) as { name: string }[];
-      return students.map(s => s.name).join(", ");
-    }
-    if (col.key === "family_students_count") {
-      return String((record._family_students || []).length);
-    }
-    if (col.isFormData) {
-      const fd = (record.form_data ?? {}) as Record<string, any>;
-      const val = fd[col.key];
-      if (val && typeof val === "string" && uuidPattern.test(val) && geoCache?.[val]) {
-        return geoCache[val];
-      }
-      return val != null ? String(val) : "";
-    }
-    return record[col.key] != null ? String(record[col.key]) : "";
-  }, [geoCache]);
-
-  // Filter: the search looks at every field, independent of which columns are visible
-  const searchableColumns = useMemo(
-    () => allColumns.filter((c) => c.key !== "photo_url" && c.key !== "family_students_count"),
-    [allColumns]
-  );
-
-  // Representatives and teachers are filtered here; students arrive filtered from the database
-  const filtered = useMemo(() => {
-    if (isStudentTab || !records) return [];
-    let result = records;
-
-    // Filter by primary representative
-    if (formType === "representative" && filterPrimary !== null) {
-      result = result.filter((r: any) => r.is_primary === filterPrimary);
-    }
-
-    if (!searchTerm.trim()) return result;
-    const term = searchTerm.toLowerCase();
-    return result.filter((r: any) =>
-      searchableColumns.some((c) => getTextValue(r, c).toLowerCase().includes(term))
-    );
-  }, [records, searchTerm, searchableColumns, getTextValue, formType, filterPrimary, isStudentTab]);
-
-  // Paginate: the student page already comes from the database
-  const totalItems = isStudentTab ? studentPage?.total ?? 0 : filtered.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
-  const knownTotal = isStudentTab ? (studentPageStale ? undefined : studentPage?.total) : records && filtered.length;
-  useLastPageFallback(currentPage, setCurrentPage, knownTotal, PAGE_SIZE);
-  const paginated = useMemo(
-    () => (isStudentTab
-      ? studentPage?.rows ?? []
-      : filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)),
-    [isStudentTab, studentPage, filtered, currentPage],
-  );
-
-  // Grade access is only meaningful for students, and only for the page on screen.
-  const pageStudentIds = useMemo(
-    () => (formType === "student" ? paginated.map((r: any) => r.id) : []),
-    [formType, paginated],
-  );
-  const {
-    isBlocked: isGradeAccessBlocked,
-    setBlocked: setGradeAccessBlocked,
-  } = useStudentGradeBlock(schoolId, pageStudentIds);
-
-  const getCellValue = (record: any, col: ColumnDef) => {
-    if (col.key === "photo_url") {
-      const url = record.photo_url;
-      return (
-        <Avatar className="h-8 w-8">
-          <AvatarImage src={url || ""} />
-          <AvatarFallback className="text-xs">
-            {(record.document_id || "?").charAt(0)}
-          </AvatarFallback>
-        </Avatar>
-      );
-    }
-    if (col.key === "family_name") {
-      const f = record.families as any;
-      return [f?.father_last_name, f?.mother_last_name].filter(Boolean).join(" ") || "—";
-    }
-    if (col.key === "family_students") {
-      const students = (record._family_students || []) as { name: string }[];
-      return students.length > 0 ? students.map(s => s.name).join(", ") : "—";
-    }
-    if (col.key === "family_students_count") {
-      return (record._family_students || []).length;
-    }
-    if (col.isFormData) {
-      const fd = (record.form_data ?? {}) as Record<string, any>;
-      const val = fd[col.key];
-      if (val && typeof val === "string" && uuidPattern.test(val) && geoCache?.[val]) {
-        return geoCache[val];
-      }
-      return val ?? "—";
-    }
-    return record[col.key] ?? "—";
-  };
-
-  // Export helpers: every match, so students are asked again to the database without a page limit
-  const getExportData = async () => {
-    const cols = exportableColumns.filter((c) => effectiveExportKeys.includes(c.key));
-    const source = isStudentTab
-      ? (await fetchStudentSearchPage(schoolId!, studentFilters, null)).rows
-      : filtered;
-    const rows = source.map((r: any) => {
-      const row: Record<string, any> = {};
-      cols.forEach((c) => {
-        row[c.key] = getTextValue(r, c);
-      });
-      return row;
-    });
-    return { cols, rows };
-  };
-
-  const typeLabel = formType === "student" ? "Estudiantes" : formType === "representative" ? "Representantes" : "Docentes";
-
-  const runExport = async (write: (data: Awaited<ReturnType<typeof getExportData>>) => unknown) => {
-    try {
-      await write(await getExportData());
-    } catch (err) {
-      console.error("Error exporting search results:", err);
-      toast.error("Error al exportar. Intente nuevamente.");
-    }
-  };
-
-  const handleExportCSV = () => runExport(({ cols, rows }) => downloadCSV(cols, rows, typeLabel));
-
-  const handleExportExcel = () => runExport(({ cols, rows }) => downloadExcel(cols, rows, typeLabel));
-
-  const handleExportPDF = () =>
-    runExport(({ cols, rows }) => downloadPDF(cols, rows, typeLabel, pdfSchoolInfo, headerConfig, footerConfig));
-
-  const handleEditRecord = (record: any) => {
-    if (formType === "teacher") {
-      window.location.href = `/registros/docentes/${record.id}/editar`;
-    } else {
-      const familyId = record.family_id;
-      if (formType === "student") {
-        window.location.href = `/registros/familias/${familyId}/estudiante/${record.id}/editar`;
-      } else {
-        window.location.href = `/registros/familias/${familyId}/representante/${record.id}/editar`;
-      }
-    }
-  };
-
-  const handleDownloadCarnet = async (record: any) => {
-    const fd = (record.form_data ?? {}) as Record<string, any>;
-    const name = [fd.primer_nombre, fd.segundo_nombre, fd.primer_apellido, fd.segundo_apellido]
-      .filter(Boolean).join(" ") || "Sin nombre";
-
-    const locationParts = [
-      schoolInfo?.cities?.name,
-      schoolInfo?.states?.name,
-    ].filter(Boolean);
-
-    const entityType = formType === "student" ? "student" : formType === "representative" ? "representative" : "teacher";
-    const { data: tokenData } = await supabase
-      .from("attendance_tokens")
-      .select("token")
-      .eq("entity_type", entityType)
-      .eq("entity_id", record.id)
-      .maybeSingle();
-
-    await downloadCarnet({
-      personName: name,
-      documentId: record.document_id || fd.documento || "",
-      role: formType === "student" ? "ESTUDIANTE" : formType === "representative" ? "REPRESENTANTE" : "DOCENTE",
-      photoUrl: record.photo_url || undefined,
-      schoolName: schoolInfo?.name || "Institución",
-      schoolLocation: locationParts.join(", ") || "",
-      schoolLogoUrl: schoolInfo?.logo_url || undefined,
-      schoolYear: activeSchoolYear || "Sin definir",
-      primaryColor: carnetConfig?.primary_color || undefined,
-      secondaryColor: carnetConfig?.secondary_color || undefined,
-      watermarkUrl: carnetConfig?.watermark_url || undefined,
-      watermarkOpacity: carnetConfig?.watermark_opacity ? Number(carnetConfig.watermark_opacity) : undefined,
-      watermarkSize: carnetConfig?.watermark_size ? Number(carnetConfig.watermark_size) : undefined,
-      layoutConfig: (carnetConfig?.layout_config as any) || undefined,
-      attendanceToken: tokenData?.token || undefined,
-    });
-  };
-
-  const setPrimaryMutation = useMutation({
-    mutationFn: async (record: any) => {
-      const familyId = record.family_id;
-      // Unset all in family, then set this one
-      const { error: unsetErr } = await supabase.from("representatives").update({ is_primary: false } as any).eq("family_id", familyId);
-      if (unsetErr) throw unsetErr;
-      const { error: setErr } = await supabase.from("representatives").update({ is_primary: true } as any).eq("id", record.id);
-      if (setErr) throw setErr;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["adv-search-records", schoolId, "representative"] });
-    },
-  });
-
-  const isLoading = schoolLoading || (isStudentTab ? studentPageLoading : recordsLoading);
-  const isError = isStudentTab ? studentPageError : recordsError;
+  // Grade access only exists for students, and is read for the page on screen
+  const pageStudentIds = useMemo(() => (formType === "student" ? people.map((p) => p.id) : []), [formType, people]);
+  const gradeBlock = useStudentGradeBlock(schoolId, pageStudentIds);
 
   return (
     <>
       <div className="space-y-4">
-        {/* Tabs + controls */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 flex-wrap">
-          <Tabs
-            value={formType}
-            onValueChange={(v) => setFormType(v as FormType)}
-          >
-            <TabsList>
-              <TabsTrigger value="student">Estudiantes</TabsTrigger>
-              <TabsTrigger value="representative">Representantes</TabsTrigger>
-              <TabsTrigger value="teacher">Docentes</TabsTrigger>
-            </TabsList>
-          </Tabs>
+        <AdvancedSearchFilterBar
+          schoolId={schoolId}
+          formType={formType}
+          onFormTypeChange={setFormType}
+          value={filterState}
+          onChange={(changes) => setFilterState((prev) => ({ ...prev, ...changes }))}
+        >
+          <SearchColumnMenus columns={columns} onExport={exportResults} />
+        </AdvancedSearchFilterBar>
 
-          <div className="flex-1 relative w-full sm:w-auto min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar en todos los campos..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-9"
-            />
-          </div>
+        <AdvancedSearchTable
+          formType={formType}
+          columns={columns.orderedColumns}
+          people={people}
+          geoNames={geoNames}
+          isLoading={schoolLoading || isLoading}
+          isError={isError}
+          onMoveColumn={columns.moveColumn}
+          handlers={{
+            onView: (person) => (formType === "teacher" ? setViewTeacher(person) : setViewFamilyId(person.family_id ?? null)),
+            onEdit: (person) => { window.location.href = editUrl(person, formType); },
+            onDownloadCarnet: (person) => void downloadCarnet(person, formType),
+            isGradeAccessBlocked: gradeBlock.isBlocked,
+            gradeAccessPending: gradeBlock.setBlocked.isPending,
+            onToggleGradeAccess: (studentId, blocked) => gradeBlock.setBlocked.mutate({ studentId, blocked }),
+            setPrimaryPending: setPrimary.isPending,
+            onSetPrimary: (person) => person.family_id && setPrimary.mutate({ id: person.id, familyId: person.family_id }),
+          }}
+        />
 
-          {formType === "representative" && (
-            <div className="flex items-center gap-1">
-              <Button
-                variant={filterPrimary === true ? "default" : "outline"}
-                size="sm"
-                onClick={() => setFilterPrimary(filterPrimary === true ? null : true)}
-              >
-                <Star className="h-4 w-4 mr-1" />
-                Principales
-              </Button>
-              <Button
-                variant={filterPrimary === false ? "default" : "outline"}
-                size="sm"
-                onClick={() => setFilterPrimary(filterPrimary === false ? null : false)}
-              >
-                <Users className="h-4 w-4 mr-1" />
-                No principales
-              </Button>
-            </div>
-          )}
-
-          {formType === "student" && (
-            <Select value={yearFilter} onValueChange={setYearFilter}>
-              <SelectTrigger className="h-9 w-[190px]">
-                <SelectValue placeholder="Año escolar" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos los años escolares</SelectItem>
-                {schoolYears.map((y: any) => (
-                  <SelectItem key={y.id} value={y.id}>
-                    {y.year_range}{y.is_active ? " (activo)" : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
-          {formType === "student" && (
-            <GradeSectionFilter
-              sections={sections}
-              value={gradeSection}
-              onChange={setGradeSection}
-              allGradesLabel="Todos los niveles"
-            />
-          )}
-
-          {/* Column visibility */}
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm">
-                <SlidersHorizontal className="h-4 w-4 mr-2" />
-                Columnas
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-64 max-h-80 overflow-y-auto bg-background z-50" align="end">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between pb-2 border-b gap-1">
-                  <span className="text-sm font-medium">Columnas visibles</span>
-                  <div className="flex gap-1">
-                    <Button variant="ghost" size="sm" onClick={deselectAll} className="text-xs h-7">
-                      Ninguna
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={resetColumns} className="text-xs h-7">
-                      Todas
-                    </Button>
-                  </div>
-                </div>
-                {allColumns.map((col) => (
-                  <label key={col.key} className="flex items-center gap-2 text-sm cursor-pointer">
-                    <Checkbox
-                      checked={activeColumnKeys.includes(col.key)}
-                      onCheckedChange={() => toggleColumn(col.key)}
-                    />
-                    {col.label}
-                  </label>
-                ))}
-              </div>
-            </PopoverContent>
-          </Popover>
-
-          {/* Export column selector */}
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm">
-                <FileDown className="h-4 w-4 mr-2" />
-                Exportar
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-72 bg-background z-50" align="end">
-              <div className="space-y-2">
-                {/* Export buttons FIRST */}
-                <div className="flex gap-2 pb-2 border-b">
-                  <Button size="sm" variant="outline" onClick={handleExportCSV} className="flex-1 text-xs">
-                    <FileText className="h-3 w-3 mr-1" /> CSV
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={handleExportExcel} className="flex-1 text-xs">
-                    <FileSpreadsheet className="h-3 w-3 mr-1" /> Excel
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={handleExportPDF} className="flex-1 text-xs">
-                    <FileText className="h-3 w-3 mr-1" /> PDF
-                  </Button>
-                </div>
-                <div className="flex items-center justify-between pb-1 gap-1">
-                  <span className="text-xs font-medium text-muted-foreground">Columnas a exportar</span>
-                  <div className="flex gap-1">
-                    <Button variant="ghost" size="sm" onClick={deselectAllExport} className="text-xs h-6 px-2">
-                      Ninguna
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={resetExportColumns} className="text-xs h-6 px-2">
-                      Todas
-                    </Button>
-                  </div>
-                </div>
-                <div className="max-h-48 overflow-y-auto space-y-1.5">
-                  {exportableColumns.map((col) => (
-                    <label key={col.key} className="flex items-center gap-2 text-sm cursor-pointer">
-                      <Checkbox
-                        checked={effectiveExportKeys.includes(col.key)}
-                        onCheckedChange={() => toggleExportColumn(col.key)}
-                      />
-                      {col.label}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            </PopoverContent>
-          </Popover>
-        </div>
-
-        {/* Table */}
-        {isLoading ? (
-          <div className="rounded-md border">
-            <Table>
-              <TableBody>
-                <TableSkeleton rows={6} columns={6} />
-              </TableBody>
-            </Table>
-          </div>
-        ) : (
-          <>
-            <div className="rounded-md border overflow-x-auto">
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-              >
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="whitespace-nowrap w-[100px] sticky left-0 bg-background z-10">Acciones</TableHead>
-                      <SortableContext
-                        items={orderedActiveColumns.map((c) => c.key)}
-                        strategy={horizontalListSortingStrategy}
-                      >
-                        {orderedActiveColumns.map((col) => (
-                          <SortableHeaderCell key={col.key} col={col} />
-                        ))}
-                      </SortableContext>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {paginated.length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          colSpan={(orderedActiveColumns.length || 1) + 1}
-                          className={`text-center py-8 ${isError ? "text-destructive" : "text-muted-foreground"}`}
-                        >
-                          {isError ? "No se pudo cargar la lista. Recargue la página." : "No se encontraron registros"}
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      paginated.map((record: any) => (
-                        <TableRow key={record.id}>
-                          <TableCell className="sticky left-0 bg-background z-10">
-                            <TooltipProvider delayDuration={200}>
-                              <div className="flex items-center gap-0.5">
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => formType === "teacher" ? setViewRecord(record) : setViewFamilyId((record as any).family_id)}>
-                                      <Eye className="h-4 w-4" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>Ver</TooltipContent>
-                                </Tooltip>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEditRecord(record)}>
-                                      <Edit className="h-4 w-4" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>Editar</TooltipContent>
-                                </Tooltip>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleDownloadCarnet(record)}>
-                                      <IdCard className="h-4 w-4" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>Descargar Carnet</TooltipContent>
-                                </Tooltip>
-                                {formType === "student" && (
-                                  <StudentGradeAccessToggle
-                                    studentName={studentFullName((record as any).form_data)}
-                                    isBlocked={isGradeAccessBlocked(record.id)}
-                                    disabled={setGradeAccessBlocked.isPending}
-                                    onToggle={(blocked) =>
-                                      setGradeAccessBlocked.mutate({ studentId: record.id, blocked })
-                                    }
-                                  />
-                                )}
-                                {formType === "representative" && (
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className={`h-8 w-8 ${(record as any).is_primary ? "text-amber-500" : ""}`}
-                                        onClick={() => setPrimaryMutation.mutate(record)}
-                                        disabled={setPrimaryMutation.isPending || (record as any).is_primary}
-                                        title={(record as any).is_primary ? "Representante principal" : "Marcar como principal"}
-                                      >
-                                        <Star className={`h-4 w-4 ${(record as any).is_primary ? "fill-amber-500" : ""}`} />
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>{(record as any).is_primary ? "Representante Principal" : "Marcar como Principal"}</TooltipContent>
-                                  </Tooltip>
-                                )}
-                              </div>
-                            </TooltipProvider>
-                          </TableCell>
-                          {orderedActiveColumns.map((col) => (
-                            <TableCell key={col.key}>
-                              {getCellValue(record, col)}
-                            </TableCell>
-                          ))}
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </DndContext>
-            </div>
-
-            <Pagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              onPageChange={setCurrentPage}
-              totalItems={totalItems}
-              itemsPerPage={PAGE_SIZE}
-            />
-          </>
+        {!schoolLoading && !isLoading && (
+          <Pagination
+            currentPage={currentPage}
+            totalPages={Math.max(1, Math.ceil(totalItems / PAGE_SIZE))}
+            onPageChange={setCurrentPage}
+            totalItems={totalItems}
+            itemsPerPage={PAGE_SIZE}
+          />
         )}
       </div>
 
@@ -859,11 +127,11 @@ export function AdvancedSearchTab() {
         />
       ) : (
         <ViewTeacherModal
-          open={!!viewRecord}
-          onClose={() => setViewRecord(null)}
-          record={viewRecord}
-          columns={orderedActiveColumns}
-          getTextValue={getTextValue}
+          open={!!viewTeacher}
+          onClose={() => setViewTeacher(null)}
+          record={viewTeacher}
+          columns={columns.orderedColumns}
+          getTextValue={(person, column) => searchCellText(person, column, geoNames)}
         />
       )}
     </>

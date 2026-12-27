@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
+import { formFieldColumns, STUDENT_NAME_FIELDS, withFormData, type PageOf } from "@/lib/schoolPeople";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -25,8 +27,8 @@ import { GRADE_LABELS, sectionDisplayName } from "@/lib/gradeLevels";
 
 interface EnrollmentRow {
   student_id: string;
-  student: { id: string; document_id: string | null; form_data: Record<string, unknown> | null } | null;
-  section: { id: string; name: string | null; grade_level: string | null; is_technical?: boolean | null } | null;
+  student: { document_id: string | null } | null;
+  section: { name: string | null; grade_level: string | null; is_technical?: boolean | null } | null;
 }
 
 interface RepresentativeVisibilityTabProps {
@@ -48,18 +50,21 @@ export default function RepresentativeVisibilityTab({
   const { data: students = [], isLoading: studentsLoading } = useQuery({
     queryKey: ["visibility-students", schoolYearId, schoolId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("enrollments")
-        .select(
-          "student_id, student:student_id(id, document_id, form_data), section:section_id(id, name, grade_level, is_technical)",
-        )
-        .eq("school_year_id", schoolYearId)
-        .eq("school_id", schoolId);
-      if (error) throw error;
-      return ((data ?? []) as unknown as EnrollmentRow[])
+      const rows = await fetchAllRows<EnrollmentRow>((from, to) =>
+        supabase
+          .from("enrollments")
+          .select(
+            `student_id, student:student_id(document_id, ${formFieldColumns(STUDENT_NAME_FIELDS)}), section:section_id(name, grade_level, is_technical)`,
+          )
+          .eq("school_year_id", schoolYearId)
+          .eq("school_id", schoolId)
+          .order("id")
+          .range(from, to) as unknown as PageOf<EnrollmentRow>,
+      );
+      return rows
         .map((e: EnrollmentRow) => ({
           studentId: e.student_id,
-          name: studentListName(e.student?.form_data),
+          name: studentListName(e.student ? withFormData(e.student, STUDENT_NAME_FIELDS).form_data : null),
           documentId: e.student?.document_id as string | null,
           sectionLabel: [
             e.section?.grade_level ? GRADE_LABELS[e.section.grade_level] || e.section.grade_level : "",

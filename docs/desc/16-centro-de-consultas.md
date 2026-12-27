@@ -38,11 +38,15 @@ Página del colegio con **dos pestañas arriba** (antes se llamaba "Búsqueda Av
 ## Endpoints / Edge Functions
 Sin Edge Function.
 
-**Búsqueda avanzada › Estudiantes** pide cada página a la base con
-`get_student_search_page(colegio, año, búsqueda, grado, sección, límite, desplazamiento)`
-(`SECURITY INVOKER`: RLS de quien llama, y solo personal del colegio o admin). Devuelve 10 filas y
-el total; exportar la llama sin límite. Representantes y Docentes todavía filtran y paginan en el
-navegador.
+**Búsqueda avanzada** pide cada página a la base (`SECURITY INVOKER`: RLS de quien llama, y solo
+personal del colegio o admin). Devuelve 10 filas y el total; exportar llama a la misma función sin
+límite.
+
+| Pestaña | Función |
+|---|---|
+| Estudiantes | `get_student_search_page(colegio, año, búsqueda, grado, sección, límite, desplazamiento)` |
+| Representantes | `get_representative_search_page(colegio, búsqueda, principal, límite, desplazamiento)` |
+| Docentes | `get_teacher_search_page(colegio, búsqueda, límite, desplazamiento)` |
 
 La estadística usa dos **RPC** de Postgres (`SECURITY DEFINER`, guardia
 `is_school_staff(p_school_id) OR is_admin()`; evitan la RLS fila por fila):
@@ -99,6 +103,14 @@ caché de React Query (cambio de filtro instantáneo).
   `students_sync_search` en cualquier escritura (texto normalizado y clave de orden). **No se
   editan directo.**
 
+## Reglas de negocio (Búsqueda avanzada › Representantes y Docentes)
+- La búsqueda y el orden son los mismos de Estudiantes, sobre los campos visibles de su formulario,
+  la cédula, el correo y el teléfono. En Representantes también cuentan los apellidos de la familia
+  y los nombres de sus estudiantes.
+- **Principales / No principales** filtra por `is_primary`; con el botón activo, otro clic lo quita.
+- `representatives.search_text` y `sort_name` los mantiene el trigger `representatives_sync_search`.
+  **No se editan directo.**
+
 ## Acciones por fila (Búsqueda avanzada)
 La columna **Acciones** (fija a la izquierda de la tabla) ofrece: **Ver** (abre `ViewFamilyModal`,
 o `ViewTeacherModal` en la pestaña Docentes), **Editar**, **Descargar Carnet** y, según la
@@ -113,10 +125,16 @@ pestaña activa:
 
 ## Archivos clave (código)
 - `src/pages/school/ConsultationCenter.tsx` — página y pestañas.
-- `src/components/search/AdvancedSearchTab.tsx` — pestaña Búsqueda avanzada.
-- `src/hooks/useStudentSearchPage.ts` + `src/lib/studentLists/studentSearchPage.ts` — página de estudiantes.
+- `src/components/search/AdvancedSearchTab.tsx` — pestaña Búsqueda avanzada; sus partes están en la
+  misma carpeta: `AdvancedSearchFilterBar`, `SearchColumnMenus`, `AdvancedSearchTable`,
+  `SearchRowActions`.
+- `src/hooks/advancedSearch/` — página, columnas visibles, exportación, carnet y representante principal.
+- `src/lib/advancedSearch/` — columnas, texto de cada celda y llamada a la base, con pruebas.
+- `src/components/tables/` + `src/hooks/useColumnDrag.ts` — columnas que se arrastran y lista para
+  elegirlas (compartido con Inscripciones).
 - `src/components/filters/GradeSectionFilter.tsx` + `src/lib/gradeSectionFilter.ts` — grado y sección (compartido con Inscripciones).
-- `supabase/migrations/20261226120000_student_list_pages.sql` — funciones de página.
+- `supabase/migrations/20261226120000_student_list_pages.sql` y
+  `20261227120000_people_search_pages.sql` — funciones de página.
 - `src/components/enrollment-stats/` — pestaña Estadística (`EnrollmentStatsTab`, filtros,
   `ReportTableCard`, `MissingDemographicsAlert`).
 - `src/hooks/useEnrollmentStatsReport.ts` (+ `useEnrollmentStatsData.ts`) — datos y modelo de vista.

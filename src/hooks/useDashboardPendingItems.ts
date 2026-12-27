@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { buildPendingItems, type PendingCounts } from "@/lib/dashboardPendingItems";
 
 function throwOnError(result: { error: { message: string } | null }) {
@@ -16,23 +17,29 @@ async function countRows(table: "sections" | "family_schools", schoolId: string)
 }
 
 async function countStudentsNotEnrolled(schoolId: string, schoolYearId: string): Promise<number> {
-  const [studentSchools, enrollments] = await Promise.all([
-    supabase
-      .from("student_schools")
-      .select("student_id, students!inner(status)")
-      .eq("school_id", schoolId)
-      .eq("students.status", "active"),
-    supabase
-      .from("enrollments")
-      .select("student_id")
-      .eq("school_id", schoolId)
-      .eq("school_year_id", schoolYearId),
+  const [active, enrollments] = await Promise.all([
+    fetchAllRows((from, to) =>
+      supabase
+        .from("student_schools")
+        .select("student_id, students!inner(status)")
+        .eq("school_id", schoolId)
+        .eq("students.status", "active")
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("enrollments")
+        .select("student_id")
+        .eq("school_id", schoolId)
+        .eq("school_year_id", schoolYearId)
+        .order("id")
+        .range(from, to),
+    ),
   ]);
-  throwOnError(studentSchools);
-  throwOnError(enrollments);
 
-  const enrolledIds = new Set((enrollments.data ?? []).map((e) => e.student_id));
-  return (studentSchools.data ?? []).filter((s) => !enrolledIds.has(s.student_id)).length;
+  const enrolledIds = new Set(enrollments.map((e) => e.student_id));
+  return active.filter((s) => !enrolledIds.has(s.student_id)).length;
 }
 
 async function countTeachingGaps(schoolId: string, schoolYearId: string) {

@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
+import type { PageOf } from "@/lib/schoolPeople";
 import { getCurrentUserId } from "@/lib/currentUser";
 import type { Json } from "@/integrations/supabase/types";
 import { toPayrollError } from "@/lib/payroll/withholdings/friendlyPayrollError";
@@ -111,16 +113,18 @@ export function usePayrollPayments(
     queryKey: [KEY, schoolId, filters.periodId ?? "all", filters.status ?? "all"],
     enabled: !!schoolId,
     queryFn: async (): Promise<PayrollPaymentRow[]> => {
-      let q = supabase
-        .from("payroll_payments")
-        .select(SELECT)
-        .eq("school_id", schoolId as string)
-        .order("created_at", { ascending: false });
-      if (filters.periodId) q = q.eq("period_id", filters.periodId);
-      if (filters.status) q = q.eq("status", filters.status);
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data ?? []) as unknown as PayrollPaymentRow[];
+      return fetchAllRows<PayrollPaymentRow>((from, to) => {
+        let q = supabase
+          .from("payroll_payments")
+          .select(SELECT)
+          .eq("school_id", schoolId as string);
+        if (filters.periodId) q = q.eq("period_id", filters.periodId);
+        if (filters.status) q = q.eq("status", filters.status);
+        return q
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to) as unknown as PageOf<PayrollPaymentRow>;
+      });
     },
   });
 

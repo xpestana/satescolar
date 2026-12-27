@@ -8,7 +8,8 @@ import { fetchAllRows } from "@/lib/fetch-all-rows";
  * read in blocks of 1,000 and only the form fields these screens use travel.
  */
 
-type PageOf<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+/** What `fetchAllRows` expects of a page; used to type embedded selects. */
+export type PageOf<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 
 export interface SchoolFamily {
   id: string;

@@ -93,9 +93,14 @@ Proceso de inscripción de estudiantes al colegio (matrícula por año escolar/s
   (verde/ámbar/rojo), no para impedir la descarga.
 
 ## Archivos clave (código)
-- `src/pages/school/EnrollmentsList.tsx` — gestión, exportación y descarga (school).
+- `src/pages/school/EnrollmentsList.tsx` — página de Inscripciones (school); sus partes están en
+  `src/components/enrollments/` (filtros, tabla, acciones, contadores, leyenda, eliminar).
+- `src/hooks/enrollments/` — columnas, exportación, descarga de la planilla, datos de la página y
+  guardado de la inscripción.
+- `src/lib/enrollments/` — columnas y texto de la lista, y secciones que se ofrecen al inscribir, con
+  pruebas.
 - `src/pages/representative/StudentsList.tsx` — descarga de planilla (representative).
-- `src/components/enrollments/EnrollStudentModal.tsx` — inscripción y validación required.
+- `src/components/enrollments/EnrollStudentModal.tsx` + `useEnrollStudentData` — inscripción y validación required.
 - `src/lib/export-utils.ts` — `downloadPlanillaInscripcion`.
 - `src/lib/enrollment-completeness.ts` — regla de «datos completos» (modal y colores de la lista).
 - `src/hooks/useEnrollmentFormFields.ts` — campos de los formularios con required/visible (modal y lista).

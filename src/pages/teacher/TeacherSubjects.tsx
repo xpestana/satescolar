@@ -124,21 +124,17 @@ export default function TeacherSubjects() {
     enabled: assignmentIds.length > 0,
   });
 
-  // Which áreas already have grades loaded. Counted with head requests so no row travels.
+  // Which áreas already have grades loaded. One grade of each is enough to know.
   const { data: gradedAssignmentIds = new Set<string>() } = useQuery({
     queryKey: ["teacher-graded-assignments", assignmentIds],
     queryFn: async () => {
-      const results = await Promise.all(
-        assignmentIds.map(async (id) => {
-          const { count, error } = await supabase
-            .from("student_grades")
-            .select("id", { count: "exact", head: true })
-            .eq("assignment_id", id);
-          if (error) throw error;
-          return { id, count: count ?? 0 };
-        }),
-      );
-      return new Set(results.filter((r) => r.count > 0).map((r) => r.id));
+      const { data, error } = await supabase
+        .from("subject_teacher_assignments")
+        .select("id, student_grades!inner(id)")
+        .in("id", assignmentIds)
+        .limit(1, { referencedTable: "student_grades" });
+      if (error) throw error;
+      return new Set((data ?? []).map((a) => a.id));
     },
     enabled: assignmentIds.length > 0,
   });

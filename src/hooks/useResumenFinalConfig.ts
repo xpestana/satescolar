@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { rowsPerPartFor } from "@/lib/resumen-final-level";
 
@@ -73,15 +74,18 @@ export function useResumenFinalConfig(schoolYearId: string) {
       if (!sections?.length) return [];
 
       // Fetch enrollment counts for selected year
-      const { data: enrollments, error: enrollError } = await supabase
-        .from("enrollments")
-        .select("section_id, student_id")
-        .eq("school_id", schoolId)
-        .eq("school_year_id", schoolYearId);
-      if (enrollError) throw enrollError;
+      const enrollments = await fetchAllRows((from, to) =>
+        supabase
+          .from("enrollments")
+          .select("section_id")
+          .eq("school_id", schoolId)
+          .eq("school_year_id", schoolYearId)
+          .order("id")
+          .range(from, to),
+      );
 
       const countMap = new Map<string, number>();
-      enrollments?.forEach((e) => {
+      enrollments.forEach((e) => {
         countMap.set(e.section_id, (countMap.get(e.section_id) ?? 0) + 1);
       });
 

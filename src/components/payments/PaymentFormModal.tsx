@@ -2,7 +2,6 @@ import { distributeAsInstallment, settledConceptAmount, typedConceptAmount } fro
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,11 +45,13 @@ import { METHOD_TYPE_LABELS } from "@/lib/venezuelan-banks";
 import { resolveBankOnMethodChange } from "@/lib/paymentMethodBank";
 import { ConceptDiscountCell } from "@/components/payments/ConceptDiscountCell";
 import { ExonerateConceptCell } from "@/components/payments/ExonerateConceptCell";
-import { applyConceptExoneration, type ExonerationDraft } from "@/lib/conceptExonerations";
+import { buildConceptExonerations, exonerateConcepts, type ExonerationDraft } from "@/lib/conceptExonerations";
+import { chargeBalance, toBalanceWrite, type LedgerBalance } from "@/lib/paymentBalances";
+import { buildPaymentHeader, buildPaymentItems, buildPaymentMethods, buildSurplus } from "@/lib/paymentPayload";
+import { savePayment } from "@/lib/paymentWrites";
 import { invalidateExonerationQueries } from "@/hooks/payments/useConceptExonerations";
 import {
   computeAdHocDiscount,
-  settlesInstallment,
   sumDiscountVes,
   validateAdHocDiscount,
   ZERO_DISCOUNT,
@@ -68,7 +69,6 @@ function createMethodLine(): PaymentMethodLine {
   return { id: crypto.randomUUID(), method: "transferencia", currency: "VES", amount_original: "", exchange_rate: "1", amount_ves: "", reference_code: "", bank_name: "", payment_date: today(), details: "" };
 }
 
-const EXCHANGE_RATE_TOLERANCE_VES = 1.0;
 
 interface Props {
   open: boolean;
@@ -83,7 +83,6 @@ interface Props {
 }
 
 export function PaymentFormModal({ open, onOpenChange, student, enrollment, schoolId, schoolYearId, initialStudentPlan, fromReport, onSaved }: Props) {
-  const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -476,7 +475,7 @@ export function PaymentFormModal({ open, onOpenChange, student, enrollment, scho
   );
 
   const eligibleForSurplus = useMemo(() =>
-    balances.filter((b: any) => remainingCapacity(b) > 0.01), [balances, selectedConcepts]);
+    balances.filter((b: any) => !(b.id in conceptExonerations) && remainingCapacity(b) > 0.01), [balances, selectedConcepts, conceptExonerations]);
 
   // ── Pago menor que lo seleccionado: registrarlo como abono ───────────
   // Ajusta los montos a pagar para que sumen lo pagado; guardar es el mismo abono de siempre.
@@ -545,28 +544,14 @@ export function PaymentFormModal({ open, onOpenChange, student, enrollment, scho
     onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
-  /** Cierra las cuotas marcadas como exoneradas, opcionalmente ligadas al pago registrado. */
-  const applyExonerations = async (paymentId: string | null) => {
-    for (const [balanceId, draft] of Object.entries(conceptExonerations)) {
-      const bal = balances.find((b) => b.id === balanceId);
-      if (!bal) continue;
-      await applyConceptExoneration({
-        balance: bal as any,
-        reason: draft.reason,
-        userId: user!.id,
-        paymentId,
-        currentRate: getRate((bal as any).currency || "VES"),
-      });
-    }
-  };
-
   // Save payment
   const saveMut = useMutation({
     mutationFn: async () => {
       // Exonerar sin cobrar nada es válido: no se emite factura, solo se cierran esas cuotas
       const onlyExonerations = Object.keys(selectedConcepts).length === 0 && Object.keys(conceptExonerations).length > 0;
+      const waived = buildConceptExonerations(conceptExonerations, balances as LedgerBalance[], getRate);
       if (onlyExonerations) {
-        await applyExonerations(null);
+        await exonerateConcepts(schoolId, waived);
         return null;
       }
       if (!invoiceNumber.trim()) throw new Error("El N° de factura es obligatorio");
@@ -584,146 +569,42 @@ export function PaymentFormModal({ open, onOpenChange, student, enrollment, scho
       if (Math.abs(difference) > 0.01 && difference < 0) throw new Error("El monto pagado es insuficiente para cubrir los conceptos seleccionados");
       if (usedCredit > creditBalance + 0.01) throw new Error("El saldo a favor usado supera el disponible de la familia");
 
-      // Create payment
-      const { data: payment, error: payErr } = await supabase.from("payments").insert({
-        school_id: schoolId,
-        student_id: student.id,
-        school_year_id: schoolYearId,
-        created_by: user!.id,
-        payment_date: methods[0]?.payment_date || today(),
-        total_amount_ves: totalMethods,
-        status: "completed",
-        observations: observations || null,
-        invoice_number: invoiceNumber.trim(),
-        control_number: controlNumber.trim(),
-        invoice_name: invoice.name || null,
-        invoice_rif: invoice.rif || null,
-        invoice_phone: invoice.phone || null,
-        invoice_address: invoice.address || null,
-        concept_rates: buildConceptRates(),
-      }).select("id").single();
-      if (payErr) throw payErr;
-
-      // Insert payment items
-      const items = Object.entries(selectedConcepts).map(([balanceId, amountStr]) => {
-        const bal = balances.find((b) => b.id === balanceId);
-        const amount = parseFloat(amountStr) || 0;
-        const cur = bal!.currency || "VES";
-        // Portion settled in the concept's original currency, at today's rate
-        const originalAmount = cur === "VES" ? amount : parseFloat((amount / (getRate(cur) || 1)).toFixed(4));
-        const draft = conceptDiscounts[balanceId];
-        const comp = discountByBalance[balanceId] || ZERO_DISCOUNT;
-        return {
-          payment_id: payment.id,
-          plan_concept_id: bal!.plan_concept_id,
-          student_id: student.id,
-          amount_ves: amount,
-          original_amount: originalAmount,
-          // El descuento no es efectivo: se guarda aparte y cubre el resto de la cuota
-          discount_amount_ves: comp.discountVes,
-          discount_original_amount: cur === "VES" ? null : comp.discountOriginal,
-          discount_type: comp.discountVes > 0 ? draft!.type : "none",
-          discount_value: comp.discountVes > 0 ? (parseFloat(draft!.value) || 0) : 0,
-          discount_reason: comp.discountVes > 0 ? draft!.reason.trim() : null,
-          is_partial: !settlesInstallment(amount, comp.discountVes, getDisplayBalance(bal!)),
-        };
+      const ledger = balances as LedgerBalance[];
+      const date = today();
+      const charged = Object.entries(selectedConcepts).map(([balanceId, typed]) => {
+        const bal = ledger.find((b) => b.id === balanceId);
+        if (!bal) throw new Error("Una de las cuotas ya no existe. Cierre la ventana y vuelva a abrirla.");
+        return toBalanceWrite(bal, chargeBalance(bal, {
+          amountVes: parseFloat(typed) || 0,
+          discount: discountByBalance[balanceId],
+          rate: getRate(bal.currency || "VES"),
+          date,
+        }));
       });
-      const { error: itemErr } = await supabase.from("payment_items").insert(items as any);
-      if (itemErr) throw itemErr;
-
-      // Insert payment method entries
-      const methodEntries = methods.filter((m) => parseFloat(m.amount_original) > 0).map((m) => ({
-        payment_id: payment.id,
-        method: m.method,
-        currency: m.currency,
-        amount_original: parseFloat(m.amount_original) || 0,
-        exchange_rate: parseFloat(m.exchange_rate) || 1,
-        amount_ves: parseFloat(m.amount_ves) || 0,
-        reference_code: m.reference_code || null,
-        bank_name: m.bank_name || null,
-        payment_date: m.payment_date || today(),
-        details: m.details || null,
-      }));
-      if (methodEntries.length > 0) {
-        const { error: methErr } = await supabase.from("payment_method_entries").insert(methodEntries);
-        if (methErr) throw methErr;
-      }
-
-      // Update student concept balances — deduct the abono in the concept's ORIGINAL
-      // currency at today's rate, so installments paid across days at different rates
-      // settle exactly (25$ + 50$ = 75$) instead of dragging an exchange-rate residual.
-      for (const [balanceId, amountStr] of Object.entries(selectedConcepts)) {
-        const amount = parseFloat(amountStr) || 0;
-        const bal = balances.find((b) => b.id === balanceId);
-        if (!bal) continue;
-        const cur = bal.currency || "VES";
-        const currentRate = getRate(cur);
-        const prevRemainingOrig = cur === "VES"
-          ? (bal.balance || 0)
-          : (bal.balance || 0) / (bal.exchange_rate_snapshot || currentRate || 1);
-        const paidOrig = cur === "VES" ? amount : amount / (currentRate || 1);
-        // El descuento cubre cuota igual que el efectivo (se usa el monto en moneda original
-        // para no reintroducir error de redondeo al convertir)
-        const comp = discountByBalance[balanceId] || ZERO_DISCOUNT;
-        const discountOrig = cur === "VES" ? comp.discountVes : comp.discountOriginal;
-        // Absorb residuals ≤ EXCHANGE_RATE_TOLERANCE_VES (expressed in original currency)
-        const tolOrig = cur === "VES" ? EXCHANGE_RATE_TOLERANCE_VES : EXCHANGE_RATE_TOLERANCE_VES / (currentRate || 1);
-        let remOrig = prevRemainingOrig - paidOrig - discountOrig;
-        if (remOrig > 0 && remOrig <= tolOrig) remOrig = 0;
-        remOrig = Math.max(0, remOrig);
-        const newTotalAmount = cur === "VES" ? (bal.total_amount || 0) : (bal.original_amount || 0) * currentRate;
-        const newBalance = parseFloat((cur === "VES" ? remOrig : remOrig * currentRate).toFixed(2));
-        const newPaid = parseFloat((newTotalAmount - newBalance).toFixed(2));
-        const newStatus = newBalance <= 0 ? "paid" : "partial";
-        await supabase.from("student_concept_balances").update({
-          exchange_rate_snapshot: currentRate,
-          total_amount: newTotalAmount,
-          paid_amount: newPaid,
-          balance: newBalance,
-          status: newStatus,
-          last_payment_date: today(),
-        }).eq("id", balanceId);
-      }
-
-      // Guardar sobrepago en "Otros" (ingreso) o como saldo a favor, según lo indicado
-      if (surplusAction === "otros" && difference > 0.01) {
-        await supabase.from("payment_others").insert({
-          payment_id: payment.id,
-          school_id: schoolId,
-          amount_ves: parseFloat(difference.toFixed(2)),
-          invoice_number: invoiceNumber.trim() || null,
-          created_by: user!.id,
-        });
-      }
-      if (surplusAction === "credit" && difference > 0.01 && student.family_id) {
-        await supabase.from("family_credits").insert({
-          school_id: schoolId,
-          family_id: student.family_id,
-          entry_type: "credit",
-          amount_ves: parseFloat(difference.toFixed(2)),
-          source_payment_id: payment.id,
-          note: observations || `Sobrante de factura ${invoiceNumber.trim()}`,
-          created_by: user!.id,
-        });
-      }
-
-      // Descontar el saldo a favor usado en esta factura
-      if (usedCredit > 0.01 && student.family_id) {
-        await supabase.from("family_credits").insert({
-          school_id: schoolId,
-          family_id: student.family_id,
-          entry_type: "debit",
-          amount_ves: parseFloat(usedCredit.toFixed(2)),
-          applied_payment_id: payment.id,
-          note: `Aplicado a factura ${invoiceNumber.trim()}`,
-          created_by: user!.id,
-        });
-      }
-
-      // Cuotas que el estudiante no paga: se exoneran junto con este pago
-      await applyExonerations(payment.id);
-
-      return payment.id;
+      // Todo en una transacción: o queda el pago completo con sus saldos, o no queda nada
+      return savePayment(schoolId, {
+        payment: {
+          ...buildPaymentHeader({
+            paymentDate: methods[0]?.payment_date || date,
+            totalVes: totalMethods,
+            observations, invoiceNumber, controlNumber, invoice,
+            conceptRates: buildConceptRates(),
+          }),
+          student_id: student.id,
+          school_year_id: schoolYearId,
+        },
+        items: buildPaymentItems({
+          selected: selectedConcepts, balances: ledger, drafts: conceptDiscounts, discounts: discountByBalance,
+          getRate, pendingVes: getDisplayBalance,
+        }),
+        methods: buildPaymentMethods(methods, date),
+        exonerations: waived.exonerations,
+        balances: [...charged, ...waived.balances],
+        ...buildSurplus({
+          action: surplusAction, differenceVes: difference, usedCreditVes: usedCredit,
+          familyId: student.family_id ?? null, invoiceNumber, observations,
+        }),
+      });
     },
     onSuccess: (paymentId: string | null) => {
       qc.invalidateQueries({ queryKey: ["student-balances"] });

@@ -8,13 +8,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Edit } from "lucide-react";
+import type { SearchColumn } from "@/lib/advancedSearch/columns";
+import type { SearchPerson } from "@/lib/advancedSearch/searchPage";
 
 interface ViewTeacherModalProps {
   open: boolean;
   onClose: () => void;
-  record: any;
-  columns: { key: string; label: string; isFormData: boolean }[];
-  getTextValue: (record: any, col: any) => string;
+  record: SearchPerson | null;
+  columns: SearchColumn[];
+  getTextValue: (record: SearchPerson, col: SearchColumn) => string;
 }
 
 export function ViewTeacherModal({

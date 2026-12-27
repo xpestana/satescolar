@@ -1,5 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { useEnrollmentChartRows, type EnrollmentChartRow } from "@/hooks/useEnrollmentChartRows";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,43 +44,20 @@ interface Props {
   activeSchoolYearId: string | null;
 }
 
+function countBySection(rows: EnrollmentChartRow[]) {
+  const counts: Record<string, { name: string; count: number }> = {};
+  for (const { sections: section } of rows) {
+    if (!section) continue;
+    const gradeLabel = GRADE_LABELS[section.grade_level] || section.grade_level;
+    const label = `${gradeLabel} - ${sectionDisplayName(section)}`;
+    if (!counts[label]) counts[label] = { name: label, count: 0 };
+    counts[label].count++;
+  }
+  return Object.values(counts).sort((a, b) => b.count - a.count);
+}
+
 export function EnrollmentBySectionChart({ schoolId, activeSchoolYearId }: Props) {
-  const { data, isLoading } = useQuery({
-    queryKey: ["chart-enrollment-sections", schoolId, activeSchoolYearId],
-    queryFn: async () => {
-      const { data: enrollments } = await supabase
-        .from("enrollments")
-        .select("section_id")
-        .eq("school_id", schoolId!)
-        .eq("school_year_id", activeSchoolYearId!);
-
-      if (!enrollments || enrollments.length === 0) return [];
-
-      const sectionIds = [...new Set(enrollments.map((e) => e.section_id))];
-
-      const { data: sections } = await supabase
-        .from("sections")
-        .select("id, name, grade_level, is_technical")
-        .in("id", sectionIds);
-
-      const sectionMap = new Map(
-        (sections || []).map((s) => [s.id, s])
-      );
-
-      const counts: Record<string, { name: string; count: number }> = {};
-      for (const e of enrollments) {
-        const section = sectionMap.get(e.section_id);
-        if (!section) continue;
-        const gradeLabel = GRADE_LABELS[section.grade_level] || section.grade_level;
-        const label = `${gradeLabel} - ${sectionDisplayName(section)}`;
-        if (!counts[label]) counts[label] = { name: label, count: 0 };
-        counts[label].count++;
-      }
-
-      return Object.values(counts).sort((a, b) => b.count - a.count);
-    },
-    enabled: !!schoolId && !!activeSchoolYearId,
-  });
+  const { data, isLoading } = useEnrollmentChartRows(schoolId, activeSchoolYearId, countBySection);
 
   return (
     <Card className="border shadow-sm">

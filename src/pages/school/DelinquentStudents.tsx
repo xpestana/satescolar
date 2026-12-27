@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchAllRowsIn } from "@/lib/fetch-all-rows";
+import { fetchAllRows, fetchAllRowsIn } from "@/lib/fetch-all-rows";
+import { formFieldColumns, STUDENT_NAME_FIELDS, withFormData, type PageOf } from "@/lib/schoolPeople";
 import { DashboardSkeleton, TableSkeleton } from "@/components/ui/loading-skeletons";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
@@ -22,6 +23,12 @@ import { DelinquentFamiliesView } from "@/components/payments/DelinquentFamilies
 import { SchoolYearSelect } from "@/components/payments/SchoolYearSelect";
 import { useSchoolYearSelection } from "@/hooks/useSchoolYearSelection";
 import { sectionDisplayName } from "@/lib/gradeLevels";
+
+interface EnrolledStudentRow {
+  student_id: string;
+  students: ({ document_id: string | null; family_id: string } & Record<string, unknown>) | null;
+  sections: { name: string; grade_level: string; is_technical: boolean | null } | null;
+}
 
 export default function DelinquentStudents() {
   const { schoolId, isLoading: schoolLoading } = useSchoolId();
@@ -75,11 +82,13 @@ export default function DelinquentStudents() {
   const { data: enrollments = [] } = useQuery({
     queryKey: ["enrolled-students-delinquent", schoolId, selectedYear?.id],
     queryFn: async () => {
-      const { data } = await supabase.from("enrollments")
-        .select("*, students(id, document_id, form_data, family_id), sections(name, grade_level, is_technical)")
+      const rows = await fetchAllRows<EnrolledStudentRow>((from, to) => supabase.from("enrollments")
+        .select(`student_id, students(document_id, family_id, ${formFieldColumns(STUDENT_NAME_FIELDS)}), sections(name, grade_level, is_technical)`)
         .eq("school_id", schoolId!)
-        .eq("school_year_id", selectedYear!.id);
-      return data || [];
+        .eq("school_year_id", selectedYear!.id)
+        .order("id")
+        .range(from, to) as unknown as PageOf<EnrolledStudentRow>);
+      return rows.map((r) => ({ ...r, students: r.students && withFormData(r.students, STUDENT_NAME_FIELDS) }));
     },
     enabled: !!schoolId && !!selectedYear?.id,
   });

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { mapAttendanceSummary } from "@/lib/teacherAttendanceScope";
 
@@ -161,18 +162,22 @@ export function useAttendanceDaysWithRecords(
   return useQuery({
     queryKey: ["attendance-days-records", schoolId, sectionIds, subjectIds, monthStart],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("attendance_records")
-        .select("attendance_date")
-        .eq("school_id", schoolId!)
-        .eq("entity_type", "student")
-        .eq("record_type", "manual")
-        .gte("attendance_date", monthStart)
-        .lte("attendance_date", monthEnd)
-        .in("section_id", sectionIds)
-        .in("subject_id", subjectIds);
-      if (error) throw error;
-      const unique = new Set((data ?? []).map((r) => r.attendance_date));
+      // One row per student and day: a month of one section is already ~800 rows
+      const rows = await fetchAllRows((from, to) =>
+        supabase
+          .from("attendance_records")
+          .select("attendance_date")
+          .eq("school_id", schoolId!)
+          .eq("entity_type", "student")
+          .eq("record_type", "manual")
+          .gte("attendance_date", monthStart)
+          .lte("attendance_date", monthEnd)
+          .in("section_id", sectionIds)
+          .in("subject_id", subjectIds)
+          .order("id")
+          .range(from, to),
+      );
+      const unique = new Set(rows.map((r) => r.attendance_date));
       return Array.from(unique).map((d) => new Date(d + "T12:00:00"));
     },
     enabled: !!schoolId && sectionIds.length > 0 && subjectIds.length > 0,

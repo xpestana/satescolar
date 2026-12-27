@@ -1,5 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { useEnrollmentChartRows, type EnrollmentChartRow } from "@/hooks/useEnrollmentChartRows";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,28 +15,17 @@ interface Props {
   activeSchoolYearId: string | null;
 }
 
+function countByType(rows: EnrollmentChartRow[]) {
+  const counts: Record<string, number> = {};
+  for (const e of rows) {
+    const type = e.enrollment_type || "Sin especificar";
+    counts[type] = (counts[type] || 0) + 1;
+  }
+  return Object.entries(counts).map(([name, value]) => ({ name, value }));
+}
+
 export function EnrollmentTypeChart({ schoolId, activeSchoolYearId }: Props) {
-  const { data, isLoading } = useQuery({
-    queryKey: ["chart-enrollment-type", schoolId, activeSchoolYearId],
-    queryFn: async () => {
-      const { data: enrollments } = await supabase
-        .from("enrollments")
-        .select("enrollment_type")
-        .eq("school_id", schoolId!)
-        .eq("school_year_id", activeSchoolYearId!);
-
-      if (!enrollments || enrollments.length === 0) return [];
-
-      const counts: Record<string, number> = {};
-      for (const e of enrollments) {
-        const type = e.enrollment_type || "Sin especificar";
-        counts[type] = (counts[type] || 0) + 1;
-      }
-
-      return Object.entries(counts).map(([name, value]) => ({ name, value }));
-    },
-    enabled: !!schoolId && !!activeSchoolYearId,
-  });
+  const { data, isLoading } = useEnrollmentChartRows(schoolId, activeSchoolYearId, countByType);
 
   return (
     <Card className="border shadow-sm">

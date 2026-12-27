@@ -56,10 +56,10 @@ Estados: ⏳ por medir · 🔍 medido, confirmado · 🛠 en arreglo · ✅ resu
 | ID | Hallazgo | Riesgo | Estado |
 |---|---|---|---|
 | H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | ✅ aplicado 2026-12-13 |
-| H8 | Faltan índices en tablas eje (`subject_teacher_assignments`, `teachers`, `families`, `enrollments`) | Alto | 🔍 |
+| H8 | Faltan índices en tablas eje (`subject_teacher_assignments`, `teachers`, `families`, `enrollments`) | Alto | ✅ 23 índices, `20261227120100_missing_indexes.sql` |
 | H3 | Lecturas sin paginar: se cortan en 1.000 filas (pagos, asistencia, admins) y listas de ids de más de ~660 | Alto (error de datos) | 🔍 inventario 2026-12-18; Usuarios del admin ✅ |
 | H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | ✅ 30 s, con claves separadas y test |
-| H5 | Consultas dentro de bucles (N+1) | Medio | ⏳ |
+| H5 | Consultas dentro de bucles (N+1) | Medio | ✅ pagos, grupos de campos, firmas y áreas del docente (2026-12-27) |
 | H6 | Pantallas grandes con muchas consultas por carga | Medio | ⏳ |
 | H1 | La consulta de morosidad escribe en **todos** los colegios | Bajo hoy (poco uso) | 🔍 |
 | H7 | Edge Functions: costo de validación por llamada e importación masiva | Bajo/medio | ⏳ |
@@ -485,7 +485,16 @@ Archivos con `await supabase…` dentro de `for (… of …)`:
 `src/components/forms/FormGroupsManager.tsx`, `src/lib/geo` (2).
 - En los de pagos, además de latencia, varias escrituras sueltas sin transacción (riesgo de
   quedar a medias si falla una).
-- **Idea de arreglo:** `in(...)` / `upsert` en lote, o una RPC transaccional para guardar/editar pagos.
+- **Hecho el 2026-12-27** (`20261227120200_payment_writes.sql`):
+  - `save_payment`, `reverse_payment` y `exonerate_concepts` guardan el pago, sus líneas y los
+    saldos **en una sola transacción**: o se guarda todo o nada. Son `SECURITY INVOKER`: valen las
+    mismas políticas de antes. Los montos los sigue calculando la app (`src/lib/paymentBalances.ts`,
+    20.000 casos al azar iguales a la fórmula anterior).
+  - Cada saldo viaja con lo que la pantalla vio. Si otra persona cobró esa cuota mientras tanto, no
+    se guarda nada y se avisa (antes el último pisaba al primero).
+  - Reordenar grupos de campos y guardar las firmas de la planilla: un pedido en vez de uno por
+    fila. Áreas del docente con notas: uno en vez de uno por área.
+  - Quedan fuera `SchoolUsersList` y `src/lib/geo` (pocas filas, acciones puntuales).
 
 ### H6 — Pantallas grandes con muchas consultas
 - Más grandes: `FinalGradesTab.tsx` (1.824 líneas), `PaymentFormModal.tsx` (1.190),
@@ -578,6 +587,9 @@ Con tablas tan pequeñas el índice por sí solo gana poco; lo que dispara el co
 | 2026-12-26 | H3 | Centro de Consultas (Estudiantes) e Inscripciones piden su página al servidor, con filtro de sección nuevo (`20261226120000_student_list_pages.sql`, aplicada en prod); búsqueda precalculada al guardar (`students.search_text`). | — | 41–100 ms en la base con 6.000 alumnos; 27–54 ms en prod (635) | `useStudentSearchPage`, `useEnrollmentListPage` |
 | 2026-12-19 | H3 | Registrar pago y Pago por familia piden su página de 20 al servidor, con búsqueda, grado y sección en la base y los correos sin la Edge Function. 0 diferencias con la lógica anterior. | ~15 pedidos en 4 tandas, 2,8 s | 2 tandas, página en 0,3–0,5 s | `20261219150000_payment_registration_pages.sql` |
 | 2026-12-27 | H3 | Listas de ids largas: Correos, Reporte de pagos, Estado de cuenta, Morosos, Constructor de documentos, Panel del colegio y Representantes de Consultas. Revisión de Inscripciones y Consultas. | Reporte de pagos: 400 con 635 alumnos; estado de cuenta 1,4 s | sin error; página en ~0,6 s | `schoolPeople.ts`, `useStudentLedgerPage`, `useLastPageFallback` |
+| 2026-12-27 | H3 | Representantes y Docentes del Centro de Consultas piden su página a la base (`20261227120000_people_search_pages.sql`). 0 diferencias con el filtro anterior en 19 búsquedas por pestaña. | lista completa del colegio, ~2 s con 574 | una página de 10: 117 ms en la base en prod, 285 ms buscando (el colegio más grande) | `useAdvancedSearchPage` |
+| 2026-12-27 | H3 | Lecturas que se acercaban a 1.000 filas: gráficos del inicio, Reporte de pagos, Ingresos, Dashboard de pagos, Morosos, pagos de nómina, pendientes del inicio, Resumen Final, visibilidad de representantes, asistencia, boletín completo y sábanas. | se cortaban en 1.000 sin aviso | leídas por bloques con orden fijo | `fetchAllRows` |
+| 2026-12-27 | H5, H8 | Pagos en una transacción, guardados en lote y 23 índices. Las tres migraciones `20261227*` están en prod. | un pago: 5 o más pedidos sueltos | `save_payment` ~110 ms en la base; 0,46 s con red | `paymentWrites.ts` |
 
 ## 7. Línea base de producción (2026-12-02)
 

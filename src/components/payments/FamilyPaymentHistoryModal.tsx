@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { formatDateOnly } from "@/lib/dateUtils";
 import { getPaymentCoverage } from "@/lib/paymentStatus";
-import { itemCoverageVes } from "@/lib/paymentItemDiscount";
+import { deletePayment } from "@/lib/paymentWrites";
 import { useFamilyCredits } from "@/hooks/payments/useFamilyCredits";
 import { RateCell } from "@/components/payments/RateCell";
 import { formatAmount, invoiceUsdRate, sumKnown, vesToUsd } from "@/lib/displayCurrency";
@@ -78,37 +78,7 @@ export function FamilyPaymentHistoryModal({ open, onOpenChange, familyId, family
   };
 
   const deleteMut = useMutation({
-    mutationFn: async (paymentId: string) => {
-      const payment = payments.find((p: any) => p.id === paymentId);
-      if (!payment) throw new Error("Pago no encontrado");
-
-      // 1) Revertir saldos por hijo (item.student_id) con fallback al pago
-      for (const item of payment.payment_items || []) {
-        const balanceStudentId = item.student_id ?? payment.student_id;
-        if (!balanceStudentId) continue;
-        const { data: bal } = await supabase.from("student_concept_balances")
-          .select("*")
-          .eq("student_id", balanceStudentId)
-          .eq("school_year_id", schoolYearId)
-          .eq("school_id", schoolId)
-          .eq("plan_concept_id", item.plan_concept_id)
-          .maybeSingle();
-        if (!bal) continue;
-        // Se devuelve la cobertura completa: efectivo + descuento ad-hoc de esa línea
-        const newPaid = Math.max(0, (Number(bal.paid_amount) || 0) - itemCoverageVes(item));
-        const newBalance = Math.max(0, (Number(bal.total_amount) || 0) - newPaid);
-        const newStatus = newPaid <= 0 ? "pending" : (newBalance <= 0 ? "paid" : "partial");
-        await supabase.from("student_concept_balances").update({
-          paid_amount: newPaid,
-          balance: newBalance,
-          status: newStatus,
-        }).eq("id", bal.id);
-      }
-
-      // 2) Delete payment (cascades to items + method entries)
-      const { error } = await supabase.from("payments").delete().eq("id", paymentId);
-      if (error) throw error;
-    },
+    mutationFn: deletePayment,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["family-payment-history"] });
       qc.invalidateQueries({ queryKey: ["family-students-balances"] });

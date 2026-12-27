@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import {
   BachilleratoConfig,
   BoletaRenderData,
@@ -747,18 +748,22 @@ export async function downloadAllBachilleratoBoletas(params: {
     const visibleMomentos = useStoredDefinitiva ? [1, 2, 3] : momentosRange;
     const showDefinitivaColumn = useStoredDefinitiva;
     const rankingMomento = useStoredDefinitiva ? 0 : momento;
-    const allGradesRes =
+    // Up to 4 momentos × students × áreas of a section: past 1,000 rows with 25 students
+    const allGrades: any[] =
       assignmentIds.length > 0
-        ? await supabase
-            .from("final_grades")
-            .select(
-              "student_id, assignment_id, momento, grade_value, adjustment_points, absence_count",
-            )
-            .eq("school_id", schoolId)
-            .in("momento", momentosFetch)
-            .in("assignment_id", assignmentIds)
-        : { data: [] };
-    const allGrades: any[] = allGradesRes.data || [];
+        ? await fetchAllRows((from, to) =>
+            supabase
+              .from("final_grades")
+              .select(
+                "student_id, assignment_id, momento, grade_value, adjustment_points, absence_count",
+              )
+              .eq("school_id", schoolId)
+              .in("momento", momentosFetch)
+              .in("assignment_id", assignmentIds)
+              .order("id")
+              .range(from, to),
+          )
+        : [];
     const gcrpGrades = await loadGcrpGrades<BoletinGcrpGrade>(
       schoolId,
       gcrpByStudent,

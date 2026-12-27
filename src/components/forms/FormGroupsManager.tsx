@@ -193,18 +193,13 @@ export function FormGroupsManager({
   // Reorder mutation
   const reorderMutation = useMutation({
     mutationFn: async (reorderedGroups: FormFieldGroup[]) => {
-      const updates = reorderedGroups.map((group, index) => ({
-        id: group.id,
-        display_order: index,
-      }));
-
-      for (const update of updates) {
-        const { error } = await supabase
-          .from("form_field_groups")
-          .update({ display_order: update.display_order })
-          .eq("id", update.id);
-        if (error) throw error;
-      }
+      // One request: the whole order is saved or none of it
+      const { error } = await supabase.from("form_field_groups").upsert(
+        reorderedGroups.map(({ id, school_id, form_type, name }, display_order) => ({
+          id, school_id, form_type, name, display_order,
+        })),
+      );
+      if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["form-field-groups"] });

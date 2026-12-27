@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { formatGradeLevel } from "@/lib/utils";
 import { familySurname, buildPrimaryRepMap } from "@/lib/familyDisplayName";
 import {
@@ -15,7 +16,7 @@ import {
 } from "@/lib/paymentsReportRows";
 import type { PaymentReportRow } from "@/lib/paymentsReport";
 import { sectionDisplayName } from "@/lib/gradeLevels";
-import { fetchSchoolRepresentatives, fetchSchoolStudents, type SchoolStudent } from "@/lib/schoolPeople";
+import { fetchSchoolRepresentatives, fetchSchoolStudents, type PageOf as Page, type SchoolStudent } from "@/lib/schoolPeople";
 
 interface EnrollmentRow {
   student_id: string;
@@ -58,13 +59,13 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
   const { data: payments = [], isLoading: loadingPayments } = useQuery({
     queryKey: ["payments-report", schoolId, schoolYearId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("payments")
+      return fetchAllRows<RawPayment>((from, to) => supabase.from("payments")
         .select("id, payment_date, created_at, status, invoice_number, control_number, invoice_name, invoice_rif, observations, total_amount_ves, student_id, concept_rates, usd_rate_estimated")
         .eq("school_id", schoolId!)
         .eq("school_year_id", schoolYearId!)
-        .order("payment_date", { ascending: false });
-      if (error) throw error;
-      return (data || []) as unknown as RawPayment[];
+        .order("payment_date", { ascending: false })
+        .order("id")
+        .range(from, to) as unknown as Page<RawPayment>);
     },
     enabled,
   });
@@ -73,12 +74,13 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
     queryKey: ["payments-report-items", schoolId, schoolYearId],
     queryFn: async () => {
       // Las líneas se acotan al año con un embebido `!inner` sobre la factura, sin traerla
-      const { data, error } = await supabase.from("payment_items")
-        .select("id, payment_id, student_id, plan_concept_id, amount_ves, original_amount, is_partial, discount_amount_ves, discount_reason, payments!inner(school_id, school_year_id)")
+      return fetchAllRows<RawPaymentItem>((from, to) => supabase.from("payment_items")
+        .select("id, payment_id, student_id, plan_concept_id, amount_ves, original_amount, is_partial, discount_amount_ves, discount_reason, payments!inner()")
         .eq("payments.school_id", schoolId!)
-        .eq("payments.school_year_id", schoolYearId!);
-      if (error) throw error;
-      return (data || []) as unknown as RawPaymentItem[];
+        .eq("payments.school_year_id", schoolYearId!)
+        .order("created_at")
+        .order("id")
+        .range(from, to) as unknown as Page<RawPaymentItem>);
     },
     enabled,
   });
@@ -87,12 +89,13 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
     queryKey: ["payments-report-methods-entries", schoolId, schoolYearId],
     queryFn: async () => {
       // Las líneas se acotan al año con un embebido `!inner` sobre la factura, sin traerla
-      const { data, error } = await supabase.from("payment_method_entries")
-        .select("payment_id, method, currency, reference_code, bank_name, payments!inner(school_id, school_year_id)")
+      return fetchAllRows<RawMethodEntry>((from, to) => supabase.from("payment_method_entries")
+        .select("payment_id, method, currency, reference_code, bank_name, payments!inner()")
         .eq("payments.school_id", schoolId!)
-        .eq("payments.school_year_id", schoolYearId!);
-      if (error) throw error;
-      return (data || []) as unknown as RawMethodEntry[];
+        .eq("payments.school_year_id", schoolYearId!)
+        .order("created_at")
+        .order("id")
+        .range(from, to) as unknown as Page<RawMethodEntry>);
     },
     enabled,
   });
@@ -101,12 +104,13 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
     queryKey: ["payments-report-others", schoolId, schoolYearId],
     queryFn: async () => {
       // Las líneas se acotan al año con un embebido `!inner` sobre la factura, sin traerla
-      const { data, error } = await supabase.from("payment_others")
-        .select("id, payment_id, amount_ves, notes, payments!inner(school_id, school_year_id)")
+      return fetchAllRows<RawPaymentOther>((from, to) => supabase.from("payment_others")
+        .select("id, payment_id, amount_ves, notes, payments!inner()")
         .eq("payments.school_id", schoolId!)
-        .eq("payments.school_year_id", schoolYearId!);
-      if (error) throw error;
-      return (data || []) as unknown as RawPaymentOther[];
+        .eq("payments.school_year_id", schoolYearId!)
+        .order("created_at")
+        .order("id")
+        .range(from, to) as unknown as Page<RawPaymentOther>);
     },
     enabled,
   });
@@ -114,13 +118,13 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
   const { data: exonerations = [], isLoading: loadingExonerations } = useQuery({
     queryKey: ["payments-report-exonerations", schoolId, schoolYearId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("concept_exonerations")
+      return fetchAllRows<RawExoneration>((from, to) => supabase.from("concept_exonerations")
         .select("id, payment_id, student_id, plan_concept_id, amount_ves, original_amount, currency, exchange_rate, reason, created_at")
         .eq("school_id", schoolId!)
         .eq("school_year_id", schoolYearId!)
-        .is("reverted_at", null);
-      if (error) throw error;
-      return (data || []) as unknown as RawExoneration[];
+        .is("reverted_at", null)
+        .order("id")
+        .range(from, to) as unknown as Page<RawExoneration>);
     },
     enabled,
   });
@@ -129,11 +133,11 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
   const { data: credits = [] } = useQuery({
     queryKey: ["payments-report-credits", schoolId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("family_credits")
+      return fetchAllRows<RawFamilyCredit>((from, to) => supabase.from("family_credits")
         .select("entry_type, amount_ves, source_payment_id, applied_payment_id")
-        .eq("school_id", schoolId!);
-      if (error) throw error;
-      return (data || []) as unknown as RawFamilyCredit[];
+        .eq("school_id", schoolId!)
+        .order("id")
+        .range(from, to) as unknown as Page<RawFamilyCredit>);
     },
     enabled: !!schoolId,
   });
@@ -169,11 +173,12 @@ export function usePaymentsReportData(schoolId?: string | null, schoolYearId?: s
   const { data: enrollments = [] } = useQuery({
     queryKey: ["payments-report-enrollments", schoolId, schoolYearId],
     queryFn: async () => {
-      const { data } = await supabase.from("enrollments")
+      return fetchAllRows<EnrollmentRow>((from, to) => supabase.from("enrollments")
         .select("student_id, sections(name, grade_level, is_technical)")
         .eq("school_id", schoolId!)
-        .eq("school_year_id", schoolYearId!);
-      return (data || []) as unknown as EnrollmentRow[];
+        .eq("school_year_id", schoolYearId!)
+        .order("id")
+        .range(from, to) as unknown as Page<EnrollmentRow>);
     },
     enabled,
   });

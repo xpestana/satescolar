@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { useDisplayCurrency } from "@/hooks/payments/useDisplayCurrency";
 import { useTodayRates } from "@/hooks/payments/useTodayRates";
 import { pendingIn, type DisplayCurrency } from "@/lib/displayCurrency";
@@ -24,14 +25,17 @@ export function useOwedInCurrency(schoolId: string | null | undefined, schoolYea
     queryKey: ["owed-fee-rates", schoolId, schoolYearId],
     enabled: !!schoolId && !!schoolYearId,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("student_concept_balances")
-        .select("student_id, plan_concept_id, currency, exchange_rate_snapshot")
-        .eq("school_id", schoolId as string)
-        .eq("school_year_id", schoolYearId as string)
-        .gt("balance", 0);
-      if (error) throw error;
-      return data ?? [];
+      // At the start of the year every fee is owed: more than 1,000 rows in a school of 400 students
+      return fetchAllRows((from, to) =>
+        supabase
+          .from("student_concept_balances")
+          .select("student_id, plan_concept_id, currency, exchange_rate_snapshot")
+          .eq("school_id", schoolId as string)
+          .eq("school_year_id", schoolYearId as string)
+          .gt("balance", 0)
+          .order("id")
+          .range(from, to),
+      );
     },
   });
 

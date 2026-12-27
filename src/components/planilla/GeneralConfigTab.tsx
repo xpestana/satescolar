@@ -230,46 +230,31 @@ export default function GeneralConfigTab({ schoolId }: Props) {
       const emptyName = signatureBlocks.some(b => !b.name.trim());
       if (emptyName) throw new Error("Todos los bloques deben tener un nombre.");
 
-      // 1. Delete blocks that were removed (those with id not in current list)
-      const currentIds = signatureBlocks.map(b => b.id).filter(Boolean) as string[];
-      const { data: existingInDb } = await supabase
-        .from("planilla_signature_blocks" as any)
-        .select("id")
-        .eq("school_id", schoolId);
-      const dbIds = ((existingInDb as any[]) || []).map((b: any) => b.id as string);
-      const toDelete = dbIds.filter(id => !currentIds.includes(id));
-      if (toDelete.length > 0) {
-        const { error } = await supabase
-          .from("planilla_signature_blocks" as any)
-          .delete()
-          .in("id", toDelete);
+      const rows = signatureBlocks.map((b, idx) => ({
+        id: b.id,
+        school_id: schoolId,
+        name: b.name.trim(),
+        signature_lines: b.signature_lines,
+        display_order: idx,
+      }));
+
+      // 1. Update existing blocks (those with id), in one request
+      const existing = rows.filter((b) => b.id);
+      if (existing.length > 0) {
+        const { error } = await supabase.from("planilla_signature_blocks" as any).upsert(existing as any);
         if (error) throw error;
       }
 
-      // 2. Update existing blocks (those with id)
-      for (const [idx, b] of signatureBlocks.entries()) {
-        if (!b.id) continue;
-        const { error } = await supabase
-          .from("planilla_signature_blocks" as any)
-          .update({ name: b.name.trim(), signature_lines: b.signature_lines, display_order: idx } as any)
-          .eq("id", b.id);
-        if (error) throw error;
-      }
+      // 2. Delete blocks that were removed. Before inserting, so the new ones are not among them
+      let removed = supabase.from("planilla_signature_blocks" as any).delete().eq("school_id", schoolId);
+      if (existing.length > 0) removed = removed.not("id", "in", `(${existing.map((b) => b.id).join(",")})`);
+      const { error: deleteError } = await removed;
+      if (deleteError) throw deleteError;
 
       // 3. Insert new blocks (those without id) — let DB generate UUID
-      const toInsert = signatureBlocks
-        .map((b, idx) => ({ b, idx }))
-        .filter(({ b }) => !b.id);
-      if (toInsert.length > 0) {
-        const rows = toInsert.map(({ b, idx }) => ({
-          school_id: schoolId,
-          name: b.name.trim(),
-          signature_lines: b.signature_lines,
-          display_order: idx,
-        }));
-        const { error } = await supabase
-          .from("planilla_signature_blocks" as any)
-          .insert(rows as any);
+      const added = rows.filter((b) => !b.id).map(({ id: _id, ...b }) => b);
+      if (added.length > 0) {
+        const { error } = await supabase.from("planilla_signature_blocks" as any).insert(added as any);
         if (error) throw error;
       }
     },

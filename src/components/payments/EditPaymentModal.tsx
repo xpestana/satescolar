@@ -2,7 +2,6 @@ import { settledConceptAmount, typedConceptAmount } from "@/lib/paymentInstallme
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +21,6 @@ import { ConceptDiscountCell } from "@/components/payments/ConceptDiscountCell";
 import {
   computeAdHocDiscount,
   itemCoverageOriginal,
-  settlesInstallment,
   sumDiscountVes,
   validateAdHocDiscount,
   ZERO_DISCOUNT,
@@ -34,6 +32,9 @@ import { getOverrideRate } from "@/lib/exchangeRateOverride";
 import { useFamilyCredits } from "@/hooks/payments/useFamilyCredits";
 import { FAMILY_CREDIT_METHOD, FAMILY_CREDIT_LABEL } from "@/lib/familyCredit";
 import { todayCaracasIso } from "@/lib/dateUtils";
+import { editWrites } from "@/lib/paymentBalances";
+import { buildPaymentHeader, buildPaymentItems, buildPaymentMethods, buildSurplus } from "@/lib/paymentPayload";
+import { fetchBalances, savePayment } from "@/lib/paymentWrites";
 
 interface PaymentMethodLine {
   id: string;
@@ -54,7 +55,6 @@ function createMethodLine(): PaymentMethodLine {
   return { id: crypto.randomUUID(), method: "transferencia", currency: "VES", amount_original: "", exchange_rate: "1", amount_ves: "", reference_code: "", bank_name: "", payment_date: today(), details: "" };
 }
 
-const EXCHANGE_RATE_TOLERANCE_VES = 1.0;
 
 interface Props {
   open: boolean;
@@ -66,7 +66,6 @@ interface Props {
 }
 
 export function EditPaymentModal({ open, onOpenChange, paymentId, schoolId, schoolYearId, onSaved }: Props) {
-  const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
   const initializedRef = useRef(false);
@@ -499,190 +498,50 @@ export function EditPaymentModal({ open, onOpenChange, paymentId, schoolId, scho
 
       const beforeSnapshot = { payment: oldPayment, items: oldItems, methodEntries: oldMethodEntries, creditRows: oldCreditRows, othersRows: oldOthersRows };
 
-      // 1) Revertir el efecto de las líneas viejas sobre los saldos
-      for (const item of oldItems) {
-        const { data: bal } = await supabase.from("student_concept_balances")
-          .select("*")
-          .eq("student_id", item.student_id)
-          .eq("school_year_id", schoolYearId)
-          .eq("school_id", schoolId)
-          .eq("plan_concept_id", item.plan_concept_id)
-          .maybeSingle();
-        if (!bal) continue;
-        // Revertir en la moneda ORIGINAL del concepto: se devuelve la porción que este ítem
-        // había liquidado (original_amount; legacy cae a amount_ves / snapshot).
-        const cur = bal.currency || "VES";
-        const snap = Number(bal.exchange_rate_snapshot) || 1;
-        // Se devuelve la cobertura completa: efectivo + descuento ad-hoc
-        const itemOrig = cur === "VES"
-          ? Number(item.amount_ves || 0) + Number(item.discount_amount_ves || 0)
-          : itemCoverageOriginal(item, snap);
-        const remOrigBefore = cur === "VES" ? Number(bal.balance || 0) : Number(bal.balance || 0) / snap;
-        let remOrig = remOrigBefore + itemOrig;
-        if (cur !== "VES" && bal.original_amount != null) remOrig = Math.min(remOrig, Number(bal.original_amount));
-        const newTotalAmount = cur === "VES" ? Number(bal.total_amount || 0) : Number(bal.original_amount || 0) * snap;
-        const newBalance = parseFloat((cur === "VES" ? remOrig : remOrig * snap).toFixed(2));
-        const newPaid = parseFloat(Math.max(0, newTotalAmount - newBalance).toFixed(2));
-        const newStatus = newPaid <= 0 ? "pending" : (newBalance <= 0 ? "paid" : "partial");
-        await supabase.from("student_concept_balances").update({
-          total_amount: newTotalAmount,
-          paid_amount: newPaid,
-          balance: newBalance,
-          status: newStatus,
-        }).eq("id", bal.id);
-      }
-
-      // 2) Borrar líneas y movimientos de crédito/otros viejos ligados a este pago
-      await supabase.from("payment_items").delete().eq("payment_id", paymentId);
-      await supabase.from("payment_method_entries").delete().eq("payment_id", paymentId);
-      await supabase.from("family_credits").delete().or(`source_payment_id.eq.${paymentId},applied_payment_id.eq.${paymentId}`);
-      await supabase.from("payment_others").delete().eq("payment_id", paymentId);
-
-      // 3) Actualizar el registro de pago (mismo id, no se crea uno nuevo)
-      const { error: payErr } = await supabase.from("payments").update({
-        payment_date: methods[0]?.payment_date || oldPayment.payment_date,
-        total_amount_ves: totalMethods,
-        observations: observations || null,
-        invoice_number: invoiceNumber.trim(),
-        control_number: controlNumber.trim(),
-        invoice_name: invoice.name || null,
-        invoice_rif: invoice.rif || null,
-        invoice_phone: invoice.phone || null,
-        invoice_address: invoice.address || null,
-        concept_rates: buildConceptRates(),
-        updated_at: new Date().toISOString(),
-      }).eq("id", paymentId);
-      if (payErr) throw payErr;
-
-      // 4) Insertar líneas nuevas
-      const newItems = Object.entries(selectedConcepts).map(([balanceId, amountStr]) => {
-        const bal = balances.find((b: any) => b.id === balanceId);
-        const amount = parseFloat(amountStr) || 0;
-        const cur = bal!.currency || "VES";
-        const originalAmount = cur === "VES" ? amount : parseFloat((amount / (getRate(cur) || 1)).toFixed(4));
-        const draft = conceptDiscounts[balanceId];
-        const comp = discountByBalance[balanceId] || ZERO_DISCOUNT;
-        return {
-          payment_id: paymentId,
-          plan_concept_id: bal!.plan_concept_id,
-          student_id: bal!.student_id,
-          amount_ves: amount,
-          original_amount: originalAmount,
-          discount_amount_ves: comp.discountVes,
-          discount_original_amount: cur === "VES" ? null : comp.discountOriginal,
-          discount_type: comp.discountVes > 0 ? draft!.type : "none",
-          discount_value: comp.discountVes > 0 ? (parseFloat(draft!.value) || 0) : 0,
-          discount_reason: comp.discountVes > 0 ? draft!.reason.trim() : null,
-          is_partial: !settlesInstallment(amount, comp.discountVes, getEditableBalance(bal!)),
-        };
+      const date = today();
+      const newItems = buildPaymentItems({
+        selected: selectedConcepts, balances, drafts: conceptDiscounts, discounts: discountByBalance,
+        getRate, pendingVes: getEditableBalance,
       });
-      const { error: itemErr } = await supabase.from("payment_items").insert(newItems as any);
-      if (itemErr) throw itemErr;
+      const newMethods = buildPaymentMethods(methods, date);
 
-      const newMethodEntries = methods.filter((m) => parseFloat(m.amount_original) > 0).map((m) => ({
-        payment_id: paymentId,
-        method: m.method,
-        currency: m.currency,
-        amount_original: parseFloat(m.amount_original) || 0,
-        exchange_rate: parseFloat(m.exchange_rate) || 1,
-        amount_ves: parseFloat(m.amount_ves) || 0,
-        reference_code: m.reference_code || null,
-        bank_name: m.bank_name || null,
-        payment_date: m.payment_date || today(),
-        details: m.details || null,
+      // Saldos leídos en este momento: se devuelve lo que cubrían las líneas viejas y se cobran las nuevas
+      const touched = [...oldItems, ...newItems];
+      const current = await fetchBalances(
+        { schoolId, schoolYearId },
+        touched.map((i) => i.student_id).filter(Boolean),
+        touched.map((i) => i.plan_concept_id),
+      );
+      const charges = Object.entries(selectedConcepts).map(([balanceId, typed]) => ({
+        balanceId,
+        amountVes: parseFloat(typed) || 0,
+        discount: discountByBalance[balanceId],
+        rate: getRate(balances.find((b: any) => b.id === balanceId)?.currency || "VES"),
+        date,
       }));
-      if (newMethodEntries.length > 0) {
-        const { error: methErr } = await supabase.from("payment_method_entries").insert(newMethodEntries);
-        if (methErr) throw methErr;
-      }
 
-      // 5) Reaplicar el efecto de las líneas nuevas sobre los saldos
-      for (const [balanceId, amountStr] of Object.entries(selectedConcepts)) {
-        const amount = parseFloat(amountStr) || 0;
-        const bal = balances.find((b: any) => b.id === balanceId);
-        if (!bal) continue;
-        const { data: freshBal } = await supabase.from("student_concept_balances").select("*").eq("id", balanceId).single();
-        if (!freshBal) continue;
-        // Reaplicar en la moneda ORIGINAL del concepto a la tasa de hoy (igual que el registro)
-        const cur = bal.currency || "VES";
-        const currentRate = getRate(cur);
-        const prevRemainingOrig = cur === "VES"
-          ? (Number(freshBal.balance) || 0)
-          : (Number(freshBal.balance) || 0) / (Number(freshBal.exchange_rate_snapshot) || currentRate || 1);
-        const paidOrig = cur === "VES" ? amount : amount / (currentRate || 1);
-        // El descuento cubre cuota igual que el efectivo (en moneda original, sin reconvertir)
-        const comp = discountByBalance[balanceId] || ZERO_DISCOUNT;
-        const discountOrig = cur === "VES" ? comp.discountVes : comp.discountOriginal;
-        const tolOrig = cur === "VES" ? EXCHANGE_RATE_TOLERANCE_VES : EXCHANGE_RATE_TOLERANCE_VES / (currentRate || 1);
-        let remOrig = prevRemainingOrig - paidOrig - discountOrig;
-        if (remOrig > 0 && remOrig <= tolOrig) remOrig = 0;
-        remOrig = Math.max(0, remOrig);
-        const newTotalAmount = cur === "VES" ? (Number(freshBal.total_amount) || 0) : (Number(bal.original_amount) || 0) * currentRate;
-        const newBalance = parseFloat((cur === "VES" ? remOrig : remOrig * currentRate).toFixed(2));
-        const newPaid = parseFloat((newTotalAmount - newBalance).toFixed(2));
-        const newStatus = newBalance <= 0 ? "paid" : "partial";
-        await supabase.from("student_concept_balances").update({
-          exchange_rate_snapshot: currentRate,
-          total_amount: newTotalAmount,
-          paid_amount: newPaid,
-          balance: newBalance,
-          status: newStatus,
-          last_payment_date: today(),
-        }).eq("id", balanceId);
-      }
-
-      // 6) Reinsertar sobrante como Otros o saldo a favor, y el saldo a favor consumido
-      if (surplusAction === "otros" && difference > 0.01) {
-        await supabase.from("payment_others").insert({
-          payment_id: paymentId,
-          school_id: schoolId,
-          amount_ves: parseFloat(difference.toFixed(2)),
-          invoice_number: invoiceNumber.trim() || null,
-          created_by: user!.id,
-        });
-      }
-      if (surplusAction === "credit" && difference > 0.01 && familyId) {
-        await supabase.from("family_credits").insert({
-          school_id: schoolId,
-          family_id: familyId,
-          entry_type: "credit",
-          amount_ves: parseFloat(difference.toFixed(2)),
-          source_payment_id: paymentId,
-          note: observations || `Sobrante de factura ${invoiceNumber.trim()}`,
-          created_by: user!.id,
-        });
-      }
-      if (usedCredit > 0.01 && familyId) {
-        await supabase.from("family_credits").insert({
-          school_id: schoolId,
-          family_id: familyId,
-          entry_type: "debit",
-          amount_ves: parseFloat(usedCredit.toFixed(2)),
-          applied_payment_id: paymentId,
-          note: `Aplicado a factura ${invoiceNumber.trim()}`,
-          created_by: user!.id,
-        });
-      }
-
-      // 7) Auditoría: snapshot antes/después + motivo
-      const { data: afterPayment } = await supabase.from("payments").select("*").eq("id", paymentId).single();
-      const afterSnapshot = {
-        payment: afterPayment,
+      // Todo en una transacción: o queda la modificación completa, o el pago sigue como estaba
+      return savePayment(schoolId, {
+        payment: buildPaymentHeader({
+          paymentDate: methods[0]?.payment_date || oldPayment.payment_date,
+          totalVes: totalMethods,
+          observations, invoiceNumber, controlNumber, invoice,
+          conceptRates: buildConceptRates(),
+        }),
         items: newItems,
-        methodEntries: newMethodEntries,
-        surplusAction,
-        usedCredit,
-      };
-      await supabase.from("payment_edit_log").insert({
-        payment_id: paymentId,
-        school_id: schoolId,
-        edited_by: user!.id,
-        reason: reason.trim(),
-        before_snapshot: beforeSnapshot,
-        after_snapshot: afterSnapshot,
-      } as any);
-
-      return paymentId;
+        methods: newMethods,
+        balances: editWrites(current, oldItems, charges),
+        ...buildSurplus({
+          action: surplusAction, differenceVes: difference, usedCreditVes: usedCredit,
+          familyId, invoiceNumber, observations,
+        }),
+        edit: {
+          reason: reason.trim(),
+          expected_updated_at: oldPayment.updated_at,
+          before: beforeSnapshot,
+          after: { items: newItems, methodEntries: newMethods, surplusAction, usedCredit },
+        },
+      }, paymentId);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["family-payment-history"] });

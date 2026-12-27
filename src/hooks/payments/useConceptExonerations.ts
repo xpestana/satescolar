@@ -3,7 +3,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import {
-  applyConceptExoneration,
   revertConceptExoneration,
   type ConceptExoneration,
   type ExonerableBalance,
@@ -74,22 +73,10 @@ export function useConceptExonerations(params: {
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
-  /** Exonerar fuera del registro de pago (uso puntual; el flujo normal es el modal de pago). */
-  const exonerate = useMutation({
-    mutationFn: ({ balance, reason }: { balance: ExonerableBalance; reason: string }) =>
-      applyConceptExoneration({ balance, reason, userId: user?.id ?? null }),
-    onSuccess: () => {
-      invalidateExonerationQueries(qc);
-      toast({ title: "Cuota exonerada", description: "El saldo quedó en cero y sale del listado de morosos." });
-    },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
-  });
-
   return {
     exonerations: exonerationsQuery.data || [],
     byBalanceId,
     isLoading: exonerationsQuery.isLoading,
-    exonerate,
     revert,
   };
 }

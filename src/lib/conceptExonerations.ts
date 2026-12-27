@@ -3,6 +3,8 @@ import {
   computeExonerationSettlement,
   type ExonerableBalance,
 } from "@/lib/conceptExonerationMath";
+import { exonerateBalance, toBalanceWrite, type BalanceWrite } from "@/lib/paymentBalances";
+import { callRpc } from "@/lib/rpc";
 
 /**
  * Exoneración de una cuota: el colegio decide que el estudiante NO va a pagar ese concepto.
@@ -47,55 +49,64 @@ export interface ExonerationDraft {
   reason: string;
 }
 
+/** Una exoneración como la reciben `save_payment` y `exonerate_concepts`. */
+export interface ConceptExonerationInput {
+  balance_id: string;
+  amount_ves: number;
+  original_amount: number | null;
+  currency: string;
+  exchange_rate: number;
+  reason: string;
+}
+
 /**
- * Registra la exoneración y cierra el saldo de la cuota.
+ * Las cuotas marcadas como exoneradas y cómo queda el saldo de cada una.
  * El ledger conserva `paid_amount + balance = total_amount`: lo exonerado se suma a
  * `paid_amount` (no es dinero — el dashboard y el estado de cuenta lo restan de lo cobrado).
- * Con `currentRate` la fila se revalúa a la tasa del día, igual que hace un cobro, para que
- * exonerar y cobrar la misma cuota queden registrados en los mismos bolívares.
+ * Con `getRate` la fila se revalúa a la tasa del día, igual que hace un cobro, para que exonerar y
+ * cobrar la misma cuota queden registrados en los mismos bolívares.
  */
-export async function applyConceptExoneration(params: {
-  balance: ExonerableBalance;
-  reason: string;
-  userId?: string | null;
-  paymentId?: string | null;
-  /** Tasa del día para la moneda del concepto; sin ella se conserva la tasa congelada. */
-  currentRate?: number | null;
-}): Promise<void> {
-  const { balance, userId = null, paymentId = null } = params;
-  const reason = params.reason.trim();
-  if (!reason) throw new Error("El motivo de la exoneración es obligatorio");
+export function buildConceptExonerations(
+  drafts: Record<string, ExonerationDraft>,
+  balances: readonly ExonerableBalance[],
+  getRate: (currency: string) => number,
+): { exonerations: ConceptExonerationInput[]; balances: BalanceWrite[] } {
+  const byId = new Map(balances.map((b) => [b.id, b]));
+  const exonerations: ConceptExonerationInput[] = [];
+  const writes: BalanceWrite[] = [];
+  for (const [balanceId, draft] of Object.entries(drafts)) {
+    const balance = byId.get(balanceId);
+    if (!balance) continue;
+    const reason = draft.reason.trim();
+    if (!reason) throw new Error("El motivo de la exoneración es obligatorio");
+    const currency = balance.currency || "VES";
+    const currentRate = getRate(currency);
+    const { rate, pendingOriginal, pendingVes } = computeExonerationSettlement(balance, currentRate);
+    if (pendingVes <= 0) throw new Error("Esta cuota no tiene saldo pendiente por exonerar");
+    exonerations.push({
+      balance_id: balanceId,
+      amount_ves: parseFloat(pendingVes.toFixed(2)),
+      original_amount: currency === "VES" ? null : parseFloat(pendingOriginal.toFixed(4)),
+      currency,
+      exchange_rate: rate,
+      reason,
+    });
+    writes.push(toBalanceWrite(balance, exonerateBalance(balance, currentRate)));
+  }
+  return { exonerations, balances: writes };
+}
 
-  const currency = balance.currency || "VES";
-  const { rate, pendingOriginal, pendingVes, newTotalVes } =
-    computeExonerationSettlement(balance, params.currentRate);
-  if (pendingVes <= 0) throw new Error("Esta cuota no tiene saldo pendiente por exonerar");
-
-  const { error: insErr } = await supabase.from("concept_exonerations").insert({
-    school_id: balance.school_id,
-    school_year_id: balance.school_year_id,
-    student_id: balance.student_id,
-    balance_id: balance.id,
-    plan_concept_id: balance.plan_concept_id,
-    payment_id: paymentId,
-    amount_ves: parseFloat(pendingVes.toFixed(2)),
-    original_amount: currency === "VES" ? null : parseFloat(pendingOriginal.toFixed(4)),
-    currency,
-    exchange_rate: rate,
-    reason,
-    created_by: userId,
+/** Exonera cuotas sin cobrar nada: no hay factura. Se guardan todas o ninguna. */
+export async function exonerateConcepts(
+  schoolId: string,
+  waived: { exonerations: ConceptExonerationInput[]; balances: BalanceWrite[] },
+): Promise<void> {
+  const { error } = await callRpc("exonerate_concepts", {
+    _school_id: schoolId,
+    _exonerations: waived.exonerations,
+    _balances: waived.balances,
   });
-  if (insErr) throw insErr;
-
-  // La cuota queda saldada: el total se revalúa a la tasa aplicada y `paid_amount` lo absorbe.
-  const { error: balErr } = await supabase.from("student_concept_balances").update({
-    exchange_rate_snapshot: rate,
-    total_amount: newTotalVes,
-    paid_amount: newTotalVes,
-    balance: 0,
-    status: "exonerated",
-  }).eq("id", balance.id);
-  if (balErr) throw balErr;
+  if (error) throw error;
 }
 
 /**

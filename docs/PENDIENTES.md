@@ -302,18 +302,22 @@ Inscripciones. Detalle en
 
 - **Probado en el navegador el 2026-12-27**: búsqueda, cambio de página y totales. Falta probar ahí
   el filtro de grado y sección y exportar (en la base, 1.141 combinaciones iguales).
-- **Pendiente: Representantes y Docentes** del Centro de Consultas siguen bajando la lista
-  completa del colegio y filtrando y paginando en el navegador (`AdvancedSearchTab.tsx`, consulta
-  `adv-search-records`). Hacer lo mismo que con Estudiantes: una función `get_*_search_page` con
-  `{total, rows}`, búsqueda precalculada al guardar si hace falta, y exportar con límite nulo.
-  Decidido dejarlo para después (2026-12-26). Desde el 2026-12-27 Representantes ya no usa una lista
-  de ids, así que no falla al crecer el colegio; sigue tardando ~2 s con 574.
+- **Representantes y Docentes** también piden su página a la base desde el 2026-12-27
+  (`20261227120000_people_search_pages.sql`), con la misma búsqueda que Estudiantes.
 - **Videos** de Consultas e Inscripciones: siguen valiendo, pero no muestran el campo de sección.
   Regrabar cuando se rehagan (Convenciones §7).
-- `get_student_search_page` y `get_enrollment_list_page` se llaman con `callRpc` porque no están
-  en `types.ts`; quedan tipadas al regenerar los tipos.
+- Las funciones `get_*_page` y las de guardar pagos se llaman con `callRpc` porque no están en
+  `types.ts`; quedan tipadas al regenerar los tipos.
 
 ## Otros cabos sueltos (menores)
+
+- **Pago sin líneas en producción:** Martin Luther King, factura 016463 (13.759,72 Bs, fecha
+  20/11/2025) no tiene conceptos ni formas de pago, y hay otros 2 pagos con ese mismo número de
+  factura. Parece un guardado a medias de antes de `save_payment`. Preguntar al colegio antes de
+  tocarlo.
+- **Planilla de inscripción muy pesada:** con foto y logo el PDF llega a ~40 MB (imágenes sin
+  comprimir en `downloadPlanillaInscripcion`).
+- **Anular un pago que dejó saldo a favor** no quita ese saldo a favor.
 
 - **Datos de prueba en el colegio demo** (creados para los videos tutoriales del 2026-11-26/27):
   - 4 áreas «(Demo)»: Química, Grupo de Creación y Producción, Orientación y Convivencia,

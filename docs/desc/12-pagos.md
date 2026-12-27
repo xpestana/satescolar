@@ -183,6 +183,11 @@ colegios por ahora; los datos (logo, nombre, RIF, dirección, correo) son los de
   > Verificado end-to-end: la función responde `{success:true, sent:0, errors:0}` en un día que no
   > coincide con ninguna config (no envía correos de más).
 - `fetch-bcv-rates` — tasa de cambio BCV para conversión de montos.
+- **Guardar, editar, anular, eliminar y exonerar** pasan por funciones de Postgres `SECURITY INVOKER`
+  (`save_payment`, `reverse_payment`, `exonerate_concepts`; migración
+  `20261227120200_payment_writes.sql`). Cada una guarda todo o nada, y rechaza el cambio si los saldos
+  o el pago cambiaron desde que se abrió la ventana. Eliminar un pago ya anulado no devuelve el saldo
+  otra vez.
 - `send-payment-receipt` — envía el recibo PDF de un pago a la familia (ver **Recibo de pago
   (PDF y correo)**).
 
@@ -810,6 +815,8 @@ y `payment_concepts` (existían solo índices únicos sobre `id`), e índices po
   `src/lib/familyCredit.ts` (constante del método `saldo_a_favor`)
 - `src/components/payments/EditPaymentModal.tsx` (edición de un pago ya registrado: revierte y
   reaplica saldos/crédito, exige motivo, audita en `payment_edit_log`)
+- `src/lib/paymentBalances.ts` (saldos que deja cada cambio, con pruebas), `src/lib/paymentPayload.ts`
+  (lo que se envía, con pruebas) y `src/lib/paymentWrites.ts` (llamadas a la base)
 - `src/lib/paymentItemDiscount.ts` (descuento ad-hoc por cuota) y
   `src/lib/conceptExonerationMath.ts` (aritmética pura, con pruebas) +
   `src/lib/conceptExonerations.ts` + `src/hooks/payments/useConceptExonerations.ts` (exoneraciones)

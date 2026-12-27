@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -78,7 +79,7 @@ export default function IncomesReport() {
   const { data: rawPayments = [], isLoading } = useQuery({
     queryKey: ["incomes-report", schoolId, selectedYearId],
     queryFn: async () => {
-      const { data } = (await supabase.from("payments").select(`
+      return fetchAllRows<any>((from, to) => supabase.from("payments").select(`
         id, payment_date, invoice_number, control_number,
         invoice_rif, invoice_name, total_amount_ves, concept_rates, usd_rate_estimated,
         payment_method_entries(reference_code, method, amount_ves),
@@ -94,8 +95,9 @@ export default function IncomesReport() {
         .eq("school_year_id", selectedYearId)
         .neq("status", "voided")
         // created_at ASC para que el N° de operación sea estable e inamovible
-        .order("created_at", { ascending: true })) as any;
-      return (data || []) as any[];
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to));
     },
     enabled: !!schoolId && !!selectedYearId,
   });

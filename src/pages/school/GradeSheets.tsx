@@ -8,6 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { useSchoolData } from "@/hooks/useSchoolData";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows, mapWithLimit } from "@/lib/fetch-all-rows";
+import { formFieldColumns, STUDENT_NAME_FIELDS, withFormData } from "@/lib/schoolPeople";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -68,12 +70,14 @@ export default function GradeSheets() {
         .in("grade_level", [...SECONDARY_GRADES]);
       if (!sections?.length) return [];
 
-      const { data: enrollments } = await supabase
-        .from("enrollments").select("section_id, student_id")
-        .eq("school_id", schoolId).eq("school_year_id", selectedYearId);
+      const enrollments = await fetchAllRows((from, to) =>
+        supabase
+          .from("enrollments").select("section_id, student_id")
+          .eq("school_id", schoolId).eq("school_year_id", selectedYearId)
+          .order("id").range(from, to));
 
       const enrollmentsBySection = new Map<string, string[]>();
-      enrollments?.forEach(e => {
+      enrollments.forEach(e => {
         const arr = enrollmentsBySection.get(e.section_id) || [];
         arr.push(e.student_id);
         enrollmentsBySection.set(e.section_id, arr);
@@ -99,10 +103,13 @@ export default function GradeSheets() {
   async function fetchSectionData(sectionId: string, studentIds: string[]) {
     if (!schoolId || !selectedYearId) return null;
 
-    const { data: students } = await supabase
-      .from("students").select("id, document_id, form_data")
+    const { data: studentRows, error: studentsError } = await supabase
+      .from("students").select(`id, document_id, ${formFieldColumns(STUDENT_NAME_FIELDS)}`)
       .in("id", studentIds);
-    if (!students?.length) return null;
+    if (studentsError) throw studentsError;
+    const students = ((studentRows ?? []) as unknown as { id: string; document_id: string | null }[])
+      .map(s => withFormData(s, STUDENT_NAME_FIELDS));
+    if (!students.length) return null;
 
     const { data: regularAssignments } = await supabase
       .from("subject_teacher_assignments")
@@ -162,19 +169,14 @@ export default function GradeSheets() {
 
     let allGrades: any[] = [];
     if (assignmentIds.length > 0) {
-      if (selectedMomento === "definitiva") {
-        const { data } = await supabase
-          .from("final_grades").select("*")
+      // The three momentos of a section can pass 1,000 rows (35 students × 14 áreas × 3)
+      const momentos = selectedMomento === "definitiva" ? [1, 2, 3] : [parseInt(selectedMomento)];
+      allGrades = await fetchAllRows((from, to) =>
+        supabase
+          .from("final_grades").select("student_id, assignment_id, momento, grade_value, adjustment_points")
           .eq("school_id", schoolId).in("assignment_id", assignmentIds)
-          .in("student_id", studentIds).in("momento", [1, 2, 3]);
-        allGrades = data || [];
-      } else {
-        const { data } = await supabase
-          .from("final_grades").select("*")
-          .eq("school_id", schoolId).in("assignment_id", assignmentIds)
-          .in("student_id", studentIds).eq("momento", parseInt(selectedMomento));
-        allGrades = data || [];
-      }
+          .in("student_id", studentIds).in("momento", momentos)
+          .order("id").range(from, to));
     }
 
     const rows: StudentRow[] = students.map(student => {
@@ -301,8 +303,10 @@ export default function GradeSheets() {
       const year = schoolYears?.find(y => y.id === selectedYearId);
       let first = true;
 
-      for (const section of sectionsData) {
-        const data = await fetchSectionData(section.id, section.studentIds);
+      // Read a few sections at a time; the PDF keeps their order
+      const sectionData = await mapWithLimit(sectionsData, (s) => fetchSectionData(s.id, s.studentIds));
+      for (const [i, section] of sectionsData.entries()) {
+        const data = sectionData[i];
         if (!data) continue;
         generateSabanaPdf(doc, sectionDisplayName(section), section.grade_level, year?.year_range || "", data, !first, selectedMomento, school?.name || "", sabanaConfig);
         first = false;

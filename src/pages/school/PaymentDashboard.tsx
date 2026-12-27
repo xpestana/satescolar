@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardSkeleton } from "@/components/ui/loading-skeletons";
 import { useSchoolId } from "@/hooks/useSchoolId";
@@ -77,12 +78,13 @@ export default function PaymentDashboard() {
   const { data: allCompletedPayments = [] } = useQuery({
     queryKey: ["all-completed-payments-stats", schoolId, activeYear?.id],
     queryFn: async () => {
-      const { data } = await supabase.from("payments")
+      return fetchAllRows((from, to) => supabase.from("payments")
         .select("payment_date, created_at, total_amount_ves, concept_rates, usd_rate_estimated, payment_method_entries(method, amount_ves), payment_items(discount_amount_ves, discount_original_amount)")
         .eq("school_id", schoolId!)
         .eq("school_year_id", activeYear!.id)
-        .eq("status", "completed");
-      return data || [];
+        .eq("status", "completed")
+        .order("id")
+        .range(from, to));
     },
     enabled: !!schoolId && !!activeYear?.id,
   });
@@ -91,12 +93,13 @@ export default function PaymentDashboard() {
   const { data: exonerationRows = [] } = useQuery({
     queryKey: ["all-exonerations-dashboard", schoolId, activeYear?.id],
     queryFn: async () => {
-      const { data } = await supabase.from("concept_exonerations")
+      return fetchAllRows((from, to) => supabase.from("concept_exonerations")
         .select("amount_ves, original_amount, currency, student_id, reason, created_at")
         .eq("school_id", schoolId!)
         .eq("school_year_id", activeYear!.id)
-        .is("reverted_at", null);
-      return data || [];
+        .is("reverted_at", null)
+        .order("id")
+        .range(from, to));
     },
     enabled: !!schoolId && !!activeYear?.id,
   });
@@ -105,10 +108,11 @@ export default function PaymentDashboard() {
   const { data: creditRows = [] } = useQuery({
     queryKey: ["all-family-credits-dashboard", schoolId],
     queryFn: async () => {
-      const { data } = await supabase.from("family_credits")
+      return fetchAllRows((from, to) => supabase.from("family_credits")
         .select("entry_type, amount_ves, source_payment_id, applied_payment_id")
-        .eq("school_id", schoolId!);
-      return data || [];
+        .eq("school_id", schoolId!)
+        .order("id")
+        .range(from, to));
     },
     enabled: !!schoolId,
   });

@@ -16,34 +16,30 @@ interface Props {
   schoolId: string | null;
 }
 
+interface YearCount {
+  year_range: string;
+  is_active: boolean;
+  enrollments: { count: number }[];
+}
+
 export function GrowthByYearChart({ schoolId }: Props) {
   const { data, isLoading } = useQuery({
     queryKey: ["chart-growth-year", schoolId],
     queryFn: async () => {
-      const { data: years } = await supabase
+      // The database counts each year's enrollments: one request, no rows
+      const { data: years, error } = await supabase
         .from("school_years")
-        .select("id, year_range, is_active")
+        .select("year_range, is_active, enrollments(count)")
         .eq("school_id", schoolId!)
+        .eq("enrollments.school_id", schoolId!)
         .order("year_range", { ascending: true });
+      if (error) throw error;
 
-      if (!years || years.length === 0) return [];
-
-      const results = await Promise.all(
-        years.map(async (year) => {
-          const { count } = await supabase
-            .from("enrollments")
-            .select("*", { count: "exact", head: true })
-            .eq("school_id", schoolId!)
-            .eq("school_year_id", year.id);
-          return {
-            name: year.year_range,
-            inscritos: count ?? 0,
-            isActive: year.is_active,
-          };
-        })
-      );
-
-      return results;
+      return ((years ?? []) as unknown as YearCount[]).map((year) => ({
+        name: year.year_range,
+        inscritos: year.enrollments[0]?.count ?? 0,
+        isActive: year.is_active,
+      }));
     },
     enabled: !!schoolId,
   });

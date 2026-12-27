@@ -13,7 +13,7 @@ import { formatDateOnly } from "@/lib/dateUtils";
 import { getPaymentCoverage } from "@/lib/paymentStatus";
 import { RateCell } from "@/components/payments/RateCell";
 import { formatAmount, invoiceUsdRate, sumKnown, vesToUsd } from "@/lib/displayCurrency";
-import { itemCoverageVes } from "@/lib/paymentItemDiscount";
+import { deletePayment } from "@/lib/paymentWrites";
 
 interface Props {
   open: boolean;
@@ -66,37 +66,7 @@ export function PaymentHistoryModal({ open, onOpenChange, studentId, studentName
   };
 
   const deleteMut = useMutation({
-    mutationFn: async (paymentId: string) => {
-      const payment = payments.find((p: any) => p.id === paymentId);
-      if (!payment) throw new Error("Pago no encontrado");
-
-      // 1) Reverse balances on student_concept_balances
-      for (const item of payment.payment_items || []) {
-        // item.student_id cubre pagos familiares e items con backfill; fallback al pago/modal
-        const balanceStudentId = item.student_id ?? payment.student_id ?? studentId;
-        const { data: bal } = await supabase.from("student_concept_balances")
-          .select("*")
-          .eq("student_id", balanceStudentId)
-          .eq("school_year_id", schoolYearId)
-          .eq("school_id", schoolId)
-          .eq("plan_concept_id", item.plan_concept_id)
-          .maybeSingle();
-        if (!bal) continue;
-        // Se devuelve la cobertura completa: efectivo + descuento ad-hoc de esa línea
-        const newPaid = Math.max(0, (Number(bal.paid_amount) || 0) - itemCoverageVes(item));
-        const newBalance = Math.max(0, (Number(bal.total_amount) || 0) - newPaid);
-        const newStatus = newPaid <= 0 ? "pending" : (newBalance <= 0 ? "paid" : "partial");
-        await supabase.from("student_concept_balances").update({
-          paid_amount: newPaid,
-          balance: newBalance,
-          status: newStatus,
-        }).eq("id", bal.id);
-      }
-
-      // 2) Delete payment (cascades to items + method entries)
-      const { error } = await supabase.from("payments").delete().eq("id", paymentId);
-      if (error) throw error;
-    },
+    mutationFn: deletePayment,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["student-payment-history"] });
       qc.invalidateQueries({ queryKey: ["all-student-balances"] });
