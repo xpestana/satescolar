@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { ArrowLeft, AlertCircle, Home } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadToS3 } from "@/lib/s3-upload";
+import { createStudent } from "@/lib/students/createStudent";
 import { useSchoolId } from "@/hooks/useSchoolId";
 import { useToast } from "@/hooks/use-toast";
 import { PhotoUpload } from "@/components/families/PhotoUpload";
@@ -181,16 +182,14 @@ export default function AddStudent() {
           return { moved: true };
         }
       } else {
-        const { error } = await supabase
-          .from("students")
-          .insert({ id: studentIdForUpload, family_id: familyId!, ...studentData });
-        if (error) throw error;
-
-        // Create student-school association
-        const { error: assocError } = await supabase
-          .from("student_schools")
-          .insert({ student_id: studentIdForUpload, school_id: schoolId });
-        if (assocError) throw assocError;
+        await createStudent({
+          id: studentIdForUpload,
+          schoolId: schoolId!,
+          familyId: familyId!,
+          documentId,
+          photoUrl,
+          formData,
+        });
       }
       return { moved: false };
     },

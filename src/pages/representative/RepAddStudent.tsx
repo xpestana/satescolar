@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { ArrowLeft, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadToS3 } from "@/lib/s3-upload";
+import { createStudent } from "@/lib/students/createStudent";
 import { useRepresentativeFamily } from "@/hooks/useRepresentativeFamily";
 import { useToast } from "@/hooks/use-toast";
 import { PhotoUpload } from "@/components/families/PhotoUpload";
@@ -99,12 +100,7 @@ export default function RepAddStudent() {
         const { error } = await supabase.from("students").update(studentData).eq("id", studentId);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("students").insert({ id: studentIdForUpload, ...studentData });
-        if (error) throw error;
-        if (schoolId) {
-          const { error: assocError } = await supabase.from("student_schools").insert({ student_id: studentIdForUpload, school_id: schoolId });
-          if (assocError) throw assocError;
-        }
+        await createStudent({ id: studentIdForUpload, schoolId, familyId, documentId, photoUrl, formData });
       }
     },
     onSuccess: () => {

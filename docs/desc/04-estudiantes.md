@@ -34,7 +34,10 @@ sus estudiantes; el colegio los gestiona a través de familias, inscripciones y 
 - `/representative/estudiantes`
 
 ## Endpoints / Edge Functions
-- Alta y edición: CRUD directo a `students` / `student_schools` vía RLS (no hay Edge Function);
+- Alta: RPC `create_student` (`SECURITY INVOKER`, migración `20261227120300_create_student.sql`), que
+  guarda la ficha y el vínculo con el colegio juntos o nada, y exige que la familia sea del colegio.
+  Un estudiante sin fila en `student_schools` no sale en Inscripciones ni en Consultas.
+- Edición: directa a `students` vía RLS (no hay Edge Function);
   importación masiva con `import-school-data` ([17](17-importacion-de-datos.md)).
 - RPC `move_student_to_family(_student_id, _target_family_id)` — cambio de familia dentro del
   mismo colegio (personal del colegio). Migración `20261202120000_move_family_members`.
@@ -95,6 +98,7 @@ sobre la publicación por momento. Es independiente del `status` del estudiante
 ## Archivos clave (código)
 - `src/pages/representative/StudentsList.tsx`
 - `src/pages/school/AddStudent.tsx` — alta y edición (school), con `FamilyTransferCard`.
+- `src/lib/students/createStudent.ts` — llamada que da de alta al estudiante, con pruebas.
 - `src/components/students/StudentGradeAccessToggle.tsx` + `src/hooks/useStudentGradeBlock.ts`
 
 ## Configuración relacionada
