@@ -57,7 +57,7 @@ Estados: ⏳ por medir · 🔍 medido, confirmado · 🛠 en arreglo · ✅ resu
 |---|---|---|---|
 | H2 | RLS anidado: las políticas consultan `teachers`, cuyo propio RLS evalúa helpers en cada fila | **Muy alto** | ✅ aplicado 2026-12-13 |
 | H8 | Faltan índices en tablas eje (`subject_teacher_assignments`, `teachers`, `families`, `enrollments`) | Alto | ✅ 23 índices, `20261227120100_missing_indexes.sql` |
-| H3 | Lecturas sin paginar: se cortan en 1.000 filas (pagos, asistencia, admins) y listas de ids de más de ~660 | Alto (error de datos) | 🔍 inventario 2026-12-18; Usuarios del admin ✅ |
+| H3 | Lecturas sin paginar: se cortan en 1.000 filas (pagos, asistencia, admins) y listas de ids de más de ~660 | Alto (error de datos) | ✅ las 7 que se cortaban (2026-12-19) y las cercanas al límite (2026-12-27) |
 | H4 | React Query sin `staleTime` por defecto: cada montaje vuelve a pedir | Medio | ✅ 30 s, con claves separadas y test |
 | H5 | Consultas dentro de bucles (N+1) | Medio | ✅ pagos, grupos de campos, firmas y áreas del docente (2026-12-27) |
 | H6 | Pantallas grandes con muchas consultas por carga | Medio | ⏳ |
@@ -239,7 +239,7 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
   |---|---|---|
   | Reporte de pagos (`usePaymentsReportData.ts:94, 79, 108`) | líneas, pagos y métodos del año | 957, 649, 648 |
   | Ingresos (`IncomesReport.tsx:81`), Dashboard de pagos (`PaymentDashboard.tsx:69`), Estado de cuenta (`FamilyLedgerView.tsx:155`) | pagos del año | 649 |
-  | Notas finales de preescolar (`FinalGradesTab.tsx:212`) | notas de todas las materias de la sección | 864 |
+  | Notas finales de preescolar (`FinalGradesTab.tsx:212`) | notas de todas las materias de la sección. Revisado 2026-12-27: la pantalla lee **una** materia (máximo 91), sin riesgo | 864 |
   | Estudiantes del colegio (`student_schools` en `SchoolDashboard`, `EnrollmentsList`, `PaymentRegistration`, `FamilyLedgerView`, `FamilyPaymentRegistrationTab`, `usePaymentsReportData`, `DocumentBuilder`, `useDashboardPendingItems`) | vínculos del colegio | 574 |
   | Familias del colegio (`family_schools` en `SchoolDashboard`, `useFamilyEmailRecipients`) | vínculos del colegio | 533 |
   | Usuarios del colegio (`SchoolUsersList.tsx:75`, `SchoolDashboard.tsx:133`) | roles del colegio | 550 |
@@ -402,8 +402,8 @@ Orden de trabajo según la línea base del 2026-12-02: **H2 → H8 → H3 → H4
     (635 alumnos): consulta 44 ms, búsqueda 54 ms, inscripciones 27–30 ms. Mismos permisos que en
     dev (personal del colegio 635; representante, docente y sin rol 0; `anon` 42501 y 401 en la
     API) y `compare-security` igual en dev y prod.
-  - Representantes y Docentes del Centro de Consultas siguen paginando en el navegador
-    ([PENDIENTES §7](PENDIENTES.md)).
+  - Representantes y Docentes del Centro de Consultas también piden su página a la base desde el
+    2026-12-27 ([PENDIENTES §7](PENDIENTES.md)).
   - **Revisión 2026-12-27** (navegador, 8 de Diciembre): una consulta por página en 0,34–0,37 s.
     Corregido en las pantallas: escribir en Estudiantes pedía además la página 1 de la búsqueda
     vieja; al quedarse sin filas la última página la lista salía vacía (`useLastPageFallback`,
