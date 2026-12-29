@@ -10,6 +10,8 @@ import { ACCOUNT_TYPE_LABELS, type ClientAccountType } from "@/lib/clients/clien
 import { currentMonthKey } from "@/lib/clients/currentMonthKey";
 import type { ClientAccount } from "@/hooks/clients/useClientAccount";
 import type { ClientAccountUpdate } from "@/hooks/clients/useClientAccountMutations";
+import { useClientBillingSettings } from "@/hooks/clients/useClientBillingSettings";
+import { formatReminderDays, MAX_REMINDER_DAY } from "@/lib/clients/reminderSchedule";
 
 const TYPE_HINTS: Record<ClientAccountType, string> = {
   demo: "Está probando el sistema. No se le cobra.",
@@ -32,6 +34,9 @@ export function ClientAccountForm({ account, isSaving, onSave }: ClientAccountFo
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [ownDays, setOwnDays] = useState<number[] | null>(null);
+  const { settings } = useClientBillingSettings();
+  const generalDays = settings?.reminder_days ?? [];
 
   useEffect(() => {
     setType(account.account_type as ClientAccountType);
@@ -41,7 +46,14 @@ export function ClientAccountForm({ account, isSaving, onSave }: ClientAccountFo
     setContactName(account.contact_name ?? "");
     setContactPhone(account.contact_phone ?? "");
     setRemindersEnabled(account.reminders_enabled);
+    setOwnDays(account.reminder_days);
   }, [account]);
+
+  const toggleOwnDay = (day: number) =>
+    setOwnDays((prev) => {
+      const days = prev ?? [];
+      return days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort((a, b) => a - b);
+    });
 
   const chooseType = (next: ClientAccountType) => {
     setType(next);
@@ -62,6 +74,7 @@ export function ClientAccountForm({ account, isSaving, onSave }: ClientAccountFo
       contact_name: contactName.trim() || null,
       contact_phone: contactPhone.trim() || null,
       reminders_enabled: remindersEnabled,
+      reminder_days: ownDays,
     });
   };
 
@@ -125,6 +138,50 @@ export function ClientAccountForm({ account, isSaving, onSave }: ClientAccountFo
             </div>
             <Switch id="client-reminders" checked={remindersEnabled} onCheckedChange={setRemindersEnabled} />
           </div>
+
+          {remindersEnabled && (
+            <div className="space-y-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <Label htmlFor="client-general-days">Usar los días generales de recordatorio</Label>
+                  <p className="text-xs text-muted-foreground">
+                    {generalDays.length ? `Días ${formatReminderDays(generalDays)} de cada mes.` : "Sin días generales configurados."}
+                  </p>
+                </div>
+                <Switch
+                  id="client-general-days"
+                  checked={ownDays === null}
+                  onCheckedChange={(useGeneral) => setOwnDays(useGeneral ? null : [...generalDays])}
+                />
+              </div>
+              {ownDays !== null && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Días propios de este colegio</p>
+                  <div className="grid grid-cols-7 gap-1.5">
+                    {Array.from({ length: MAX_REMINDER_DAY }, (_, i) => i + 1).map((day) => (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => toggleOwnDay(day)}
+                        aria-pressed={ownDays.includes(day)}
+                        className={cn(
+                          "rounded-md border py-1.5 text-sm transition-colors",
+                          ownDays.includes(day) ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
+                        )}
+                      >
+                        {day}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {ownDays.length
+                      ? `Este colegio recibe el recordatorio los días ${formatReminderDays(ownDays)}.`
+                      : "Sin días seleccionados: este colegio no recibirá recordatorios automáticos."}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           {missingForClient && (
             <p className="text-sm text-orange-600">Para cobrar a un cliente real indique la cuota y el mes desde el que se cobra.</p>

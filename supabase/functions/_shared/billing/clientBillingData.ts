@@ -15,6 +15,8 @@ export interface ClientAccountRow {
   contact_name: string | null;
   notify_owner: boolean;
   reminders_enabled: boolean;
+  /** Days of its own for the automatic reminder; null = the general days. */
+  reminder_days: number[] | null;
 }
 
 type AccountWithSchool = ClientAccountRow & { schools: { name: string | null } | null };
@@ -33,7 +35,7 @@ export interface ClientBillingContext {
 }
 
 const ACCOUNT_COLUMNS =
-  "id, school_id, account_type, monthly_fee_usd, billing_start_month, contact_name, notify_owner, reminders_enabled, schools(name)";
+  "id, school_id, account_type, monthly_fee_usd, billing_start_month, contact_name, notify_owner, reminders_enabled, reminder_days, schools(name)";
 
 export async function loadBillingSettings(admin: SupabaseClient): Promise<BillingSettings> {
   const { data, error } = await admin

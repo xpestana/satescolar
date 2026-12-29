@@ -4,6 +4,7 @@ import { getCallerRole, type UserRolesReader } from "../_shared/callerRole.ts";
 import { bearerToken, verifyServiceRoleToken } from "../_shared/serviceRole.ts";
 import { localDateParts, normalizeMonthKey, pendingMonths } from "../_shared/billing/billingMonths.ts";
 import { buildReminderEmail, buildThanksEmail } from "../_shared/billing/billingEmails.ts";
+import { isReminderDay } from "../_shared/billing/reminderSchedule.ts";
 import {
   type BillingSettings,
   type ClientBillingContext,
@@ -119,8 +120,9 @@ async function sendThanks(admin: Admin, ctx: ClientBillingContext, months: strin
 
 /**
  * Billing of SAT Escolar's client schools (/admin/clientes).
- * - `run_reminders` — daily cron (verified service-role key). Sends the reminder on the configured
- *   days of the month to every real client with pending months (at most one per client per day).
+ * - `run_reminders` — daily cron (verified service-role key). Sends the reminder to every real client
+ *   with pending months whose reminder days (its own, or the general ones) include today; at most
+ *   one per client per day.
  * - `send_reminder` — admin: sends the reminder to one client now.
  * - `register_payment` — admin: marks several months as paid/waived and, optionally, sends the
  *   thank-you email.
@@ -147,18 +149,21 @@ export default async function handler(req: Request): Promise<Response> {
       }
       if (!mailer.isConfigured()) return json({ error: "El envío de correos no está configurado en el servidor" }, 503);
       const settings = await loadBillingSettings(admin);
-      if (!body.force && !settings.reminder_days.includes(today.day)) {
-        return json({ success: true, skipped: `Hoy (${today.day}) no es día de recordatorio` });
-      }
       let sent = 0;
       let failed = 0;
+      let notToday = 0;
       for (const ctx of await loadRemindableContexts(admin)) {
+        // Each client uses its own days if it has them, otherwise the general ones.
+        if (!body.force && !isReminderDay(today.day, ctx.account.reminder_days, settings.reminder_days)) {
+          notToday++;
+          continue;
+        }
         if (await reminderSentSince(admin, ctx.account.id, startOfLocalDayIso(today.date))) continue;
         const result = await sendReminder(admin, ctx, settings, today.month, { triggered_by: "cron" });
         if (result.sent) sent++;
         else if (result.skipped !== "up_to_date") failed++;
       }
-      return json({ success: true, sent, failed });
+      return json({ success: true, day: today.day, sent, failed, not_today: notToday });
     }
 
     // ── Admin actions ──

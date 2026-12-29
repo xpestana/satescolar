@@ -1276,6 +1276,7 @@ export type Database = {
           monthly_fee_usd: number | null
           notify_owner: boolean
           observations: string | null
+          reminder_days: number[] | null
           reminders_enabled: boolean
           school_id: string
           updated_at: string
@@ -1291,6 +1292,7 @@ export type Database = {
           monthly_fee_usd?: number | null
           notify_owner?: boolean
           observations?: string | null
+          reminder_days?: number[] | null
           reminders_enabled?: boolean
           school_id: string
           updated_at?: string
@@ -1306,6 +1308,7 @@ export type Database = {
           monthly_fee_usd?: number | null
           notify_owner?: boolean
           observations?: string | null
+          reminder_days?: number[] | null
           reminders_enabled?: boolean
           school_id?: string
           updated_at?: string
